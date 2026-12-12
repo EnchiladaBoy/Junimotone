@@ -1,6 +1,6 @@
 #!/bin/bash
 # Launch the host copy of the game (no Junimotone) on its own virtual display. Usage: host.sh <plan.json> <seconds> <logfile>
-S=/tmp/claude-1000/s/379726341351/scratchpad
+S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 PLAN=$1; SECS=$2; LOG=$3
 [ -e /tmp/.X11-unix/X98 ] || (Xvfb :98 -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &)
 sleep 1

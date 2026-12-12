@@ -10,7 +10,7 @@ using StardewValley.Menus;
 using StardewValley.Monsters;
 using StardewValley.Tools;
 
-namespace Junimotone.Testing;
+namespace JunimotoneTestSave;
 
 /// <summary>
 /// Game patches for the test tools: pick the fish, force treasure chests, and keep you alive. Each one
@@ -18,14 +18,14 @@ namespace Junimotone.Testing;
 /// </summary>
 internal static class TestPatches
 {
-    private static Func<ModConfig> getConfig = null!;
+    private static Func<TestSettings> getSettings = null!;
     private static TestTools tools = null!;
     private static List<string>? randomFish;
 
     /// <summary>Apply the patches. Returns the names of any that couldn't be applied (empty if all were).</summary>
-    public static string Apply(Harmony harmony, Func<ModConfig> getConfig, TestTools tools)
+    public static string Apply(Harmony harmony, Func<TestSettings> getSettings, TestTools tools)
     {
-        TestPatches.getConfig = getConfig;
+        TestPatches.getSettings = getSettings;
         TestPatches.tools = tools;
         var missing = new List<string>();
 
@@ -60,7 +60,7 @@ internal static class TestPatches
     {
         if (!TestSave.IsActive)
             return;
-        TestSettings test = getConfig().Test;
+        TestSettings test = getSettings();
         Farmer player = Game1.player;
         if (test.FastBites && player.CurrentTool is FishingRod { isFishing: true, isNibbling: false } rod && rod.timeUntilFishingBite > 600f)
             rod.timeUntilFishingBite = 600f;
@@ -75,7 +75,7 @@ internal static class TestPatches
         {
             if (!TestSave.IsActive)
                 return;
-            string chosen = getConfig().Test.Fish;
+            string chosen = getSettings().Fish;
             if (!string.IsNullOrEmpty(chosen) && ItemRegistry.GetData(chosen) is not null)
                 __result = ItemRegistry.Create(chosen);
             else if (ReferenceEquals(__instance, tools.Range.Location))
@@ -96,7 +96,7 @@ internal static class TestPatches
     {
         if (!TestSave.IsActive)
             return;
-        TestSettings test = getConfig().Test;
+        TestSettings test = getSettings();
         if (test.AlwaysTreasure)
             treasure = true;
         if (treasure && test.GoldenTreasure)
@@ -111,7 +111,7 @@ internal static class TestPatches
     /// <summary>Never let a hit take you to 0 health (the game checks for passing out right after).</summary>
     private static void AfterTakeDamage(Farmer __instance)
     {
-        if (__instance.health < 1 && __instance.IsLocalPlayer && TestSave.IsActive && getConfig().Test.NoDeath)
+        if (__instance.health < 1 && __instance.IsLocalPlayer && TestSave.IsActive && getSettings().NoDeath)
             __instance.health = 1;
     }
 }

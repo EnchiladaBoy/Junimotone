@@ -1,6 +1,6 @@
 #!/bin/bash
 # ab.sh <out-name>=<plan-name> ...
-S=/tmp/claude-1000/s/379726341351/scratchpad
+S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 for pair in "$@"; do
   out=${pair%%=*}; plan=${pair##*=}
   python3 $S/lab/matrix.py $out $S/lab/plans/$plan.json 8 10 2>&1 | tail -1

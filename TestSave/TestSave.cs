@@ -4,7 +4,7 @@ using StardewModdingAPI;
 using StardewValley;
 using StardewValley.Menus;
 
-namespace Junimotone.Testing;
+namespace JunimotoneTestSave;
 
 /// <summary>
 /// The test save: a throwaway farm made from the mod's menu on the title screen. It's marked with a flag

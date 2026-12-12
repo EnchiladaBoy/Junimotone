@@ -41,6 +41,10 @@ $ModFolderName = 'Junimotone'
 $RenamedFromId = 'local.StardewAssist'
 $RenamedFromName = 'Stardew Assist'
 $OldModIds = @($RenamedFromId, 'local.PerfectFishing')
+# The optional Test Save add-on. It isn't in this installer (it's a separate download, unzipped into Mods),
+# but it can't run without the mod, so the uninstaller takes it out too.
+$AddonId = 'EnchiladaBoy.JunimotoneTestSave'
+$AddonName = 'Junimotone Test Save'
 # Mods that SMAPI installs itself (ErrorHandler is from older versions).
 $SmapiBundledModIds = @('SMAPI.ConsoleCommands', 'SMAPI.SaveBackup', 'SMAPI.ErrorHandler')
 $BuiltForGame = '1.6.15'
@@ -578,6 +582,14 @@ function Install-Mod {
     if (($existing.Count + $renamed.Count) -gt 0) { $verb = 'updated' }
     Show-Good "$ModName $version is $verb in $target"
     if (Test-Path -LiteralPath (Join-Path $target 'config.json')) { Show-Line 'Your settings were kept.' }
+    # The add-on is updated by hand. Say so if the one that's installed is from another version.
+    foreach ($addon in @(Find-ModFolders $modsDir @($AddonId))) {
+        $addonVersion = ''
+        try { $addonVersion = Get-ManifestField ([System.IO.File]::ReadAllText((Join-Path $addon 'manifest.json'))) 'Version' } catch { }
+        if ($addonVersion -ne $version) {
+            Show-Warning "The $AddonName add-on in $addon is version $addonVersion. Update it to $version as well (unzip the new one over it), or delete that folder if you don't use the test save."
+        }
+    }
     Show-Line 'In the game, F8 turns auto-fishing on and off, and F9 does the same for combat assist.'
     Show-Line
     if ($smapiReady) {
@@ -610,7 +622,7 @@ function Uninstall-Mod {
     $modsDir = Join-Path $game 'Mods'
     $dataDir = Get-GameDataFolder
     $logDir = Join-Path $dataDir 'ErrorLogs'
-    $ourIds = @($ModId) + $OldModIds
+    $ourIds = @($ModId) + $OldModIds + @($AddonId)
     $mods = @(Get-InstalledMods $modsDir)
     $ours = @($mods | Where-Object { $ourIds -contains $_.Id })
     $bundled = @($mods | Where-Object { $SmapiBundledModIds -contains $_.Id })

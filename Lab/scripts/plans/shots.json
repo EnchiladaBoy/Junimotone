@@ -1,5 +1,5 @@
 {
- "Out": "/tmp/claude-1000/s/379726341351/scratchpad/lab/out/shots.jsonl",
+ "Out": "/home/agent/junimotone-lab/lab/out/shots.jsonl",
  "Trace": "",
  "Speed": 8,
  "DrawEvery": 30,

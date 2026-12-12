@@ -6,7 +6,7 @@ using StardewModdingAPI.Utilities;
 using StardewValley;
 using StardewValley.Monsters;
 
-namespace Junimotone.Testing;
+namespace JunimotoneTestSave;
 
 /// <summary>Actions for the menu's Test tab. Every one checks it's in a test save first.</summary>
 internal sealed class TestTools

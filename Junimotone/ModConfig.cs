@@ -162,12 +162,6 @@ internal sealed class ModConfig
     /// <summary>The order of the list of where everyone is.</summary>
     public PeopleOrder PeopleOrder { get; set; } = PeopleOrder.Name;
 
-    /*********
-    ** Test save
-    *********/
-    /// <summary>Test tools (only used in a test save made from the mod's menu).</summary>
-    public TestSettings Test { get; set; } = new();
-
     /// <summary>Bring old settings forward and keep values in range. Returns true if anything changed.</summary>
     public bool Normalize()
     {
@@ -217,9 +211,6 @@ internal sealed class ModConfig
         changed |= Clamp(Mining.EatEnergy, 5, 150, v => Mining.EatEnergy = v);
         changed |= Clamp(Mining.LeaveEnergy, 0, 100, v => Mining.LeaveEnergy = v);
         changed |= Clamp(Mining.LeaveByTime, 0, 2550, v => Mining.LeaveByTime = v);
-        Test ??= new TestSettings();
-        changed |= Clamp(Test.MonsterCount, 1, 10, v => Test.MonsterCount = v);
-        changed |= Clamp(Test.MineLevel, 1, 320, v => Test.MineLevel = v);
         MenuKey ??= KeybindList.ForSingle(SButton.F7);
         PeopleKey ??= KeybindList.ForSingle(SButton.F6);
         MineKey ??= KeybindList.ForSingle(SButton.F5);
@@ -324,35 +315,4 @@ internal sealed class MiningSettings
 
     /// <summary>Leave when the backpack has no empty slot (otherwise keep going down without collecting).</summary>
     public bool LeaveWhenFull { get; set; } = true;
-}
-
-/// <summary>Settings for the test tools. They only do anything in a test save.</summary>
-internal sealed class TestSettings
-{
-    /// <summary>Qualified item ID of the fish that bites, or empty for the normal fish.</summary>
-    public string Fish { get; set; } = "";
-
-    /// <summary>Every fishing minigame has a treasure chest.</summary>
-    public bool AlwaysTreasure { get; set; } = true;
-
-    /// <summary>Make the chests golden.</summary>
-    public bool GoldenTreasure { get; set; }
-
-    /// <summary>Fish bite within a second of the bobber landing.</summary>
-    public bool FastBites { get; set; } = true;
-
-    /// <summary>Your health never drops below 1.</summary>
-    public bool NoDeath { get; set; } = true;
-
-    /// <summary>While you're in the test area's meadow, keep monsters there (a new wave after each one is cleared).</summary>
-    public bool StockMeadow { get; set; } = true;
-
-    /// <summary>Monster to spawn (one of the names in <c>Testing.TestTools.MonsterKinds</c>).</summary>
-    public string Monster { get; set; } = "Green Slime";
-
-    /// <summary>How many monsters to spawn at once.</summary>
-    public int MonsterCount { get; set; } = 3;
-
-    /// <summary>Mine floor for the "go to the mines" button.</summary>
-    public int MineLevel { get; set; } = 1;
 }

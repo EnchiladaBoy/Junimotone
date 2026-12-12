@@ -1,6 +1,6 @@
 #!/bin/bash
 # Launch the lab copy of the game on a virtual display. Usage: run.sh <seconds> <logfile> [env assignments...]
-S=/tmp/claude-1000/s/379726341351/scratchpad
+S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 SECS=$1; LOG=$2; shift 2
 pgrep -x Xvfb >/dev/null || (Xvfb :99 -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &)
 sleep 1

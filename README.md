@@ -75,9 +75,9 @@ the same buttons you would press, at the right moments:
     <td align="center"><img src="assets/icon-auto.png" width="56" alt=""></td>
     <td>
       <b>Wind it up your way</b> &nbsp;<kbd>F7</kbd><br>
-      Every part can be switched on its own in a settings menu drawn with the game's own menu parts. There's
-      also a <b>test save</b> with a test pond, a fighting meadow, and tools to choose the fish and spawn
-      monsters.
+      Every part can be switched on its own in a settings menu drawn with the game's own menu parts. An
+      optional add-on, <a href="#test-save-optional-add-on">Junimotone Test Save</a>, adds a throwaway farm
+      with a test pond, a fighting meadow, and tools to choose the fish and spawn monsters.
     </td>
   </tr>
 </table>
@@ -87,7 +87,7 @@ Assist; see [what changed with the name](#the-new-name).
 
 ## Install
 
-Download **`Junimotone 1.7.0 installer.zip`** from the
+Download **`Junimotone 1.8.0 installer.zip`** from the
 [latest release](https://github.com/EnchiladaBoy/Junimotone/releases/latest), unzip it anywhere (not inside
 `Mods`) and run its `Install.bat`. It:
 
@@ -105,7 +105,8 @@ Download **`Junimotone 1.7.0 installer.zip`** from the
 
 `Uninstall.bat` removes everything the install added, after one confirmation that lists it all:
 
-- the mod (and a copy under either of its old names, Stardew Assist or Perfect Fishing, if one is there);
+- the mod (and a copy under either of its old names, Stardew Assist or Perfect Fishing, if one is there),
+  and the [Test Save add-on](#test-save-optional-add-on) if you added it;
 - SMAPI's files in the game folder (the same list SMAPI's own uninstaller uses, plus anything else named
   like SMAPI's files) and its built-in mods, Console Commands and Save Backup. Save Backup's spare copies
   of your saves go with it; the saves themselves stay;
@@ -122,12 +123,16 @@ then keeps SMAPI's data folder for them. `-KeepSmapi` removes only this mod.
 Both take `-GamePath "<game folder>"` if the game isn't found, `-SteamPath "<Steam folder>"` if Steam isn't,
 and `-Yes` to skip the questions.
 
-To install by hand instead: install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.7.0.zip` from
+To install by hand instead: install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.8.0.zip` from
 the same release into the game's `Mods` folder. If Stardew Assist is installed, delete its folder,
 `Mods\StardewAssist`; to keep your settings, move its `config.json` into `Mods\Junimotone` first.
 Junimotone stays switched off while the old copy is there, and says so in the SMAPI window.
 
-Building from source makes both zips in `dist/`; see [Build and test](#build-and-test).
+The release has a third file, `JunimotoneTestSave 1.8.0.zip`. That's the optional
+[Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
+need it, and neither download above includes it.
+
+Building from source makes all three zips in `dist/`; see [Build and test](#build-and-test).
 
 ### The new name
 
@@ -162,7 +167,7 @@ saves. The keys and every setting are the same.
 | Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
 | People (heart) | In game only. See [Where everyone is](#where-everyone-is). |
 | Controls (gamepad) | The five keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
-| Test save (chest) | See [Test save](#test-save). |
+| Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
 ### Fishing
 
@@ -223,9 +228,9 @@ not with keeping a Perfect.
 `PeopleKey`, `PeopleOrder` as `"Name"` or `"Place"`, a `Mining` section (`StopAtFloor`, `KnowLadderRock`,
 `MineOre`, `MineGems`, `MineGeodes`, `MineBarrels`, `PickUpItems`, `DetourTiles`, `JumpDownHoles`,
 `HuntMonsters`, `EatFood`, `FoodPriceCap`, `EatHealthPercent`, `LeaveHealthPercent`, `EatEnergy`,
-`LeaveEnergy`, `LeaveByTime`, `LeaveWhenFull`), and a `Test`
-section). Out-of-range values are clamped. An old config with
-`"CollectTreasure": false` becomes Custom mode with `"Treasure": "Off"`.
+`LeaveEnergy`, `LeaveByTime`, `LeaveWhenFull`)). Out-of-range values are clamped. An old config with
+`"CollectTreasure": false` becomes Custom mode with `"Treasure": "Off"`. A `Test` section left over from
+1.7.0 or earlier is ignored; those settings now live in the add-on's own `config.json`.
 
 ## Mine descent
 
@@ -404,10 +409,21 @@ That was an ordinary spring day. The schedule can't know about these, so expect 
 - a villager married to a player (they follow the spouse rules, not a schedule);
 - anything another mod does to schedules on the host.
 
-## Test save
+## Test save (optional add-on)
 
-A separate farm for trying everything out. Test tools only work in it, so your real farms and co-op
-saves are never changed.
+A separate farm for trying everything out. It comes as a second mod, **Junimotone Test Save**, which is
+not part of the regular download or the installer; without it, Junimotone has no Test save tab and
+nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
+changed.
+
+**To add it:** download `JunimotoneTestSave 1.8.0.zip` from the same
+[release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
+folder, next to `Junimotone` (it needs Junimotone 1.8.0 or later, and should be the same version as it).
+**To remove it:** delete `Mods\JunimotoneTestSave`; a test farm you made stays in your saves as an
+ordinary farm. Junimotone's `Uninstall.bat` removes the add-on along with the mod. Up to 1.7.0 the test
+save was built in; farms made then are still recognised once the add-on is installed. The add-on keeps
+its own settings (which fish, which monster and so on) in `Mods\JunimotoneTestSave\config.json`, starting
+from the defaults.
 
 1. On the title screen press **F7**, open the **Test save** tab (the treasure chest) and click
    **Create test save**. A new farm called *Assist Test* (farmer *Tester*) starts right away, without the
@@ -709,10 +725,16 @@ are 100%, 99.7% and 94%.
   own `OptionsCheckbox`, `OptionsSlider`, `OptionsDropDown`, `OptionsPlusMinus` and `OptionsButton`, given an
   option number the game ignores, so they read and write the mod's settings instead. On the title screen
   it opens as a title submenu, like the game's own Load and Co-op screens.
-- **Test save** (`Junimotone/Testing/`): created through the game's own "skip intro" new-game path, and
-  marked with a flag on the player that every test tool and patch checks. Patches: `GameLocation.getFish`
-  and its overrides (the chosen fish), the `BobberBar` constructor (chests), and `Farmer.takeDamage` (can't
-  die). All do nothing in other saves.
+- **Add-ons** (`Junimotone/Addons.cs`): the one public part of the mod. Another mod that lists Junimotone
+  as a dependency and references `Junimotone.dll` can call `Addons.AddTab` to put a tab in the menu, and
+  fills it through `IAddonPage` (headers, notes, buttons, check boxes, sliders, selectors) without seeing
+  the menu's own row types.
+- **Test save** (`TestSave/`, the optional add-on, a separate SMAPI mod): adds its tabs through that, and
+  keeps its own settings and its own game patches, so none of it is loaded in a regular install. The save
+  is created through the game's own "skip intro" new-game path, and marked with a flag on the player that
+  every test tool and patch checks. Patches: `GameLocation.getFish` and its overrides (the chosen fish),
+  the `BobberBar` constructor (chests), and `Farmer.takeDamage` (can't die). All do nothing in other
+  saves.
 - **Simulator** (`Simulator/`): a separate line-by-line copy of the game's minigame code, decompiled
   from 1.6.15, plays thousands of catches against all 64 fish from the game's `Data/Fish`. It's kept
   apart from the controller's own physics model so it checks the controller against the game's rules,
@@ -793,6 +815,9 @@ Requires the .NET SDK (6 or later).
 dotnet build Junimotone -c Release
 # If the game isn't auto-detected: -p:GamePath="D:\SteamLibrary\steamapps\common\Stardew Valley"
 
+# The optional Test Save add-on (builds the mod first). Release builds make dist/JunimotoneTestSave <version>.zip.
+dotnet build TestSave -c Release
+
 # Unit tests for the cast choice, the keep-fishing loop, and combat: hit prediction, slingshot lead, swing timing
 # and the block and swing decisions
 dotnet test Tests
@@ -824,6 +849,7 @@ tick-by-tick record of the moments before each hit. With `CheckForesight` it als
 prediction of a monster's path, and each shot it said would be fired, against what then happened. The
 table in "Combat assist details" comes from it. Build it with `dotnet build Lab -c Release` after the
 mod, and run it against a copy of the game, not your own save folder: it creates and plays its own save.
+It needs the Test Save add-on in that copy as well, for the test farm and its meadow.
 
 The same lab runs mine descents (`"Kind": "descent"`: start floor, gear, backpack, time limit, any
 setting) and records floors, hits, food, what ended the run and, for every rock broken, whether the
@@ -836,7 +862,10 @@ copy, with `"Join": "127.0.0.1"` in its plan, joins it as a farmhand through the
 runs its plan there. That's how the farmhand rows above were measured. On Linux the game's networking
 needs an LZ4 library the Windows install doesn't ship; a small shim that forwards the three calls to the
 system's `liblz4` does the job. The shell and Python scripts that start the copies, write plans and add up the
-results are in `Lab/scripts/`; they were written for one machine and have its paths at the top.
+results are in `Lab/scripts/`. `setup.sh "<game folder>"` builds the lab copy on Linux from a Windows
+install of the game (it downloads the .NET 6 runtime and SMAPI's Linux files, and links the game's
+`Content` folder instead of copying it); the lab lives in `~/junimotone-lab` unless `JUNIMOTONE_LAB` says
+otherwise, and `deploy.sh` copies the builds into it.
 
 `--set Field=value` overrides any controller setting in `ReelTuning`, e.g. `--set Samples=8`.
 `--detail`, `--landing` and `--catch-oracle` take `--min-difficulty N` to only run the harder fish.
@@ -847,19 +876,21 @@ The fishing numbers are from the simulator, and the combat, mine descent and Peo
 lab: the real game with real monsters, but run without a screen and with nobody at the controls. The menu and the aiming,
 casting, hooking and keep-fishing help have only been checked against the game's code (and every patch
 applied to the real game DLL). These checks are what's still unconfirmed by playing. The test save
-makes most of them quick:
+(the [optional add-on](#test-save-optional-add-on)) makes most of them quick:
 
 | # | Check | Expected |
 |---|---|---|
 | I1 | Run `Install.bat` | Finds the game, offers to install SMAPI, ends with the Steam launch option copied |
-| I2 | With Stardew Assist installed, run 1.7.0's `Install.bat` | It says Stardew Assist is now called Junimotone and removes the old copy; `Mods` has `Junimotone` and no `StardewAssist`; your settings and keys are as you left them; the F7 menu's title says Junimotone |
+| I2 | With Stardew Assist installed, run `Install.bat` | It says Stardew Assist is now called Junimotone and removes the old copy; `Mods` has `Junimotone` and no `StardewAssist`; your settings and keys are as you left them; the F7 menu's title says Junimotone |
+| I3 | With an older Test Save add-on in `Mods`, run `Install.bat` | It installs the mod and says the add-on is from another version and should be updated too |
 | U1 | Run `Uninstall.bat` | Lists the mod, SMAPI, logs and the launch option; afterwards the game folder has no SMAPI files and Steam's Play starts the unmodded game |
 | T1 | SMAPI console on launch | `[Junimotone] Auto-fishing ready ... F8 toggles`, `Combat assist ready ... F9 toggles` and `Settings menu: F7`, no red errors |
-| M1 | Title screen: press F7 | The title buttons slide away and the menu opens with five tabs (no People tab here); Back, Esc or controller B closes it |
+| M1 | Title screen: press F7 | The title buttons slide away and the menu opens with four tabs: Fishing, Combat, Mining, Controls (no People tab here, and a fifth, Test save, only with the add-on); Back, Esc or controller B closes it |
 | M2 | In game: press F7, change things on each tab, close, reopen | Looks like the Options tab; changes stick and are in `config.json` |
 | M3 | Controls tab: Set, press a key | The new key works; Esc cancels; a key already used by the mod says it's in use |
 | M4 | Menu with a controller | D-pad moves between rows, left/right changes values, LB/RB switches tabs |
-| S1 | Title > F7 > Test save > Create test save | New farm starts; next you're at the test pond with the gear in your inventory |
+| S0 | Without the add-on: F7 on the title screen and in a farm | No Test save tab anywhere; everything else as usual |
+| S1 | With the add-on: Title > F7 > Test save > Create test save | New farm starts; next you're at the test pond with the gear in your inventory |
 | S2 | Fishing tests tab: Fish = Legend, cast | A Legend bites within about a second, with a treasure chest |
 | S3 | Walk away from the test pond, or Combat tests tab: Go to the meadow | 3 Green Slimes appear around you within a second; more come about 2 seconds after the last one dies; they vanish when you walk back to the pond; you can't die with "You can't die" on |
 | S4 | Load a normal farm, F7 > Test save tab | Only a note saying the tools work in a test save |

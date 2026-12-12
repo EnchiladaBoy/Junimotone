@@ -6,7 +6,6 @@ using Junimotone.Combat;
 using Junimotone.Fishing;
 using Junimotone.Menu;
 using Junimotone.Mining;
-using Junimotone.Testing;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
@@ -18,15 +17,10 @@ namespace Junimotone;
 internal sealed class ModEntry : Mod
 {
     private ModConfig config = null!;
-    private readonly TestRange testRange = new();
-    private TestTools testTools = null!;
     private MinePilot minePilot = null!;
 
     /// <summary>The tick a key-binding row took a button (so that press doesn't also trigger a hotkey).</summary>
     private int bindingTick = -1;
-
-    /// <summary>Warp to the test pond once the player is free (after the test save's first morning).</summary>
-    private bool warpToPond;
 
     /// <summary>The mod's ID and folder before 1.7.0, when it was called Stardew Assist.</summary>
     private const string OldModId = "local.StardewAssist";
@@ -60,8 +54,7 @@ internal sealed class ModEntry : Mod
         config = helper.ReadConfig<ModConfig>();
         if (config.Normalize())
             helper.WriteConfig(config);
-        testTools = new TestTools(testRange);
-        Assist.Init(() => config, () => Helper.WriteConfig(config), Monitor, testTools);
+        Assist.Init(() => config, () => Helper.WriteConfig(config), Monitor);
 
         var harmony = new Harmony(ModManifest.UniqueID);
 
@@ -88,24 +81,14 @@ internal sealed class ModEntry : Mod
         else
             Monitor.Log($"Couldn't find {missing} in this game version, so that part of combat assist is disabled. The rest still works.", LogLevel.Warn);
 
-        string missingTest = TestPatches.Apply(harmony, () => config, testTools);
-        if (missingTest.Length > 0)
-            Monitor.Log($"Couldn't find {missingTest} in this game version, so some test-save tools won't work.", LogLevel.Warn);
         Monitor.Log($"Settings menu: {config.MenuKey} (in game or on the title screen).", LogLevel.Info);
 
         helper.Events.Input.ButtonsChanged += OnButtonsChanged;
         helper.Events.Input.ButtonPressed += OnButtonPressed;
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
-        helper.Events.GameLoop.SaveLoaded += (_, _) => AttachTestRange();
         helper.Events.GameLoop.SaveLoaded += (_, _) => People.Whereabouts.Remember();
         helper.Events.GameLoop.DayStarted += (_, _) => People.Whereabouts.Remember();
-        helper.Events.GameLoop.DayStarted += OnDayStarted;
-        // The test area is never saved: it's taken out while the game writes the save (the first save of a new farm too).
-        helper.Events.GameLoop.Saving += (_, _) => testRange.Detach();
-        helper.Events.GameLoop.Saved += (_, _) => AttachTestRange();
-        helper.Events.GameLoop.SaveCreating += (_, _) => testRange.Detach();
-        helper.Events.GameLoop.SaveCreated += (_, _) => AttachTestRange();
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { testRange.Reset(); warpToPond = false; FishingLoop.Reset(); minePilot.Reset(); People.Whereabouts.Reset(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); People.Whereabouts.Reset(); };
         helper.Events.Display.RenderedActiveMenu += OnRenderedActiveMenu;
     }
 
@@ -212,38 +195,10 @@ internal sealed class ModEntry : Mod
 
         if (!Context.IsWorldReady)
             return;
-        TestPatches.OnUpdateTicked();
-        testTools.UpdateMeadow(config.Test);
         FishingLoop.Update();
-        if (warpToPond && Context.IsPlayerFree && !Game1.fadeToBlack)
-        {
-            warpToPond = false;
-            testTools.GoToPond();
-            Game1.addHUDMessage(new HUDMessage($"Test save ready. {config.MenuKey}: test tools") { noIcon = true });
-            Game1.addHUDMessage(new HUDMessage("Monsters appear when you walk away from the pond") { noIcon = true });
-        }
     }
 
-    private void OnDayStarted(object? sender, DayStartedEventArgs e)
-    {
-        if (!TestSave.IsActive)
-            return;
-        AttachTestRange();
-        testRange.ClearMonsters();
-        if (TestSave.SetUpIfNew())
-        {
-            warpToPond = true;
-            Monitor.Log("Set up the test save: gear handed out, Fishing and Combat set to 10.", LogLevel.Info);
-        }
-    }
-
-    private void AttachTestRange()
-    {
-        if (TestSave.IsActive)
-            testRange.Attach();
-    }
-
-    /// <summary>On the title screen, show which key opens the menu (where you create a test save).</summary>
+    /// <summary>On the title screen, show which key opens the menu.</summary>
     private void OnRenderedActiveMenu(object? sender, RenderedActiveMenuEventArgs e)
     {
         if (Game1.activeClickableMenu is not TitleMenu || TitleMenu.subMenu is not null || !config.MenuKey.IsBound)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Write a lab plan of mine descents. Usage: dplan.py <name> <ticks> <spec>...   spec = gear@floor[#seed][+Setting=value...]"""
 import json, sys
-S = '/tmp/claude-1000/s/379726341351/scratchpad'
+import os
+S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 GEAR = {
     'basic': dict(Weapon='(W)0', Pickaxe='(T)Pickaxe', MaxHealth=100, MaxEnergy=270),
     'mid':   dict(Weapon='(W)10', Pickaxe='(T)SteelPickaxe', MaxHealth=125, MaxEnergy=270),

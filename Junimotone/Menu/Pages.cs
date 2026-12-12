@@ -6,7 +6,6 @@ using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Core;
 using Junimotone.Mining;
 using Junimotone.People;
-using Junimotone.Testing;
 using StardewModdingAPI;
 using StardewModdingAPI.Utilities;
 using StardewValley;
@@ -22,7 +21,7 @@ namespace Junimotone.Menu;
 internal sealed record PageInfo(string Name, string Label, Action<SpriteBatch, Vector2> DrawIcon, Action<PageBuilder> Build);
 
 /// <summary>Collects a tab's rows and their hover descriptions.</summary>
-internal sealed class PageBuilder
+internal sealed class PageBuilder : IAddonPage
 {
     private readonly List<OptionsElement> rows;
     private readonly Dictionary<OptionsElement, string> tooltips;
@@ -58,6 +57,23 @@ internal sealed class PageBuilder
         for (int i = 0; i < lines.Length; i += 2)
             rows.Add(new NoteRow(string.Join("\n", lines.Skip(i).Take(2))));
     }
+
+    /*********
+    ** For add-ons: the same rows, without the row types
+    *********/
+    void IAddonPage.Button(string label, Action action, string? tooltip) => Add(new ButtonRow(label, action), tooltip);
+
+    void IAddonPage.Checkbox(string label, Func<bool> get, Action<bool> set, string? tooltip) => Add(new CheckboxRow(label, get, set), tooltip);
+
+    void IAddonPage.Slider(string label, int min, int max, int step, Func<int> get, Action<int> set, Func<int, string> format, string? tooltip)
+        => Add(new SliderRow(label, min, max, step, get, set, format), tooltip);
+
+    void IAddonPage.Selector(string label, IReadOnlyList<(string Value, string Label)> choices, Func<string> get, Action<string> set, string? tooltip)
+        => Add(new SelectorRow(label, choices, get, set), tooltip);
+
+    void IAddonPage.CloseMenu() => Menu.Close(playSound: false);
+
+    bool IAddonPage.TitleMode => Menu.IsTitleMode;
 }
 
 /// <summary>The menu's tabs and what's on them.</summary>
@@ -75,14 +91,22 @@ internal static class Pages
         if (!titleMode)
             pages.Add(new(PeopleTab, "People", (b, p) => Tab(b, p, 2), Everyone));
         pages.Add(new("controls", "Controls", (b, p) => Tab(b, p, 6), Controls));
-        if (!titleMode && TestSave.IsActive)
+        // Tabs from add-on mods (the Test Save add-on, for one) come last.
+        foreach (AddonTab tab in Addons.Tabs)
         {
-            // In a test save the tools get a tab each, so neither set is hidden below the other.
-            pages.Add(new("test-fishing", "Fishing tests", (b, p) => ItemTab(b, p, "(O)166"), TestFishing));
-            pages.Add(new("test-combat", "Combat tests", (b, p) => ItemTab(b, p, "(O)766"), TestCombat));
+            bool shown;
+            try
+            {
+                shown = tab.IsShown(titleMode);
+            }
+            catch (Exception ex)
+            {
+                Assist.Monitor.LogOnce($"An add-on's tab '{tab.Name}' failed and is hidden: {ex}", LogLevel.Error);
+                shown = false;
+            }
+            if (shown)
+                pages.Add(new(tab.Name, tab.Label, (b, p) => ItemTab(b, p, tab.IconItemId), page => tab.Build(page)));
         }
-        else
-            pages.Add(new("test", "Test save", (b, p) => ItemTab(b, p, "(O)166"), titleMode ? TestFromTitle : TestElsewhere));
         return pages;
     }
 
@@ -318,99 +342,6 @@ internal static class Pages
         page.Add(new KeybindRow("Where is everyone", page.SlotWidth, () => c.PeopleKey, v => { c.PeopleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey)),
             "Opens this menu on the People tab.");
         page.Note("Click Set, then press any key or controller button. Esc cancels. Key combinations (like Shift + F) can be set in config.json.");
-    }
-
-    private static void TestFromTitle(PageBuilder page)
-    {
-        page.Header("Test save");
-        page.Note("Makes a throwaway farm called Assist Test, and starts you at a test pond and fighting meadow with every rod, tackle, bait and weapon, Fishing and Combat at level 10, and test tools on this tab.");
-        page.Note("Test tools only work in a test save. Your real farms and co-op saves are never changed.");
-        page.Add(new ButtonRow("Create test save", () =>
-        {
-            if (Game1.activeClickableMenu is TitleMenu title)
-            {
-                Assist.SaveConfig();
-                TestSave.Create(title);
-            }
-        }), "Starts the new farm right away (it saves the next time you sleep, like any farm).");
-    }
-
-    /// <summary>In a save that isn't a test save: how to get one.</summary>
-    private static void TestElsewhere(PageBuilder page)
-    {
-        page.Header("Test tools");
-        page.Note($"These only work in a test save. To make one, go back to the title screen and press {Key(Assist.Config.MenuKey)}, then pick Create test save on this tab.");
-    }
-
-    private static void TestFishing(PageBuilder page)
-    {
-        TestSettings t = Assist.Config.Test;
-        TestTools tools = Assist.Tools;
-        AssistMenu menu = page.Menu;
-
-        page.Header("Fishing tests");
-        page.Add(new ButtonRow("Go to the test pond", () => { menu.Close(playSound: false); tools.GoToPond(); }),
-            "Warps you to the bank of the test pond, facing the water.");
-        var fish = new List<(string, string)> { ("", "Normal fish") };
-        fish.AddRange(TestTools.CatchableFish().Select(f => (f.Id, f.Label)));
-        page.Add(new SelectorRow("Fish", fish, () => t.Fish, v => { t.Fish = v; Assist.Changed(); }),
-            "Which fish bites, anywhere in this save (the number is its difficulty). Normal fish: whatever lives there (random fish at the test pond).");
-        page.Add(new CheckboxRow("Every catch has a chest", () => t.AlwaysTreasure, v => { t.AlwaysTreasure = v; Assist.Changed(); }));
-        page.Add(new CheckboxRow("Golden chests", () => t.GoldenTreasure, v => { t.GoldenTreasure = v; Assist.Changed(); }),
-            "Chests are golden (better loot).");
-        page.Add(new CheckboxRow("Fish bite fast", () => t.FastBites, v => { t.FastBites = v; Assist.Changed(); }),
-            "A fish bites about half a second after the bobber lands.");
-        page.Add(new SliderRow("Fishing level", 0, 10, 1, () => TestTools.GetSkill(Farmer.fishingSkill), v => TestTools.SetSkill(Farmer.fishingSkill, v), v => v.ToString()),
-            "Sets your Fishing skill. Higher levels make the green bar taller.");
-        page.Note("For monsters, see the Combat tests tab (the slime).");
-    }
-
-    private static void TestCombat(PageBuilder page)
-    {
-        TestSettings t = Assist.Config.Test;
-        TestTools tools = Assist.Tools;
-        AssistMenu menu = page.Menu;
-
-        page.Header("Combat tests");
-        page.Add(new ButtonRow("Go to the meadow", () => { menu.Close(playSound: false); tools.GoToArena(); }),
-            "Warps you to the open meadow in the test area, away from the pond. Monsters turn up around you a moment later.");
-        page.Add(new CheckboxRow("Monsters in the meadow", () => t.StockMeadow, v => { t.StockMeadow = v; Assist.Changed(); }),
-            "While you're in the meadow (anywhere in the test area well away from the pond), monsters of the kind below keep coming: some as you arrive, and more a couple of seconds after the last one falls.\n\nThey vanish when you walk back to the pond, so nothing bothers you while you fish.");
-        page.Add(new SelectorRow("Monster", TestTools.MonsterKinds.Select(k => (k.Name, k.Name)).ToList(), () => t.Monster, v => { t.Monster = v; Assist.Changed(); }),
-            "The kind that turns up in the meadow, and that the button below spawns.");
-        page.Add(new SliderRow("How many", 1, 10, 1, () => t.MonsterCount, v => { t.MonsterCount = v; Assist.Changed(); }, v => v.ToString()));
-        page.Add(new ButtonRow("Spawn around me", () =>
-        {
-            menu.Close(playSound: false);
-            int placed = tools.SpawnMonsters(t.Monster, t.MonsterCount);
-            Game1.addHUDMessage(new HUDMessage(placed > 0 ? $"{placed} × {t.Monster}" : "No room here to spawn monsters") { noIcon = true });
-        }), "Spawns them in a ring 4 to 6 tiles from you. Works anywhere in this save.");
-        page.Add(new ButtonRow("Remove monsters here", () =>
-        {
-            int removed = tools.RemoveMonsters();
-            Game1.playSound("drumkit6");
-            Game1.addHUDMessage(new HUDMessage($"Removed {removed} monster{(removed == 1 ? "" : "s")}") { noIcon = true });
-        }));
-        page.Add(new CheckboxRow("You can't die", () => t.NoDeath, v => { t.NoDeath = v; Assist.Changed(); }),
-            "Your health never drops below 1, so you can test blocking without being sent to the clinic.");
-        page.Add(new ButtonRow("Heal", tools.Heal), "Refill health and energy.");
-        page.Add(new SliderRow("Combat level", 0, 10, 1, () => TestTools.GetSkill(Farmer.combatSkill), v => TestTools.SetSkill(Farmer.combatSkill, v), v => v.ToString()));
-        page.Add(new SliderRow("Mine floor", 1, 320, 1, () => t.MineLevel, v => { t.MineLevel = v; Assist.Changed(); }, v => v > 120 ? $"Skull Cavern {v - 120}" : v.ToString()),
-            "Floor for the button below. Slimes and bugs early on, frost monsters from 40, lava ones from 80. Past 120 is the Skull Cavern.");
-        page.Add(new ButtonRow("Go to the mines", () => { menu.Close(playSound: false); tools.GoToMines(t.MineLevel); }),
-            $"Warps you to that floor. To try the mine descent there, take the mining kit below first, then press {Key(Assist.Config.MineKey)}.");
-        page.Add(new ButtonRow("Mining kit", () =>
-        {
-            TestSave.GiveMiningKit();
-            Game1.playSound("coin");
-            Game1.addHUDMessage(new HUDMessage("Backpack swapped for the mining kit") { noIcon = true });
-        }), "Empties your backpack and gives you what a mine descent uses: the Galaxy Sword, a Rusty Sword, an iridium pickaxe, a plain pickaxe, 20 Field Snacks and 10 Salads. (Put the pickaxe you want it to use in; it takes the best one.)");
-        page.Add(new ButtonRow("Fishing and combat gear", () =>
-        {
-            TestSave.GiveTestGear();
-            Game1.playSound("coin");
-            Game1.addHUDMessage(new HUDMessage("Backpack swapped for the test gear") { noIcon = true });
-        }), "Empties your backpack and gives you the rods, tackle, bait and weapons the test save starts with.");
     }
 
     /*********

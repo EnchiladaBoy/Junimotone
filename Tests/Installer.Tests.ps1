@@ -164,6 +164,21 @@ try {
     $r = Invoke-Setup $setup @('-Uninstall', '-GamePath', $renamedGame, '-Yes', '-KeepSmapi')
     Assert ($r.Code -eq 0 -and -not (Test-Path $oldMod) -and -not (Test-Path $newMod)) 'removes both' $r.Output
 
+    Write-Host 'Test Save add-on'
+    $addonGame = New-Game (Join-Path $root 'Games/Addon')
+    $addon = Join-Path $addonGame 'Mods/JunimotoneTestSave'
+    New-Manifest $addon 'EnchiladaBoy.JunimotoneTestSave'
+    $r = Invoke-Setup $setup @('-GamePath', $addonGame, '-Yes')
+    Assert ($r.Code -eq 0 -and (Test-Path (Join-Path $addon 'manifest.json'))) 'install leaves the add-on in place' $r.Output
+    Assert ($r.Output -match 'Junimotone Test Save add-on' -and $r.Output -match 'is version 1\.0\.0') 'says the add-on is from another version' $r.Output
+    $modVersion = if ((Get-Content (Join-Path $repo 'Junimotone/manifest.json') -Raw) -match '"Version"\s*:\s*"([^"]+)"') { $Matches[1] } else { '' }
+    Set-Content (Join-Path $addon 'manifest.json') "{ `"Name`": `"x`", `"UniqueID`": `"EnchiladaBoy.JunimotoneTestSave`", `"Version`": `"$modVersion`" }"
+    $r = Invoke-Setup $setup @('-GamePath', $addonGame, '-Yes')
+    Assert ($r.Code -eq 0 -and $r.Output -notmatch 'add-on') 'says nothing when the add-on is the same version' $r.Output
+    Assert (-not (Test-Path (Join-Path $addonGame 'Mods/Junimotone/JunimotoneTestSave.dll'))) 'the installer does not install the add-on'
+    $r = Invoke-Setup $setup @('-Uninstall', '-GamePath', $addonGame, '-Yes', '-KeepSmapi')
+    Assert ($r.Code -eq 0 -and -not (Test-Path $addon) -and -not (Test-Path (Join-Path $addonGame 'Mods/Junimotone'))) 'uninstall removes the mod and the add-on' $r.Output
+
     Write-Host 'Game path forms'
     $r = Invoke-Setup $setup @('-GamePath', ('"' + (Join-Path $game 'Stardew Valley.dll') + '"'), '-Yes')
     Assert ($r.Code -eq 0) 'accepts a quoted path to a file in the game folder' $r.Output

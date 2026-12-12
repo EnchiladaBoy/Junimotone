@@ -49,8 +49,10 @@ Where everyone is: F6 lists every villager and other player with the place they'
 someone else's farm, your game is only told about the area you're in, so everyone else is placed by
 today's schedule and marked as such. That can be wrong on festival days and the like.
 
-To try everything out safely: on the title screen press F7, open the Test save tab (the treasure chest)
+To try everything out safely there is an optional add-on, Junimotone Test Save. It is a separate download
+(JunimotoneTestSave <version>.zip from the same page as this installer): unzip it into the game's Mods
+folder, next to Junimotone. Then on the title screen press F7, open the Test save tab (the treasure chest)
 and pick "Create test save". It makes a separate farm called "Assist Test" with every rod, bobber, bait and
 weapon, a test pond and a fighting meadow, and tools to pick the fish and the monsters. You start at the
 pond; walk away from it and monsters turn up (they vanish again when you walk back). Your own farms are
-never changed.
+never changed. Uninstall.bat removes the add-on too.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run a farmhand plan against a freshly hosted co-op farm. Usage: coop.sh <host-plan.json> <farmhand-plan.json> <max-seconds> <name>
-S=/tmp/claude-1000/s/379726341351/scratchpad
+S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 HP=$1; FP=$2; SECS=${3:-500}; NAME=${4:-coop}
 $S/lab/stop-host.sh; $S/lab/stop.sh
 READY=$(python3 -c "import json,sys; print(json.load(open('$HP'))['Ready'])")

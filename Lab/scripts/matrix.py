@@ -4,7 +4,7 @@ Usage: matrix.py <name> <scenarios.json> [workers] [speed]
   scenarios.json: {"Config": {...}, "TraceHits": n, "Scenarios": [...]}   (the same shape as a lab plan)
 Writes out/<name>.jsonl (one line per scenario) and out/<name>.trace."""
 import json, os, subprocess, sys, time, shutil
-S = '/tmp/claude-1000/s/379726341351/scratchpad'
+S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 name, src = sys.argv[1], sys.argv[2]
 workers = int(sys.argv[3]) if len(sys.argv) > 3 else 8
 speed = int(sys.argv[4]) if len(sys.argv) > 4 else 10

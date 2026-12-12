@@ -153,7 +153,7 @@ internal sealed partial class LabEntry : Mod
                         BeginJoin();
                         break;
                     }
-                    MethodInfo create = AccessTools.Method(AccessTools.TypeByName("Junimotone.Testing.TestSave"), "Create", new[] { typeof(TitleMenu) }) ?? throw new InvalidOperationException("TestSave.Create not found");
+                    MethodInfo create = AccessTools.Method(AccessTools.TypeByName("JunimotoneTestSave.TestSave"), "Create", new[] { typeof(TitleMenu) }) ?? throw new InvalidOperationException("TestSave.Create not found");
                     create.Invoke(null, new object[] { title });
                     phase = Phase.Loading;
                     Monitor.Log("Lab: creating the test save.", LogLevel.Info);
@@ -222,7 +222,8 @@ internal sealed partial class LabEntry : Mod
     {
         get
         {
-            object tools = AccessTools.Property(AccessTools.TypeByName("Junimotone.Assist"), "Tools")!.GetValue(null)!;
+            // The test area belongs to the Test Save add-on, which the lab needs installed as well.
+            object tools = AccessTools.Property(AccessTools.TypeByName("JunimotoneTestSave.TestAddon"), "Tools")!.GetValue(null)!;
             return AccessTools.Property(tools.GetType(), "Range")!.GetValue(tools)!;
         }
     }
@@ -576,7 +577,13 @@ internal sealed partial class LabEntry : Mod
             flag.SetValue(null, flag.FieldType == typeof(bool) ? bool.Parse(value) : Convert.ChangeType(value, flag.FieldType, System.Globalization.CultureInfo.InvariantCulture));
             return;
         }
+        // "Test.X" is one of the Test Save add-on's settings; everything else is Junimotone's.
         object target = Config;
+        if (path.StartsWith("Test."))
+        {
+            target = AccessTools.Property(AccessTools.TypeByName("JunimotoneTestSave.TestAddon"), "Settings")?.GetValue(null) ?? throw new InvalidOperationException("The Test Save add-on isn't loaded");
+            path = path.Substring(5);
+        }
         string[] parts = path.Split('.');
         for (int i = 0; i < parts.Length - 1; i++)
             target = AccessTools.Property(target.GetType(), parts[i])?.GetValue(target) ?? throw new InvalidOperationException($"No setting '{path}'");

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Test Save add-on: an optional second mod that adds a throwaway test farm (a pond, a fighting meadow
+    and test tools) to Junimotone's menu. It is not part of the regular download or the installer.
+    Release builds make ../dist/JunimotoneTestSave <version>.zip, to unzip into Mods.
+  -->
+  <PropertyGroup>
+    <AssemblyName>JunimotoneTestSave</AssemblyName>
+    <RootNamespace>JunimotoneTestSave</RootNamespace>
+    <ModFolderName>JunimotoneTestSave</ModFolderName>
+    <Version>1.8.0</Version>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableHarmony>true</EnableHarmony>
+    <ModZipPath>$(MSBuildProjectDirectory)/../dist</ModZipPath>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
+    <!-- Junimotone itself: built first, used for its add-on API (Junimotone.Addons), never copied into this mod. -->
+    <ProjectReference Include="..\Junimotone\Junimotone.csproj" Private="false" />
+  </ItemGroup>
+</Project>

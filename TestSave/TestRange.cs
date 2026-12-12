@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using StardewValley;
 
-namespace Junimotone.Testing;
+namespace JunimotoneTestSave;
 
 /// <summary>
 /// The test area: a copy of the Secret Woods map (a pond on one side, open meadow on the other) that

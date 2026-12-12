@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """summ.py <name>... : one line per result file: fights, minutes, body hits, shots landed, other, fights with neither."""
 import json, sys, collections
-S='/tmp/claude-1000/s/379726341351/scratchpad'
+import os
+S=os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 for n in sys.argv[1:]:
     try: rows=[json.loads(l) for l in open(f'{S}/lab/out/{n}.jsonl')]
     except FileNotFoundError: print(f'{n:16} missing'); continue

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Barrel runs: swings per barrel and the ticks between them, from the trace. Usage: bsum.py <name>"""
 import re, json, sys
-S='/tmp/claude-1000/s/379726341351/scratchpad/lab/out/'
+import os
+S=os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))+'/lab/out/'
 run=sys.argv[1]
 res={}
 for l in open(S+run+'.jsonl'):
