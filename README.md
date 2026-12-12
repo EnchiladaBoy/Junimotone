@@ -1,44 +1,103 @@
-# Stardew Assist
+<p align="center">
+  <img src="assets/banner.png" width="800" alt="Junimotone. A green junimo with a wind-up key in its back holds a pickaxe and a fishing rod with a fish on the line. Three smaller junimos carry a sword, a gem and a heart.">
+</p>
 
-A SMAPI trainer for **assisted play** rather than value editing. It never sets your health, money or
-damage. It presses the game's own buttons for you, at the right moments:
+<p align="center">
+  <b>A wind-up helper for Stardew Valley.</b><br>
+  It fishes, fights and climbs down the mines by pressing the game's own buttons for you.<br>
+  It never sets your health, money or damage.
+</p>
 
-- **Auto-fishing:** make one cast and it fishes by itself until you stop it. It turns you to face the best
-  water, lets go of the cast at the best power, hooks the fish when it bites, reels it in, puts the catch
-  away, takes the treasure and casts again. To reel, it holds and releases the reel button every frame so
-  the bar follows the fish. The game's own physics move the bar, so you see it chase the fish, hear the
-  rod bend, and get Perfect catches the normal way. Its priorities are the **fish first, then the treasure
-  chest, then a Perfect catch**. Each part can also be switched on its own.
-- **Auto-combat:** hold a sword, dagger or club and it blocks and attacks by itself; you do the
-  walking. It blocks with a sword on the exact tick a monster touches you, so a block is never wasted
-  on a monster that stops short. It swings when the swing is sure to land and nothing else can reach you
-  before it's over, and it knocks fireballs and other shots out of the air. Each part can also be
-  switched on its own.
-- **Aim help:** when you swing yourself, you turn toward the monster the swing can hit instead of toward
-  the cursor. While you draw the slingshot, the shot locks onto the monster nearest your aim and leads it.
-- **Mine descent:** press F5 in the Mines or the Skull Cavern and it goes down by itself. It walks to the
-  rock that will uncover a ladder, breaks it, takes ladders and holes, fights what comes at it, mines the
-  ore and gems that are close to its route, eats when it's hurt or tired, and climbs out when it isn't
-  safe to go on. This is the only part of the mod that walks for you.
-- **Where everyone is:** F6 opens a list of every villager and every other player with the place they're
-  in and where they're walking to.
+<p align="center">
+  <img src="assets/badge-game.png" height="26" alt="Stardew Valley 1.6">
+  <img src="assets/badge-smapi.png" height="26" alt="SMAPI 4.0 or later">
+  <img src="assets/badge-coop.png" height="26" alt="Co-op: only you need it">
+  <img src="assets/badge-fair.png" height="26" alt="Values edited: none">
+</p>
 
-Everything can be changed in a **settings menu** (F7) drawn with the game's own menu parts, and there's a
-**test save** with a test pond, a fighting meadow, and tools to choose the fish and spawn monsters.
+<p align="center"><img src="assets/divider.png" width="400" alt=""></p>
 
-Built for **Stardew Valley 1.6.15** and **SMAPI 4.5.2**.
+Junimotone is a SMAPI mod for **assisted play** rather than value editing. Everything it does goes through
+the same buttons you would press, at the right moments:
+
+<table>
+  <tr>
+    <td width="80" align="center"><img src="assets/icon-fishing.png" width="56" alt=""></td>
+    <td>
+      <b>Auto-fishing</b> &nbsp;<kbd>F8</kbd><br>
+      Make one cast and it fishes by itself until you stop it. It turns you to face the best water, lets go of
+      the cast at the best power, hooks the fish when it bites, reels it in, puts the catch away, takes the
+      treasure and casts again. To reel, it holds and releases the reel button every frame so the bar follows
+      the fish. The game's own physics move the bar, so you see it chase the fish, hear the rod bend, and get
+      Perfect catches the normal way. Its priorities are the <b>fish first, then the treasure chest, then a
+      Perfect catch</b>.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/icon-combat.png" width="56" alt=""></td>
+    <td>
+      <b>Auto-combat and aim help</b> &nbsp;<kbd>F9</kbd><br>
+      Hold a sword, dagger or club and it blocks and attacks by itself; you do the walking. It blocks with a
+      sword on the exact tick a monster touches you, so a block is never wasted on a monster that stops short.
+      It swings when the swing is sure to land and nothing else can reach you before it's over, and it knocks
+      fireballs and other shots out of the air. When you swing yourself, you turn toward the monster the swing
+      can hit instead of toward the cursor. While you draw the slingshot, the shot locks onto the monster
+      nearest your aim and leads it.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/icon-mines.png" width="56" alt=""></td>
+    <td>
+      <b>Mine descent</b> &nbsp;<kbd>F5</kbd><br>
+      Press it in the Mines or the Skull Cavern and it goes down by itself. It walks to the rock that will
+      uncover a ladder, breaks it, takes ladders and holes, fights what comes at it, mines the ore and gems
+      that are close to its route, eats when it's hurt or tired, and climbs out when it isn't safe to go on.
+      This is the only part of the mod that walks for you.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/icon-people.png" width="56" alt=""></td>
+    <td>
+      <b>Where everyone is</b> &nbsp;<kbd>F6</kbd><br>
+      A list of every villager and every other player with the place they're in and where they're walking to.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/icon-coop.png" width="56" alt=""></td>
+    <td>
+      <b>Made for co-op</b><br>
+      Only you need the mod. It works whether you host or join, and on a friend's farm the host can play
+      without it, because it only ever acts for your own farmer. Two things are weaker as a farmhand; see
+      <a href="#co-op">Co-op</a>.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/icon-auto.png" width="56" alt=""></td>
+    <td>
+      <b>Wind it up your way</b> &nbsp;<kbd>F7</kbd><br>
+      Every part can be switched on its own in a settings menu drawn with the game's own menu parts. There's
+      also a <b>test save</b> with a test pond, a fighting meadow, and tools to choose the fish and spawn
+      monsters.
+    </td>
+  </tr>
+</table>
+
+Built for **Stardew Valley 1.6.15** and **SMAPI 4.5.2**. Up to version 1.6.1 this mod was called Stardew
+Assist; see [what changed with the name](#the-new-name).
 
 ## Install
 
-Run `dist\Stardew Assist 1.6.1\Install.bat`, or unzip `dist\Stardew Assist 1.6.1 installer.zip`
-anywhere (not inside `Mods`) and run its `Install.bat`. It:
+Download **`Junimotone 1.7.0 installer.zip`** from the
+[latest release](https://github.com/EnchiladaBoy/Junimotone/releases/latest), unzip it anywhere (not inside
+`Mods`) and run its `Install.bat`. It:
 
 1. Finds the game (Steam libraries, GOG, the Xbox app, or the usual folders on every drive). If it
    finds several copies it asks which one; if none, it asks you to paste the folder.
 2. Installs SMAPI, the mod loader, if it's missing or older than 4.0. It asks first, then downloads the
    official installer from SMAPI's GitHub releases and runs it for that game folder.
-3. Copies the mod into `Mods\StardewAssist`. Updating keeps your `config.json`, and it removes extra
-   copies (SMAPI refuses to load two) and the old Perfect Fishing mod.
+3. Copies the mod into `Mods\Junimotone`. Updating keeps your `config.json`, and it removes extra
+   copies (SMAPI refuses to load two). If the mod is there under an old name, that copy is removed:
+   Stardew Assist's settings move over to the new folder; the older Perfect Fishing mod's are not kept.
 4. Shows how to start the game with mods. On Steam that's one manual step, the same one SMAPI's own
    installer asks for: right-click Stardew Valley > Properties > General, and paste
    `"<game folder>\StardewModdingAPI.exe" %command%` into Launch Options. The installer copies that
@@ -46,7 +105,7 @@ anywhere (not inside `Mods`) and run its `Install.bat`. It:
 
 `Uninstall.bat` removes everything the install added, after one confirmation that lists it all:
 
-- the mod (and the old Perfect Fishing mod if it's there);
+- the mod (and a copy under either of its old names, Stardew Assist or Perfect Fishing, if one is there);
 - SMAPI's files in the game folder (the same list SMAPI's own uninstaller uses, plus anything else named
   like SMAPI's files) and its built-in mods, Console Commands and Save Backup. Save Backup's spare copies
   of your saves go with it; the saves themselves stay;
@@ -63,15 +122,34 @@ then keeps SMAPI's data folder for them. `-KeepSmapi` removes only this mod.
 Both take `-GamePath "<game folder>"` if the game isn't found, `-SteamPath "<Steam folder>"` if Steam isn't,
 and `-Yes` to skip the questions.
 
-To install by hand instead: install SMAPI from <https://smapi.io>, then unzip
-`dist\StardewAssist 1.6.1.zip` into the game's `Mods` folder.
+To install by hand instead: install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.7.0.zip` from
+the same release into the game's `Mods` folder. If Stardew Assist is installed, delete its folder,
+`Mods\StardewAssist`; to keep your settings, move its `config.json` into `Mods\Junimotone` first.
+Junimotone stays switched off while the old copy is there, and says so in the SMAPI window.
+
+Building from source makes both zips in `dist/`; see [Build and test](#build-and-test).
+
+### The new name
+
+Version **1.7.0** renames the mod from Stardew Assist to Junimotone and changes nothing about how it
+plays. What moved:
+
+| | Stardew Assist (up to 1.6.1) | Junimotone (1.7.0 on) |
+|---|---|---|
+| Folder in `Mods` | `StardewAssist` | `Junimotone` |
+| Mod ID | `local.StardewAssist` | `EnchiladaBoy.Junimotone` |
+| File | `StardewAssist.dll` | `Junimotone.dll` |
+
+Your settings come along (the installer moves `config.json`; without the installer, Junimotone copies it
+from the old folder the first time it starts). Test saves made under the old name still count as test
+saves. The keys and every setting are the same.
 
 ## Use
 
 - **F7** opens the settings menu, in game or on the title screen. It has the same frame, tabs, check boxes,
   sliders and sounds as the game's Options tab, and works with a mouse, keyboard or controller (LB/RB or
   LT/RT change tabs). Hover over a setting for a moment to see what it does. Changes apply straight away and
-  are saved to `Mods\StardewAssist\config.json`.
+  are saved to `Mods\Junimotone\config.json`.
 - **F8** turns auto-fishing on and off, and **F9** turns combat assist on and off. A message appears in
   the corner either way. While a feature is off, you play normally.
 - **F5** starts and stops a [mine descent](#mine-descent). **F6** opens the menu on the
@@ -87,6 +165,8 @@ To install by hand instead: install SMAPI from <https://smapi.io>, then unzip
 | Test save (chest) | See [Test save](#test-save). |
 
 ### Fishing
+
+<img src="assets/icon-fishing.png" width="56" align="right" alt="">
 
 In **Auto** mode you press the tool button once to start a cast (a tap or a hold, either works), and the
 mod does the rest, cast after cast, so a spot can be fished unattended:
@@ -148,6 +228,8 @@ section). Out-of-range values are clamped. An old config with
 `"CollectTreasure": false` becomes Custom mode with `"Treasure": "Off"`.
 
 ## Mine descent
+
+<img src="assets/icon-mines.png" width="56" align="right" alt="">
 
 Stand on any floor of the Mines or the Skull Cavern with a pickaxe in your backpack and press **F5** (or
 F7 > Mining > Start the descent). It then plays the descent for you, with the game's own inputs: it holds
@@ -293,6 +375,8 @@ run there.
 
 ## Where everyone is
 
+<img src="assets/icon-people.png" width="56" align="right" alt="">
+
 **F6**, or the People tab (the heart) of the F7 menu, lists every villager you could meet and every other
 player in the game: face, name, the place they're in, and where they're walking to when that's known.
 Other players come first. Villagers you haven't met show as "???", as on the game's Social tab. *Order*
@@ -359,6 +443,8 @@ meadow. It's taken out of the world while the game saves, so it's never written 
 the test pond, *Normal fish* means a random fish from the whole game.
 
 ## Combat assist details
+
+<img src="assets/icon-combat.png" width="56" align="right" alt="">
 
 Combat has two modes, like fishing. **Auto** (the default) does everything below. **Custom** lets you
 switch each part on or off. It only acts while you hold a sword, dagger or club; scythes are ignored.
@@ -474,6 +560,8 @@ between runs; but the averages (14 and 10) differ and that hasn't been explained
 
 ## Co-op
 
+<img src="assets/icon-coop.png" width="56" align="right" alt="">
+
 Everything runs on the machine of the player who has the mod. The fishing minigame is local, turns, casts,
 hooks and treasure clicks are only ever made for your own farmer and go through the same calls a button press makes, each
 player's game checks body hits against its own player, and swings, blocks and shots go through the
@@ -567,11 +655,11 @@ are 100%, 99.7% and 94%.
 ## How it works
 
 **Fishing**
-- **Casting and hooking** (`StardewAssist/Fishing/RodAssist.cs`): a cast goes the way you're facing when
+- **Casting and hooking** (`Junimotone/Fishing/RodAssist.cs`): a cast goes the way you're facing when
   `FishingRod.beginUsing` runs, so a prefix on it turns you first. That is the same turn the game makes
   for a mouse click (`Game1.pressUseToolButton` faces you toward the cursor just before that call), and
   other players see it the way they'd see any turn. The direction and power are chosen in
-  `StardewAssist/Core/CastAim.cs`, which has unit tests. The game releases a cast with one call,
+  `Junimotone/Core/CastAim.cs`, which has unit tests. The game releases a cast with one call,
   `FishingRod.startCasting`, made in `FishingRod.tickUpdate` once you let go. A Harmony transpiler routes
   that call through the mod, which holds it back until the meter reaches the chosen power; a postfix on
   `tickUpdate` makes the call at that moment if you're still holding. The meter itself is never written
@@ -581,19 +669,19 @@ are 100%, 99.7% and 94%.
   handled: with the line out, the game reads letting go of the button as "reel in", so the first release
   after a cast that was let go for you is ignored. If a game update changes any of this code, the mod
   leaves casting and hooking to you and logs a warning.
-- **Keeping going** (`StardewAssist/Fishing/FishingLoop.cs`): once a tick, a small state machine
-  (`StardewAssist/Core/CastLoop.cs`, with unit tests) looks at the rod and the open menu and picks the
+- **Keeping going** (`Junimotone/Fishing/FishingLoop.cs`): once a tick, a small state machine
+  (`Junimotone/Core/CastLoop.cs`, with unit tests) looks at the rod and the open menu and picks the
   next step, and each step is the call the game makes for a click. Putting the catch away is
   `FishingRod.doneHoldingFish`. Taking treasure is `receiveLeftClick` on each item slot of the game's own
   menu and then on its OK button, so special items (a Lost Book, for example) go through the game's
   normal handling. The next cast is `Farmer.BeginUsingTool`, which is what the game's own hold-to-recast
   calls. Your own cast starts the loop and records the rod, the place and where you stood; a cast that
   ends without a hooked bite, a move, another menu, a different tool or the setting going off ends it.
-- **Reel hook** (`StardewAssist/Fishing/ReelPatch.cs`): a Harmony transpiler on `BobberBar.update` wraps the
+- **Reel hook** (`Junimotone/Fishing/ReelPatch.cs`): a Harmony transpiler on `BobberBar.update` wraps the
   single line where the game reads the reel button (mouse, use-tool key, or gamepad A/X) and passes that
   value through the controller. Nothing else in the minigame is changed. If a game update changes that
   code, the mod leaves it alone and logs an error instead of breaking fishing.
-- **Controller** (`StardewAssist/Core/ReelController.cs`, no game dependencies): each frame it draws 32
+- **Controller** (`Junimotone/Core/ReelController.cs`, no game dependencies): each frame it draws 32
   possible futures for the fish, using the game's exact rules for when and where fish dart. It scores
   about 25 short plans against all of them and does the first step of the plan that keeps the fish in the
   bar longest. Plans are "hold or release for *k* frames, then follow", or "follow while keeping the
@@ -616,12 +704,12 @@ are 100%, 99.7% and 94%.
   two numbers it gets the meter level below which losing the fish later becomes likely, and keeps a multiple
   of it in hand. A fish that stays in the bar adds nothing, so its chests are always taken. A fish the bar
   can barely hold makes the margin unreachable, so only chests that cost no meter are taken.
-- **Settings menu** (`StardewAssist/Menu/`): built like the game's `GameMenu` and `OptionsPage` (same
+- **Settings menu** (`Junimotone/Menu/`): built like the game's `GameMenu` and `OptionsPage` (same
   frame, tab sprites, slot layout, scroll bar, sounds and controller navigation). The rows are the game's
   own `OptionsCheckbox`, `OptionsSlider`, `OptionsDropDown`, `OptionsPlusMinus` and `OptionsButton`, given an
   option number the game ignores, so they read and write the mod's settings instead. On the title screen
   it opens as a title submenu, like the game's own Load and Co-op screens.
-- **Test save** (`StardewAssist/Testing/`): created through the game's own "skip intro" new-game path, and
+- **Test save** (`Junimotone/Testing/`): created through the game's own "skip intro" new-game path, and
   marked with a flag on the player that every test tool and patch checks. Patches: `GameLocation.getFish`
   and its overrides (the chosen fish), the `BobberBar` constructor (chests), and `Farmer.takeDamage` (can't
   die). All do nothing in other saves.
@@ -630,7 +718,7 @@ are 100%, 99.7% and 94%.
   apart from the controller's own physics model so it checks the controller against the game's rules,
   not against itself.
 
-**Combat** (`StardewAssist/Combat/`; the logic with no game types is in `StardewAssist/Core/`)
+**Combat** (`Junimotone/Combat/`; the logic with no game types is in `Junimotone/Core/`)
 - `MonsterTracker` records where every monster is each tick; a monster's velocity is its last move.
 - **On contact** (`CombatPatches`, `CombatAssist.OnAboutToBeHit`): a Harmony prefix on
   `Farmer.takeDamage` runs at the moment a monster's touch is about to hurt. If the hit would really land
@@ -701,8 +789,8 @@ Requires the .NET SDK (6 or later).
 
 ```sh
 # Mod: on a PC with SMAPI installed this also copies it into the game's Mods folder. Release builds
-# also make dist/StardewAssist <version>.zip (for Mods) and the installer (folder and zip).
-dotnet build StardewAssist -c Release
+# also make dist/Junimotone <version>.zip (for Mods) and the installer (folder and zip).
+dotnet build Junimotone -c Release
 # If the game isn't auto-detected: -p:GamePath="D:\SteamLibrary\steamapps\common\Stardew Valley"
 
 # Unit tests for the cast choice, the keep-fishing loop, and combat: hit prediction, slingshot lead, swing timing
@@ -712,6 +800,9 @@ dotnet test Tests
 # Installer tests: run the real setup script against fake game, Steam and AppData folders
 # (Windows: also try powershell.exe)
 pwsh -NoProfile -File Tests/Installer.Tests.ps1
+
+# The artwork in assets/ (banner, logo, icons, badges): drawn by a script, pixel by pixel. Python 3, no packages.
+python3 art/make.py
 
 # Fishing simulator
 dotnet run --project Simulator -c Release -- --trials 100                 # full table
@@ -725,7 +816,7 @@ dotnet run --project Simulator -c Release -- --bench                      # time
 ```
 
 **Combat lab.** `Lab/` is a second, developer-only SMAPI mod; it is not part of the install. It runs
-scripted fights in the real game with Stardew Assist playing: it reads a plan (a JSON list of fights:
+scripted fights in the real game with Junimotone playing: it reads a plan (a JSON list of fights:
 monster, how many, weapon, length, what the player's feet do, random seed) from the file named by the
 `ASSIST_LAB_PLAN` environment variable, starts a test save, keeps that many monsters around the player,
 and writes one line per fight with every hit taken and what the player was doing at the time, plus a
@@ -739,7 +830,7 @@ setting) and records floors, hits, food, what ended the run and, for every rock 
 ladder prediction matched what the game did. It can also check the People list.
 
 **Two-copy lab.** `LabHost/` is a third developer-only mod for the other side of a co-op game. It goes in
-a second copy of the game that has no Stardew Assist: it starts a co-op farm with one cabin, opens it to
+a second copy of the game that has no Junimotone: it starts a co-op farm with one cabin, opens it to
 the local network and writes down where every villager really is each time the clock moves. The lab
 copy, with `"Join": "127.0.0.1"` in its plan, joins it as a farmhand through the game's own join menu and
 runs its plan there. That's how the farmhand rows above were measured. On Linux the game's networking
@@ -761,8 +852,9 @@ makes most of them quick:
 | # | Check | Expected |
 |---|---|---|
 | I1 | Run `Install.bat` | Finds the game, offers to install SMAPI, ends with the Steam launch option copied |
+| I2 | With Stardew Assist installed, run 1.7.0's `Install.bat` | It says Stardew Assist is now called Junimotone and removes the old copy; `Mods` has `Junimotone` and no `StardewAssist`; your settings and keys are as you left them; the F7 menu's title says Junimotone |
 | U1 | Run `Uninstall.bat` | Lists the mod, SMAPI, logs and the launch option; afterwards the game folder has no SMAPI files and Steam's Play starts the unmodded game |
-| T1 | SMAPI console on launch | `[Stardew Assist] Auto-fishing ready ... F8 toggles`, `Combat assist ready ... F9 toggles` and `Settings menu: F7`, no red errors |
+| T1 | SMAPI console on launch | `[Junimotone] Auto-fishing ready ... F8 toggles`, `Combat assist ready ... F9 toggles` and `Settings menu: F7`, no red errors |
 | M1 | Title screen: press F7 | The title buttons slide away and the menu opens with five tabs (no People tab here); Back, Esc or controller B closes it |
 | M2 | In game: press F7, change things on each tab, close, reopen | Looks like the Options tab; changes stick and are in `config.json` |
 | M3 | Controls tab: Set, press a key | The new key works; Esc cancels; a key already used by the mod says it's in use |
@@ -817,3 +909,16 @@ makes most of them quick:
 
 If something's off, send the SMAPI log (`%appdata%\StardewValley\ErrorLogs\SMAPI-latest.txt`) and say
 what happened: the fish, rod and fishing level for fishing, or the weapon and monster for combat.
+
+<p align="center"><img src="assets/divider.png" width="400" alt=""></p>
+
+<p align="center">
+  <img src="assets/junimo.png" width="120" alt="The Junimotone junimo">
+</p>
+
+<p align="center">
+  <sub>
+    A fan-made mod, not affiliated with ConcernedApe. Stardew Valley and its junimos are ConcernedApe's.<br>
+    The artwork on this page was drawn for the mod by <code>art/make.py</code> and uses nothing from the game's files.
+  </sub>
+</p>
