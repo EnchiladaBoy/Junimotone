@@ -11,11 +11,11 @@ using StardewValley;
 using StardewValley.Menus;
 using StardewValley.Network;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>
 /// The co-op half of the lab. Instead of making a test save, this copy of the game joins a farm hosted by a
-/// second copy that has no Stardew Assist, through the game's own join screen. Every scenario after that
+/// second copy that has no Junimotone, through the game's own join screen. Every scenario after that
 /// runs on a farmhand's game, which is how the mod is really used.
 /// <para>
 /// "watch" scenarios stand somewhere and write down the mod's list of where everyone is each time the clock
@@ -110,7 +110,7 @@ internal sealed partial class LabEntry
             return;
         watchTime = Game1.timeOfDay;
 
-        Type order = AccessTools.TypeByName("StardewAssist.PeopleOrder");
+        Type order = AccessTools.TypeByName("Junimotone.PeopleOrder");
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var list = (IEnumerable)AccessTools.Method(WhereType, "Find")!.Invoke(null, new[] { Enum.Parse(order, "Name") })!;
         double ms = watch.Elapsed.TotalMilliseconds;

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using StardewAssist.Core;
+using Junimotone.Core;
 namespace Simulator;
 
 /// <summary>Time one controller decision on real mid-catch states, single-threaded.</summary>

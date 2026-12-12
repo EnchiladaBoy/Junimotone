@@ -4,8 +4,8 @@
     real game through combat scenarios and writes down every hit the player takes. See README.md, "The lab".
   -->
   <PropertyGroup>
-    <AssemblyName>StardewAssistLab</AssemblyName>
-    <RootNamespace>StardewAssistLab</RootNamespace>
+    <AssemblyName>JunimotoneLab</AssemblyName>
+    <RootNamespace>JunimotoneLab</RootNamespace>
     <Version>1.0.0</Version>
     <TargetFramework>net6.0</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -19,6 +19,6 @@
     <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
     <Reference Include="Newtonsoft.Json" HintPath="$(GamePath)\smapi-internal\Newtonsoft.Json.dll" Private="false" />
     <!-- For the mod's plain geometry types; everything else in the mod is reached by name at run time. -->
-    <Reference Include="StardewAssist" HintPath="..\StardewAssist\bin\Debug\net6.0\StardewAssist.dll" Private="false" />
+    <Reference Include="Junimotone" HintPath="..\Junimotone\bin\Debug\net6.0\Junimotone.dll" Private="false" />
   </ItemGroup>
 </Project>

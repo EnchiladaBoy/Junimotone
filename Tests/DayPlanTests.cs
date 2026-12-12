@@ -1,7 +1,7 @@
-using StardewAssist.Core;
+using Junimotone.Core;
 using Xunit;
 
-namespace StardewAssist.Tests;
+namespace Junimotone.Tests;
 
 public class DayPlanTests
 {

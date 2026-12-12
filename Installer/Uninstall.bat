@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Stardew Assist uninstaller
+title Junimotone uninstaller
 if not exist "%~dp0files\setup.ps1" goto missing
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0files\setup.ps1" -Uninstall %*
 set code=%ERRORLEVEL%

@@ -1,5 +1,6 @@
-Stardew Assist
-==============
+Junimotone
+==========
+(called Stardew Assist up to version 1.6.1)
 
 Install:    double-click Install.bat
 Uninstall:  double-click Uninstall.bat
@@ -8,7 +9,8 @@ The installer:
 - finds your game (Steam, GOG or the Xbox app),
 - installs SMAPI, the mod loader, if you don't have it (it asks first, and downloads the official
   installer from GitHub),
-- copies the mod into the game's Mods folder, keeping your settings if you're updating,
+- copies the mod into the game's Mods folder, keeping your settings if you're updating (also from
+  Stardew Assist, whose old folder it removes),
 - tells you how to start the game with mods, and copies Steam's launch option for you.
 
 The uninstaller removes everything the installer added: the mod, SMAPI (with its built-in mods, logs and
@@ -22,7 +24,7 @@ Uninstall.bat takes -GamePath too, and both take -SteamPath "<Steam folder>" if 
 
 In the game: F7 opens the settings menu (it works on the title screen too), F8 turns auto-fishing on
 and off, F9 turns combat assist on and off, F5 starts and stops a mine descent, and F6 shows where
-everyone is. Settings are saved in Mods\StardewAssist\config.json.
+everyone is. Settings are saved in Mods\Junimotone\config.json.
 
 Fishing starts in Auto mode: make one cast and it fishes by itself. It turns you to face the best
 water, lets go at full power, hooks the fish when it bites, reels it in (the fish first, then the

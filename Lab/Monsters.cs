@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Monsters;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>Every kind of monster the lab can spawn, made with the game's own constructors.</summary>
 internal static class Monsters

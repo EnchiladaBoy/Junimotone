@@ -23,14 +23,14 @@ function Assert([bool]$Condition, [string]$What, [string]$Output = '') {
     }
 }
 
-# Lay out an installer like the release zip: setup.ps1 plus StardewAssist/ (manifest and a stand-in dll).
+# Lay out an installer like the release zip: setup.ps1 plus Junimotone/ (manifest and a stand-in dll).
 function New-Installer([string]$Dir, [switch]$WithoutMod) {
     New-Item -ItemType Directory -Path $Dir -Force | Out-Null
     Copy-Item (Join-Path $repo 'Installer/setup.ps1') $Dir
     if (-not $WithoutMod) {
-        $mod = New-Item -ItemType Directory -Path (Join-Path $Dir 'StardewAssist') -Force
-        Copy-Item (Join-Path $repo 'StardewAssist/manifest.json') $mod
-        Set-Content (Join-Path $mod 'StardewAssist.dll') 'new dll'
+        $mod = New-Item -ItemType Directory -Path (Join-Path $Dir 'Junimotone') -Force
+        Copy-Item (Join-Path $repo 'Junimotone/manifest.json') $mod
+        Set-Content (Join-Path $mod 'Junimotone.dll') 'new dll'
     }
     return (Join-Path $Dir 'setup.ps1')
 }
@@ -55,7 +55,7 @@ function Invoke-Setup([string]$Script, [string[]]$Arguments, [string[]]$Answers 
     return [pscustomobject]@{ Code = $LASTEXITCODE; Output = $output }
 }
 
-function Get-InstalledFolders([string]$Game, [string]$Pattern = 'local\.StardewAssist') {
+function Get-InstalledFolders([string]$Game, [string]$Pattern = 'EnchiladaBoy\.Junimotone') {
     return @(Get-ChildItem (Join-Path $Game 'Mods') -Filter manifest.json -Recurse -File |
             Where-Object { (Get-Content $_.FullName -Raw) -match "`"$Pattern`"" } | ForEach-Object { $_.Directory.FullName })
 }
@@ -103,33 +103,33 @@ $realAppData = $env:APPDATA
 try {
     $env:APPDATA = Join-Path $root 'AppData'
     $script:noSteam = (New-Item -ItemType Directory -Path (Join-Path $root 'No Steam') -Force).FullName
-    $setup = New-Installer (Join-Path $root 'Stardew Assist installer')
+    $setup = New-Installer (Join-Path $root 'Junimotone installer')
     $game = New-Game (Join-Path $root 'Games/Stardew Valley')
-    $mod = Join-Path $game 'Mods/StardewAssist'
+    $mod = Join-Path $game 'Mods/Junimotone'
 
     Write-Host 'Fresh install'
     $r = Invoke-Setup $setup @('-GamePath', $game, '-Yes')
     Assert ($r.Code -eq 0) 'exits 0' $r.Output
-    Assert ((Test-Path (Join-Path $mod 'manifest.json')) -and (Test-Path (Join-Path $mod 'StardewAssist.dll'))) 'copies the mod into Mods/StardewAssist'
+    Assert ((Test-Path (Join-Path $mod 'manifest.json')) -and (Test-Path (Join-Path $mod 'Junimotone.dll'))) 'copies the mod into Mods/Junimotone'
     Assert ($r.Output -match 'is installed in') 'says it was installed' $r.Output
     Assert ($r.Output -match 'start the game with') 'says how to start the game with mods' $r.Output
 
     Write-Host 'Update keeps settings and clears old files'
     Set-Content (Join-Path $mod 'config.json') '{ "AutoFishing": false }'
-    Set-Content (Join-Path $mod 'StardewAssist.dll') 'old dll'
+    Set-Content (Join-Path $mod 'Junimotone.dll') 'old dll'
     Set-Content (Join-Path $mod 'leftover.txt') 'old'
     $r = Invoke-Setup $setup @('-GamePath', $game, '-Yes')
     Assert ($r.Code -eq 0) 'exits 0' $r.Output
     Assert ((Get-Content (Join-Path $mod 'config.json') -Raw) -match 'false') 'keeps config.json'
-    Assert ((Get-Content (Join-Path $mod 'StardewAssist.dll') -Raw) -match 'new dll') 'replaces the dll'
+    Assert ((Get-Content (Join-Path $mod 'Junimotone.dll') -Raw) -match 'new dll') 'replaces the dll'
     Assert (-not (Test-Path (Join-Path $mod 'leftover.txt'))) 'removes files the new version does not have'
     Assert ($r.Output -match 'is updated' -and $r.Output -match 'settings were kept') 'says it updated and kept settings' $r.Output
 
     Write-Host 'Moved, duplicated and old copies'
-    $moved = Join-Path $game 'Mods/Gameplay/StardewAssist'
+    $moved = Join-Path $game 'Mods/Gameplay/Junimotone'
     New-Item -ItemType Directory -Path (Split-Path $moved) -Force | Out-Null
     Move-Item $mod $moved
-    New-Manifest (Join-Path $game 'Mods/Duplicate') 'LOCAL.stardewassist'
+    New-Manifest (Join-Path $game 'Mods/Duplicate') 'ENCHILADABOY.junimotone'
     New-Manifest (Join-Path $game 'Mods/PerfectFishing') 'local.PerfectFishing'
     New-Manifest (Join-Path $game 'Mods/Other Mod') 'someone.OtherMod'
     $r = Invoke-Setup $setup @('-GamePath', $game, '-Yes')
@@ -137,6 +137,32 @@ try {
     Assert ((Get-InstalledFolders $game).Count -eq 1) 'leaves exactly one copy (IDs are not case-sensitive)' $r.Output
     Assert ((Get-InstalledFolders $game 'local\.PerfectFishing').Count -eq 0) 'removes the old Perfect Fishing mod' $r.Output
     Assert (Test-Path (Join-Path $game 'Mods/Other Mod/manifest.json')) 'leaves other mods alone'
+
+    Write-Host 'Renamed from Stardew Assist'
+    $renamedGame = New-Game (Join-Path $root 'Games/Renamed')
+    $oldMod = Join-Path $renamedGame 'Mods/StardewAssist'
+    New-Manifest $oldMod 'local.StardewAssist'
+    Set-Content (Join-Path $oldMod 'StardewAssist.dll') 'old dll'
+    Set-Content (Join-Path $oldMod 'config.json') '{ "AutoFishing": false }'
+    $r = Invoke-Setup $setup @('-GamePath', $renamedGame, '-Yes')
+    $newMod = Join-Path $renamedGame 'Mods/Junimotone'
+    Assert ($r.Code -eq 0) 'exits 0' $r.Output
+    Assert (-not (Test-Path $oldMod)) 'removes the Stardew Assist folder' $r.Output
+    Assert ((Get-InstalledFolders $renamedGame).Count -eq 1 -and (Test-Path (Join-Path $newMod 'Junimotone.dll'))) 'installs Junimotone in its place' $r.Output
+    Assert ((Test-Path (Join-Path $newMod 'config.json')) -and ((Get-Content (Join-Path $newMod 'config.json') -Raw) -match 'false')) 'carries the settings over'
+    Assert ($r.Output -match 'is now called Junimotone' -and $r.Output -match 'is updated' -and $r.Output -match 'settings were kept') 'says it was renamed, updated, and kept settings' $r.Output
+
+    Write-Host 'Renamed, with both copies present'
+    New-Manifest $oldMod 'local.StardewAssist'
+    Set-Content (Join-Path $oldMod 'config.json') '{ "AutoFishing": true }'
+    $r = Invoke-Setup $setup @('-GamePath', $renamedGame, '-Yes')
+    Assert ($r.Code -eq 0 -and -not (Test-Path $oldMod)) 'removes the old copy' $r.Output
+    Assert ((Get-Content (Join-Path $newMod 'config.json') -Raw) -match 'false') 'keeps the settings Junimotone already has'
+
+    Write-Host 'Uninstall removes a copy under the old name'
+    New-Manifest $oldMod 'local.StardewAssist'
+    $r = Invoke-Setup $setup @('-Uninstall', '-GamePath', $renamedGame, '-Yes', '-KeepSmapi')
+    Assert ($r.Code -eq 0 -and -not (Test-Path $oldMod) -and -not (Test-Path $newMod)) 'removes both' $r.Output
 
     Write-Host 'Game path forms'
     $r = Invoke-Setup $setup @('-GamePath', ('"' + (Join-Path $game 'Stardew Valley.dll') + '"'), '-Yes')
@@ -152,7 +178,7 @@ try {
     Assert ((Get-InstalledFolders $bare).Count -eq 1) 'still installs the mod'
 
     Write-Host 'Installer unzipped inside Mods'
-    $inside = New-Installer (Join-Path $game 'Mods/Stardew Assist installer')
+    $inside = New-Installer (Join-Path $game 'Mods/Junimotone installer')
     $r = Invoke-Setup $inside @('-GamePath', $game, '-Yes')
     Assert ($r.Code -eq 1 -and $r.Output -match "inside the game's Mods folder") 'refuses and says to move it' $r.Output
     Remove-Item (Split-Path $inside) -Recurse -Force

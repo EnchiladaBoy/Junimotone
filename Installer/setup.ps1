@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs or removes the Stardew Assist mod, and SMAPI (the mod loader) with it. Double-click
+  Installs or removes the Junimotone mod, and SMAPI (the mod loader) with it. Double-click
   Install.bat or Uninstall.bat rather than running this file directly.
 
 .PARAMETER Uninstall
@@ -33,11 +33,14 @@ $ErrorActionPreference = 'Stop'
 # Windows PowerShell's download progress bar slows downloads to a crawl.
 $ProgressPreference = 'SilentlyContinue'
 
-$ModName = 'Stardew Assist'
-$ModId = 'local.StardewAssist'
-$ModFolderName = 'StardewAssist'
-# The mod's earlier name. Having both would hook fishing twice.
-$OldModIds = @('local.PerfectFishing')
+$ModName = 'Junimotone'
+$ModId = 'EnchiladaBoy.Junimotone'
+$ModFolderName = 'Junimotone'
+# The mod's earlier names. Having two would press every button twice.
+# Stardew Assist (up to 1.6.1) had the same settings file, so those are carried over.
+$RenamedFromId = 'local.StardewAssist'
+$RenamedFromName = 'Stardew Assist'
+$OldModIds = @($RenamedFromId, 'local.PerfectFishing')
 # Mods that SMAPI installs itself (ErrorHandler is from older versions).
 $SmapiBundledModIds = @('SMAPI.ConsoleCommands', 'SMAPI.SaveBackup', 'SMAPI.ErrorHandler')
 $BuiltForGame = '1.6.15'
@@ -346,10 +349,10 @@ function Install-Smapi([string]$Game, [string]$Reason) {
         return $false
     }
 
-    $temp = Join-Path ([System.IO.Path]::GetTempPath()) ('StardewAssist-SMAPI-' + [guid]::NewGuid().ToString('N'))
+    $temp = Join-Path ([System.IO.Path]::GetTempPath()) ('Junimotone-SMAPI-' + [guid]::NewGuid().ToString('N'))
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $headers = @{ 'User-Agent' = 'StardewAssist-Installer' }
+        $headers = @{ 'User-Agent' = 'Junimotone-Installer' }
 
         Show-Line 'Asking GitHub for the latest SMAPI release...'
         $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/Pathoschild/SMAPI/releases/latest' -Headers $headers -UseBasicParsing
@@ -415,7 +418,7 @@ function Remove-SmapiLaunchOption([string]$Config) {
     $text = [System.IO.File]::ReadAllText($Config)
     $cleared = [regex]::Replace($text, $SmapiLaunchOption, '$1$2', 'IgnoreCase')
     if ($cleared -ceq $text) { return }
-    $temp = $Config + '.stardewassist-tmp'
+    $temp = $Config + '.junimotone-tmp'
     [System.IO.File]::WriteAllText($temp, $cleared, (New-Object System.Text.UTF8Encoding $false))
     Move-Item -LiteralPath $temp -Destination $Config -Force
 }
@@ -544,7 +547,16 @@ function Install-Mod {
         Remove-Item -LiteralPath $extra -Recurse -Force
         Show-Line "Removed a second copy at $extra (SMAPI won't load two)."
     }
-    foreach ($old in @(Find-ModFolders $modsDir $OldModIds)) {
+    # The mod under its old name, Stardew Assist: its settings are saved for the new folder, then it goes.
+    $carried = $null
+    $renamed = @(Find-ModFolders $modsDir @($RenamedFromId))
+    foreach ($old in $renamed) {
+        $oldConfig = Join-Path $old 'config.json'
+        if ($null -eq $carried -and (Test-Path -LiteralPath $oldConfig)) { $carried = [System.IO.File]::ReadAllBytes($oldConfig) }
+        Remove-Item -LiteralPath $old -Recurse -Force
+        Show-Line "$RenamedFromName is now called $ModName. Removed the old copy at $old."
+    }
+    foreach ($old in @(Find-ModFolders $modsDir @($OldModIds | Where-Object { $_ -ne $RenamedFromId }))) {
         Remove-Item -LiteralPath $old -Recurse -Force
         Show-Line "Removed the older Perfect Fishing mod at $old. Its auto-fishing is part of $ModName."
     }
@@ -557,9 +569,13 @@ function Install-Mod {
         New-Item -ItemType Directory -Path $target -Force | Out-Null
     }
     Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $target -Recurse -Force
+    $targetConfig = Join-Path $target 'config.json'
+    if ($null -ne $carried -and -not (Test-Path -LiteralPath $targetConfig)) {
+        [System.IO.File]::WriteAllBytes($targetConfig, $carried)
+    }
 
     $verb = 'installed'
-    if ($existing.Count -gt 0) { $verb = 'updated' }
+    if (($existing.Count + $renamed.Count) -gt 0) { $verb = 'updated' }
     Show-Good "$ModName $version is $verb in $target"
     if (Test-Path -LiteralPath (Join-Path $target 'config.json')) { Show-Line 'Your settings were kept.' }
     Show-Line 'In the game, F8 turns auto-fishing on and off, and F9 does the same for combat assist.'

@@ -4,7 +4,7 @@ using StardewValley;
 using StardewValley.Monsters;
 using StardewValley.Util;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>
 /// Stands in for the player's hands on the movement keys. The game asks this each tick which movement

@@ -11,7 +11,7 @@ using StardewModdingAPI;
 using StardewValley;
 using StardewValley.Menus;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>
 /// Two more kinds of scenario.
@@ -24,7 +24,7 @@ internal sealed partial class LabEntry
     private bool IsPeople => scenario.Kind.Equals("people", StringComparison.OrdinalIgnoreCase);
     private bool IsShot => scenario.Kind.Equals("shot", StringComparison.OrdinalIgnoreCase);
 
-    private static Type WhereType => AccessTools.TypeByName("StardewAssist.People.Whereabouts");
+    private static Type WhereType => AccessTools.TypeByName("Junimotone.People.Whereabouts");
 
     private int nextTime;
     private readonly List<Dictionary<string, object?>> checks = new();
@@ -33,7 +33,7 @@ internal sealed partial class LabEntry
     private static List<(string Key, string Name, string Place, string Detail, bool Estimated)> FindPeople(bool asFarmhand)
     {
         AccessTools.Property(WhereType, "EstimateEverything")!.SetValue(null, asFarmhand);
-        Type order = AccessTools.TypeByName("StardewAssist.PeopleOrder");
+        Type order = AccessTools.TypeByName("Junimotone.PeopleOrder");
         var list = (IEnumerable)AccessTools.Method(WhereType, "Find")!.Invoke(null, new[] { Enum.Parse(order, "Name") })!;
         AccessTools.Property(WhereType, "EstimateEverything")!.SetValue(null, false);
         var result = new List<(string, string, string, string, bool)>();
@@ -178,9 +178,9 @@ internal sealed partial class LabEntry
 
         if (scenario.StartTime != 600)
             Game1.timeOfDay = scenario.StartTime;
-        Type pages = AccessTools.TypeByName("StardewAssist.Menu.Pages");
+        Type pages = AccessTools.TypeByName("Junimotone.Menu.Pages");
         int tab = (int)AccessTools.Method(pages, "IndexOf")!.Invoke(null, new object[] { scenario.Tab, false })!;
-        Type menuType = AccessTools.TypeByName("StardewAssist.Menu.AssistMenu");
+        Type menuType = AccessTools.TypeByName("Junimotone.Menu.AssistMenu");
         var menu = (IClickableMenu)AccessTools.Constructor(menuType, new[] { typeof(bool), typeof(int) })!.Invoke(new object[] { false, Math.Max(0, tab) });
         Game1.activeClickableMenu = menu;
         for (int i = 0; i < scenario.Scroll; i++)

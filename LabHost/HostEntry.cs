@@ -13,7 +13,7 @@ using StardewValley.Monsters;
 using StardewValley.Menus;
 using StardewValley.Pathfinding;
 
-namespace StardewAssistLabHost;
+namespace JunimotoneLabHost;
 
 /// <summary>What the host should do. Read from the file named by ASSIST_HOST_PLAN.</summary>
 internal sealed class HostPlan
@@ -46,7 +46,7 @@ internal sealed class HostPlan
     public bool CrabsWait { get; set; } = true;
 }
 
-/// <summary>Hosts a bare co-op farm with one cabin. It has no Stardew Assist: that's the point.</summary>
+/// <summary>Hosts a bare co-op farm with one cabin. It has no Junimotone: that's the point.</summary>
 internal sealed class HostEntry : Mod
 {
     private HostPlan plan = new();

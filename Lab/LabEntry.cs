@@ -13,10 +13,10 @@ using StardewValley.Menus;
 using StardewValley.Monsters;
 using StardewValley.Tools;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>
-/// Runs Stardew Assist through a list of fights in the real game, hands off: it makes a test save, and for
+/// Runs Junimotone through a list of fights in the real game, hands off: it makes a test save, and for
 /// each scenario puts the player in the test meadow with a weapon, keeps a set number of monsters on them,
 /// optionally walks the player around, and writes down every hit taken. Nothing here helps the player
 /// fight; blocking and attacking are entirely the mod under test.
@@ -153,7 +153,7 @@ internal sealed partial class LabEntry : Mod
                         BeginJoin();
                         break;
                     }
-                    MethodInfo create = AccessTools.Method(AccessTools.TypeByName("StardewAssist.Testing.TestSave"), "Create", new[] { typeof(TitleMenu) }) ?? throw new InvalidOperationException("TestSave.Create not found");
+                    MethodInfo create = AccessTools.Method(AccessTools.TypeByName("Junimotone.Testing.TestSave"), "Create", new[] { typeof(TitleMenu) }) ?? throw new InvalidOperationException("TestSave.Create not found");
                     create.Invoke(null, new object[] { title });
                     phase = Phase.Loading;
                     Monitor.Log("Lab: creating the test save.", LogLevel.Info);
@@ -176,7 +176,7 @@ internal sealed partial class LabEntry : Mod
                 break;
 
             case Phase.Loading:
-                if (Context.IsWorldReady && Context.IsPlayerFree && !Game1.fadeToBlack && Game1.currentLocation?.NameOrUniqueName == "StardewAssist_TestRange")
+                if (Context.IsWorldReady && Context.IsPlayerFree && !Game1.fadeToBlack && Game1.currentLocation?.NameOrUniqueName == "Junimotone_TestRange")
                 {
                     phase = Phase.Between;
                     waitUntil = Game1.ticks + 90;
@@ -216,13 +216,13 @@ internal sealed partial class LabEntry : Mod
     /*********
     ** Scenario life cycle
     *********/
-    private object Config => AccessTools.Property(AccessTools.TypeByName("StardewAssist.Assist"), "Config")!.GetValue(null)!;
+    private object Config => AccessTools.Property(AccessTools.TypeByName("Junimotone.Assist"), "Config")!.GetValue(null)!;
 
     private object Range
     {
         get
         {
-            object tools = AccessTools.Property(AccessTools.TypeByName("StardewAssist.Assist"), "Tools")!.GetValue(null)!;
+            object tools = AccessTools.Property(AccessTools.TypeByName("Junimotone.Assist"), "Tools")!.GetValue(null)!;
             return AccessTools.Property(tools.GetType(), "Range")!.GetValue(tools)!;
         }
     }
@@ -265,7 +265,7 @@ internal sealed partial class LabEntry : Mod
             return DescentInPlace();
         if (scenario.MineLevel > 0)
             return Game1.currentLocation is StardewValley.Locations.MineShaft shaft && shaft.mineLevel == scenario.MineLevel;
-        return Game1.currentLocation?.NameOrUniqueName == "StardewAssist_TestRange";
+        return Game1.currentLocation?.NameOrUniqueName == "Junimotone_TestRange";
     }
 
     private void Begin()
@@ -572,7 +572,7 @@ internal sealed partial class LabEntry : Mod
         // "Tactics.X" switches one of the mod's own tuning flags rather than a setting.
         if (path.StartsWith("Tactics."))
         {
-            FieldInfo flag = AccessTools.Field(AccessTools.TypeByName("StardewAssist.Core.Tactics"), path.Substring(8)) ?? throw new InvalidOperationException($"No flag '{path}'");
+            FieldInfo flag = AccessTools.Field(AccessTools.TypeByName("Junimotone.Core.Tactics"), path.Substring(8)) ?? throw new InvalidOperationException($"No flag '{path}'");
             flag.SetValue(null, flag.FieldType == typeof(bool) ? bool.Parse(value) : Convert.ChangeType(value, flag.FieldType, System.Globalization.CultureInfo.InvariantCulture));
             return;
         }

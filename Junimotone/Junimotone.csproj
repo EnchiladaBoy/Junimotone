@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Junimotone</AssemblyName>
+    <RootNamespace>Junimotone</RootNamespace>
+    <Version>1.7.0</Version>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableHarmony>true</EnableHarmony>
+    <!-- Zip for installing goes to ../dist. On a PC with SMAPI installed, building also copies the mod into the game's Mods folder. -->
+    <ModZipPath>$(MSBuildProjectDirectory)/../dist</ModZipPath>
+    <!-- Silence the .NET 6 end-of-support warning: SMAPI mods must target the runtime the game ships. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
+    <!-- For the config's JSON attributes. SMAPI provides it at runtime, so it isn't copied into the mod. -->
+    <Reference Include="Newtonsoft.Json" HintPath="$(GamePath)\smapi-internal\Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+
+  <!--
+    Release builds also make the Windows installer: ../dist/Junimotone <version>/ (ready to run) and the same
+    folder zipped. Layout: Install.bat, Uninstall.bat, README.txt, files/setup.ps1, files/Junimotone/<mod files>.
+  -->
+  <Target Name="PackageInstaller" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <InstallerName>Junimotone $(Version)</InstallerName>
+      <InstallerStage>$(IntermediateOutputPath)installer/</InstallerStage>
+      <InstallerDir>$(InstallerStage)$(InstallerName)/</InstallerDir>
+      <DistDir>$(MSBuildProjectDirectory)/../dist/</DistDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <InstallerTopFiles Include="../Installer/Install.bat;../Installer/Uninstall.bat;../Installer/README.txt" />
+      <InstallerModFiles Include="$(TargetDir)$(TargetName).dll;$(MSBuildProjectDirectory)/manifest.json" />
+    </ItemGroup>
+    <RemoveDir Directories="$(InstallerStage);$(DistDir)$(InstallerName)" />
+    <Copy SourceFiles="@(InstallerTopFiles)" DestinationFolder="$(InstallerDir)" />
+    <Copy SourceFiles="../Installer/setup.ps1" DestinationFolder="$(InstallerDir)files" />
+    <Copy SourceFiles="@(InstallerModFiles)" DestinationFolder="$(InstallerDir)files/$(TargetName)" />
+    <ZipDirectory SourceDirectory="$(InstallerStage)" DestinationFile="$(DistDir)$(InstallerName) installer.zip" Overwrite="true" />
+    <ItemGroup>
+      <InstallerStaged Include="$(InstallerDir)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(InstallerStaged)" DestinationFiles="@(InstallerStaged->'$(DistDir)$(InstallerName)/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Message Importance="high" Text="Installer: $(DistDir)$(InstallerName) installer.zip" />
+  </Target>
+</Project>

@@ -11,7 +11,7 @@ using StardewValley;
 using StardewValley.Locations;
 using StardewValley.Monsters;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>
 /// The "descent" kind of scenario: put the player on a mine floor with a set backpack, start the mod's
@@ -40,7 +40,7 @@ internal sealed partial class LabEntry
     private readonly List<int> barrelTicks = new();
     private int crabFloorTicks;
 
-    private static Type PilotType => AccessTools.TypeByName("StardewAssist.Mining.MinePilot");
+    private static Type PilotType => AccessTools.TypeByName("Junimotone.Mining.MinePilot");
     private static object Pilot => AccessTools.Property(PilotType, "Instance")!.GetValue(null)!;
     private static bool PilotActive => (bool)AccessTools.Property(PilotType, "ActiveHere")!.GetValue(null)!;
 

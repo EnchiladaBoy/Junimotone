@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using StardewAssist.Core;
+using Junimotone.Core;
 namespace Simulator;
 
 /// <summary>Find catches the oracle could make Perfect but the planner didn't, and print the first one.</summary>

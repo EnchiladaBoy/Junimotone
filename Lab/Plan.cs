@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>The list of fights to run, read from the JSON file named by ASSIST_LAB_PLAN.</summary>
 internal sealed class Plan
@@ -16,7 +16,7 @@ internal sealed class Plan
 
     /// <summary>
     /// Instead of making a test save, join a co-op farm at this address as a farmhand (the lab's host copy,
-    /// which has no Stardew Assist). Everything then runs on a farmhand's game.
+    /// which has no Junimotone). Everything then runs on a farmhand's game.
     /// </summary>
     public string Join { get; set; } = "";
 

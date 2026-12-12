@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The pure logic is shared source with the mod; it has no game dependencies. -->
-    <Compile Include="../StardewAssist/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <Compile Include="../Junimotone/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

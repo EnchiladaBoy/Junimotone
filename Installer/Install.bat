@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Stardew Assist installer
+title Junimotone installer
 if not exist "%~dp0files\setup.ps1" goto missing
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0files\setup.ps1" %*
 set code=%ERRORLEVEL%

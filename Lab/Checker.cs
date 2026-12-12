@@ -4,12 +4,12 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
-using StardewAssist.Core;
+using Junimotone.Core;
 using StardewValley;
 using StardewValley.Monsters;
 using StardewValley.Projectiles;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>
 /// Checks the mod's predictions against what the game then does. Every tick it asks the mod where each
@@ -51,9 +51,9 @@ internal static class Checker
         ShotsPredicted = ShotsSeen = 0;
         if (predict is null)
         {
-            Type? type = AccessTools.TypeByName("StardewAssist.Combat.Foresight");
+            Type? type = AccessTools.TypeByName("Junimotone.Combat.Foresight");
             predict = type is null ? null : AccessTools.Method(type, "Predict");
-            Type? outlook = AccessTools.TypeByName("StardewAssist.Combat.Outlook");
+            Type? outlook = AccessTools.TypeByName("Junimotone.Combat.Outlook");
             if (outlook is not null)
             {
                 known = AccessTools.Field(outlook, "Known");

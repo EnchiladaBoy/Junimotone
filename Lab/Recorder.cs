@@ -11,7 +11,7 @@ using StardewValley.Monsters;
 using StardewValley.Projectiles;
 using StardewValley.Tools;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>
 /// Watches a fight from inside the game and counts what happened: every hit the player took (and what the
@@ -340,7 +340,7 @@ internal static class Recorder
         Swings++;
         lastSwingTick = Game1.ticks;
         // What the mod thinks this swing's length is, to compare with what it turns out to be.
-        lockMethod ??= AccessTools.Method(AccessTools.TypeByName("StardewAssist.Combat.CombatAssist"), "SwingLock");
+        lockMethod ??= AccessTools.Method(AccessTools.TypeByName("Junimotone.Combat.CombatAssist"), "SwingLock");
         if (lockMethod is not null && Game1.player.CurrentTool is StardewValley.Tools.MeleeWeapon weapon)
             LockSaid = (int)lockMethod.Invoke(null, new object[] { Game1.player, weapon })!;
         currentSwingHit = false;

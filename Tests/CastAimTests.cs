@@ -1,5 +1,5 @@
 using System;
-using StardewAssist.Core;
+using Junimotone.Core;
 using Xunit;
 
 namespace Tests;

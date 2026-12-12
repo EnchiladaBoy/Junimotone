@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The controller is shared source with the mod; it has no game dependencies. -->
-    <Compile Include="../StardewAssist/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <Compile Include="../Junimotone/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
     <None Include="fish.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -6,7 +6,7 @@ using StardewValley.Locations;
 using StardewValley.Monsters;
 using StardewValley.Objects;
 
-namespace StardewAssistLab;
+namespace JunimotoneLab;
 
 /// <summary>Things the lab stands on a mine floor for a test: rock crabs, barrels.</summary>
 internal static class MineProps
