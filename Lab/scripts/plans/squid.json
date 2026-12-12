@@ -1,0 +1,222 @@
+{
+ "TraceHits": 1,
+ "Config": {},
+ "Scenarios": [
+  {
+   "Name": "Squid Kid|3|still|(W)4|s1",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s2",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s3",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s4",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 4
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s5",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 5
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s6",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 6
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s7",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 7
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s8",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 8
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s9",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 9
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s10",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 10
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s11",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 11
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s12",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 12
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s1",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s2",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s3",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s4",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 4
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s5",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 5
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s6",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 6
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s7",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 7
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s8",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 8
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s9",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 9
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s10",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 10
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s11",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 11
+  },
+  {
+   "Name": "Squid Kid|5|still|(W)4|s12",
+   "Monster": "Squid Kid",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 12
+  }
+ ]
+}

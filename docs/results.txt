@@ -1,0 +1,30 @@
+64 fish, 60 catches each per row. Treasure: off.
+
+Lv 0 bamboo rod        naive    perfect 19.4 %  caught 31.8 %  hardest: Pufferfish 0 %, Tuna 0 %, Catfish 0 %, Eel 0 %
+Lv 0 bamboo rod        follow   perfect 41.1 %  caught 74.1 %  hardest: Ice Pip 0 %, Scorpion Carp 0 %, Legend II 0 %, Glacierfish Jr. 0 %
+Lv 0 bamboo rod        planner  perfect 49.5 %  caught 85.5 %  hardest: Glacierfish Jr. 0 %, Scorpion Carp 0 %, Legend II 0 %, Glacierfish 0 %
+
+Lv 2 fiberglass        naive    perfect 24.8 %  caught 39.2 %  hardest: Tuna 0 %, Eel 0 %, Octopus 0 %, Squid 0 %
+Lv 2 fiberglass        follow   perfect 45.0 %  caught 79.6 %  hardest: Legend 0 %, Glacierfish 0 %, Scorpion Carp 0 %, Glacierfish Jr. 0 %
+Lv 2 fiberglass        planner  perfect 54.5 %  caught 90.6 %  hardest: Glacierfish 0 %, Legend 0 %, Glacierfish Jr. 0 %, Octopus 0 %
+
+Lv 6 iridium           naive    perfect 33.3 %  caught 50.4 %  hardest: Octopus 0 %, Crimsonfish 0 %, Angler 0 %, Lava Eel 0 %
+Lv 6 iridium           follow   perfect 53.4 %  caught 89.4 %  hardest: Glacierfish 0 %, Legend II 0 %, Octopus 0 %, Scorpion Carp 0 %
+Lv 6 iridium           planner  perfect 62.7 %  caught 96.6 %  hardest: Legend 0 %, Glacierfish 0 %, Glacierfish Jr. 0 %, Legend II 0 %
+
+Lv 10 iridium          naive    perfect 39.8 %  caught 68.1 %  hardest: Legend 0 %, Legend II 0 %, Glacierfish Jr. 0 %, Scorpion Carp 0 %
+Lv 10 iridium          follow   perfect 59.2 %  caught 96.5 %  hardest: Glacierfish 0 %, Legend 0 %, Legend II 0 %, Son of Crimsonfish 0 %
+Lv 10 iridium          planner  perfect 70.0 %  caught 99.4 %  hardest: Glacierfish 0 %, Glacierfish Jr. 0 %, Legend 0 %, Crimsonfish 0 %
+
+Lv 10 + cork bobber    naive    perfect 45.0 %  caught 81.3 %  hardest: Glacierfish 0 %, Glacierfish Jr. 0 %, Octopus 0 %, Crimsonfish 0 %
+Lv 10 + cork bobber    follow   perfect 63.1 %  caught 98.3 %  hardest: Glacierfish 0 %, Glacierfish Jr. 0 %, Octopus 0 %, Legend II 0 %
+Lv 10 + cork bobber    planner  perfect 76.5 %  caught 99.6 %  hardest: Legend 0 %, Glacierfish 0 %, Glacierfish Jr. 0 %, Son of Crimsonfish 0 %
+
+Lv 10 + barbed hook    naive    perfect 44.0 %  caught 71.8 %  hardest: Glacierfish 0 %, Legend 0 %, Glacierfish Jr. 0 %, Scorpion Carp 0 %
+Lv 10 + barbed hook    follow   perfect 55.4 %  caught 92.0 %  hardest: Glacierfish Jr. 0 %, Glacierfish 0 %, Legend 0 %, Legend II 0 %
+Lv 10 + barbed hook    planner  perfect 56.7 %  caught 97.0 %  hardest: Glacierfish Jr. 0 %, Legend 0 %, Glacierfish 0 %, Son of Crimsonfish 0 %
+
+Lv 10 + lead bobber    naive    perfect 40.9 %  caught 71.1 %  hardest: Glacierfish 0 %, Glacierfish Jr. 0 %, Legend 0 %, Legend II 0 %
+Lv 10 + lead bobber    follow   perfect 59.0 %  caught 97.2 %  hardest: Glacierfish 0 %, Glacierfish Jr. 0 %, Legend 0 %, Crimsonfish 0 %
+Lv 10 + lead bobber    planner  perfect 69.1 %  caught 99.0 %  hardest: Glacierfish 0 %, Glacierfish Jr. 0 %, Legend 0 %, Crimsonfish 0 %
+

@@ -1,0 +1,546 @@
+{
+ "TraceHits": 3,
+ "Config": {},
+ "Scenarios": [
+  {
+   "Name": "Putrid Ghost|1|still|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)4|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)4|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)4|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)4|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)4|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)4|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)4|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)4|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)4|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)4|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)4|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)4|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)0|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)0|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)0|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)0|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)0|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)0|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)0|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)0|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)0|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)0|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)0|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|2|still|(W)0|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 2,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)0|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)0|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)0|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)0|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)0|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)0|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)0|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)0|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)0|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)0|s4",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 4
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)0|s5",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 5
+  },
+  {
+   "Name": "Putrid Ghost|5|still|(W)0|s6",
+   "Monster": "Putrid Ghost",
+   "Count": 5,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)0",
+   "Seed": 6
+  },
+  {
+   "Name": "Putrid Ghost|1|wander|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "wander",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|1|wander|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "wander",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|1|wander|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "wander",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|3|wander|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "wander",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|3|wander|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "wander",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|3|wander|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "wander",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|1|circle|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "circle",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|1|circle|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "circle",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|1|circle|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "circle",
+   "Weapon": "(W)4",
+   "Seed": 3
+  },
+  {
+   "Name": "Putrid Ghost|3|circle|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "circle",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|3|circle|(W)4|s2",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "circle",
+   "Weapon": "(W)4",
+   "Seed": 2
+  },
+  {
+   "Name": "Putrid Ghost|3|circle|(W)4|s3",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "circle",
+   "Weapon": "(W)4",
+   "Seed": 3
+  }
+ ]
+}

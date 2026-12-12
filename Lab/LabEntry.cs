@@ -1,0 +1,592 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using Microsoft.Xna.Framework;
+using Newtonsoft.Json;
+using StardewModdingAPI;
+using StardewModdingAPI.Events;
+using StardewValley;
+using StardewValley.Menus;
+using StardewValley.Monsters;
+using StardewValley.Tools;
+
+namespace StardewAssistLab;
+
+/// <summary>
+/// Runs Stardew Assist through a list of fights in the real game, hands off: it makes a test save, and for
+/// each scenario puts the player in the test meadow with a weapon, keeps a set number of monsters on them,
+/// optionally walks the player around, and writes down every hit taken. Nothing here helps the player
+/// fight; blocking and attacking are entirely the mod under test.
+/// </summary>
+internal sealed partial class LabEntry : Mod
+{
+    private enum Phase { Off, Title, Joining, Loading, Between, Travelling, Running, Finished }
+
+    /// <summary>This game joined someone else's farm: it's a farmhand, and the world belongs to the host.</summary>
+    internal static bool Joined;
+
+    private Plan plan = new();
+    private Phase phase = Phase.Off;
+    private int scenarioIndex = -1;
+    private Scenario scenario = new();
+    private int waitUntil;
+    private int scenarioStart;
+    private int lastSpawnTick;
+    private Vector2 home;
+    private GameLocation? arena;
+    private readonly Mover mover = new();
+    private Random random = new(1);
+    private string[] kinds = Array.Empty<string>();
+    private int recentred;
+
+    internal static int speed = 1;
+    internal static int drawEvery = 1;
+    private static long frame;
+    private static FieldInfo? accumulatedField;
+    private static readonly FieldInfo? SimulatorField = typeof(Game1).GetField("inputSimulator", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+
+    public override void Entry(IModHelper helper)
+    {
+        string? path = Environment.GetEnvironmentVariable("ASSIST_LAB_PLAN");
+        if (string.IsNullOrEmpty(path))
+            return;
+        if (!File.Exists(path))
+        {
+            Monitor.Log($"Lab plan not found: {path}", LogLevel.Error);
+            return;
+        }
+        plan = JsonConvert.DeserializeObject<Plan>(File.ReadAllText(path)) ?? new Plan();
+        if (plan.Scenarios.Count == 0)
+        {
+            Monitor.Log("Lab plan has no scenarios.", LogLevel.Error);
+            return;
+        }
+
+        var harmony = new Harmony(ModManifest.UniqueID);
+        string missing = Recorder.Apply(harmony);
+        if (missing.Length > 0)
+            Monitor.Log($"Lab couldn't hook: {missing}", LogLevel.Error);
+
+        speed = Math.Clamp(plan.Speed, 1, 30);
+        drawEvery = Math.Max(1, plan.DrawEvery);
+        accumulatedField = AccessTools.Field(typeof(Game), "_accumulatedElapsedTime");
+        MethodInfo? tick = AccessTools.Method(typeof(Game), nameof(Game.Tick));
+        if (accumulatedField is null || tick is null)
+            Monitor.Log("Lab couldn't find the game's frame timer; running at normal speed.", LogLevel.Warn);
+        else
+            harmony.Patch(tick, prefix: new HarmonyMethod(typeof(LabEntry), nameof(BeforeFrame)));
+
+        if (plan.Out.Length > 0)
+            File.WriteAllText(plan.Out, "");
+        if (plan.Trace.Length > 0)
+            File.WriteAllText(plan.Trace, "");
+
+        phase = Phase.Title;
+        helper.Events.GameLoop.UpdateTicking += OnUpdateTicking;
+        helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
+        Monitor.Log($"Lab: {plan.Scenarios.Count} scenarios, speed x{speed}.", LogLevel.Info);
+    }
+
+    /// <summary>Run several game updates per frame and skip most drawing.</summary>
+    private static void BeforeFrame(Game __instance)
+    {
+        frame++;
+        if (speed > 1 && accumulatedField is not null)
+        {
+            var accumulated = (TimeSpan)accumulatedField.GetValue(__instance)!;
+            accumulatedField.SetValue(__instance, accumulated + TimeSpan.FromTicks(__instance.TargetElapsedTime.Ticks * (speed - 1)));
+        }
+        if (frame % drawEvery != 0)
+            __instance.SuppressDraw();
+    }
+
+    private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
+    {
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch)
+            return;
+        // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
+        mover.Tick = Game1.ticks - scenarioStart;
+        if (SimulatorField is not null && !ReferenceEquals(SimulatorField.GetValue(null), mover))
+            SimulatorField.SetValue(null, mover);
+    }
+
+    private void OnUpdateTicked(object? sender, UpdateTickedEventArgs e)
+    {
+        try
+        {
+            Step();
+        }
+        catch (Exception ex)
+        {
+            Monitor.Log($"Lab error in scenario {scenarioIndex} ({scenario.Name}): {ex}", LogLevel.Error);
+            Recorder.End();
+            if (phase is Phase.Title or Phase.Loading)
+            {
+                // Can't get into the game at all: give up rather than spin.
+                phase = Phase.Finished;
+                Environment.Exit(2);
+            }
+            phase = Phase.Between;
+            waitUntil = Game1.ticks + 30;
+        }
+    }
+
+    private void Step()
+    {
+        if (Game1.options is not null)
+            Game1.options.pauseWhenOutOfFocus = false;
+
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch))
+            KeepClear();
+
+        switch (phase)
+        {
+            case Phase.Title:
+                if (Game1.activeClickableMenu is TitleMenu title && Game1.ticks > 240 && !Game1.fadeToBlack)
+                {
+                    title.skipToTitleButtons();
+                    if (plan.Join.Length > 0)
+                    {
+                        BeginJoin();
+                        break;
+                    }
+                    MethodInfo create = AccessTools.Method(AccessTools.TypeByName("StardewAssist.Testing.TestSave"), "Create", new[] { typeof(TitleMenu) }) ?? throw new InvalidOperationException("TestSave.Create not found");
+                    create.Invoke(null, new object[] { title });
+                    phase = Phase.Loading;
+                    Monitor.Log("Lab: creating the test save.", LogLevel.Info);
+                }
+                break;
+
+            case Phase.Joining:
+                StepJoin();
+                break;
+
+            case Phase.Loading when Joined:
+                if (Context.IsWorldReady && Game1.activeClickableMenu is not null && Game1.activeClickableMenu is not TitleMenu)
+                    Game1.exitActiveMenu();
+                if (Context.IsWorldReady && Context.IsPlayerFree && !Game1.fadeToBlack && Game1.client is { readyToPlay: true })
+                {
+                    phase = Phase.Between;
+                    waitUntil = Game1.ticks + 120;
+                    Monitor.Log($"Lab: joined as a farmhand (main player: {Context.IsMainPlayer}), standing in {Game1.currentLocation?.NameOrUniqueName}.", LogLevel.Info);
+                }
+                break;
+
+            case Phase.Loading:
+                if (Context.IsWorldReady && Context.IsPlayerFree && !Game1.fadeToBlack && Game1.currentLocation?.NameOrUniqueName == "StardewAssist_TestRange")
+                {
+                    phase = Phase.Between;
+                    waitUntil = Game1.ticks + 90;
+                    Monitor.Log("Lab: test save ready.", LogLevel.Info);
+                }
+                break;
+
+            case Phase.Between:
+                if (Game1.ticks < waitUntil)
+                    break;
+                scenarioIndex++;
+                if (scenarioIndex >= plan.Scenarios.Count)
+                {
+                    phase = Phase.Finished;
+                    if (plan.Out.Length > 0)
+                        File.AppendAllText(plan.Out, "{\"done\":true}\n");
+                    Monitor.Log("Lab: all scenarios finished.", LogLevel.Info);
+                    Game1.game1.Exit();
+                    Environment.Exit(0);
+                    break;
+                }
+                scenario = plan.Scenarios[scenarioIndex];
+                Travel();
+                break;
+
+            case Phase.Travelling:
+                if (Context.IsPlayerFree && !Game1.fadeToBlack && Game1.ticks >= waitUntil && InPlace())
+                    Begin();
+                break;
+
+            case Phase.Running:
+                Run();
+                break;
+        }
+    }
+
+    /*********
+    ** Scenario life cycle
+    *********/
+    private object Config => AccessTools.Property(AccessTools.TypeByName("StardewAssist.Assist"), "Config")!.GetValue(null)!;
+
+    private object Range
+    {
+        get
+        {
+            object tools = AccessTools.Property(AccessTools.TypeByName("StardewAssist.Assist"), "Tools")!.GetValue(null)!;
+            return AccessTools.Property(tools.GetType(), "Range")!.GetValue(tools)!;
+        }
+    }
+
+    private void Travel()
+    {
+        ClearField(Game1.currentLocation);
+        if (IsDescent)
+        {
+            TravelToDescent();
+        }
+        else if (IsWatch)
+        {
+            TravelToWatch();
+        }
+        else if (scenario.MineLevel > 0)
+        {
+            if (Game1.currentLocation is not StardewValley.Locations.MineShaft shaft || shaft.mineLevel != scenario.MineLevel)
+                Game1.enterMine(scenario.MineLevel);
+        }
+        else
+        {
+            object range = Range;
+            var location = (GameLocation)AccessTools.Method(range.GetType(), "Attach")!.Invoke(range, null)!;
+            var centre = (Point)AccessTools.Property(range.GetType(), "ArenaCenter")!.GetValue(range)!;
+            if (!ReferenceEquals(Game1.currentLocation, location))
+                Game1.warpFarmer(location.NameOrUniqueName, centre.X, centre.Y, 2);
+            else
+                Game1.player.Position = new Vector2(centre.X * 64f, centre.Y * 64f);
+        }
+        phase = Phase.Travelling;
+        waitUntil = Game1.ticks + 20;
+    }
+
+    private bool InPlace()
+    {
+        if (IsWatch)
+            return WatchInPlace();
+        if (IsDescent)
+            return DescentInPlace();
+        if (scenario.MineLevel > 0)
+            return Game1.currentLocation is StardewValley.Locations.MineShaft shaft && shaft.mineLevel == scenario.MineLevel;
+        return Game1.currentLocation?.NameOrUniqueName == "StardewAssist_TestRange";
+    }
+
+    private void Begin()
+    {
+        Farmer player = Game1.player;
+        arena = Game1.currentLocation;
+        if (IsDescent)
+        {
+            BeginDescent();
+            return;
+        }
+        if (IsPeople)
+        {
+            BeginPeople();
+            return;
+        }
+        if (IsWatch)
+        {
+            BeginWatch();
+            return;
+        }
+        if (IsShot)
+        {
+            BeginShot();
+            return;
+        }
+        ClearField(arena);
+
+        // Settings: the plan's, then the scenario's. The meadow's own monster waves are always off.
+        var settings = new Dictionary<string, string>(plan.Config);
+        foreach (var pair in scenario.Config)
+            settings[pair.Key] = pair.Value;
+        settings["Test.StockMeadow"] = "false";
+        settings["Test.NoDeath"] = "true";
+        foreach (var pair in settings)
+            SetConfig(pair.Key, pair.Value);
+
+        // A fresh player: full health, no buffs, no cooldowns, standing still with the weapon out.
+        if (player.UsingTool)
+            player.completelyStopAnimatingOrDoingAction();
+        player.CanMove = true;
+        player.health = player.maxHealth;
+        player.Stamina = player.MaxStamina;
+        player.temporarilyInvincible = false;
+        player.temporaryInvincibilityTimer = 0;
+        player.ClearBuffs();
+        MeleeWeapon.defenseCooldown = 0;
+        MeleeWeapon.daggerCooldown = 0;
+        MeleeWeapon.clubCooldown = 0;
+        MeleeWeapon.attackSwordCooldown = 0;
+        player.faceDirection(2);
+        HoldWeapon(player, scenario.Weapon);
+        if (scenario.MineLevel == 0)
+        {
+            object range = Range;
+            var centre = (Point)AccessTools.Property(range.GetType(), "ArenaCenter")!.GetValue(range)!;
+            player.Position = new Vector2(centre.X * 64f, centre.Y * 64f);
+        }
+        home = player.Position;
+
+        // The same scenario gets the same dice wherever it sits in a plan.
+        int salt = 17;
+        foreach (char c in scenario.Name)
+            salt = unchecked(salt * 31 + c);
+        salt &= 0xFFFF;
+        random = new Random(scenario.Seed * 7919 + salt);
+        Game1.random = new Random(scenario.Seed * 104729 + salt);
+        kinds = scenario.Monster.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (string kind in kinds)
+        {
+            if (!Monsters.Kinds.ContainsKey(kind))
+                throw new InvalidOperationException($"Unknown monster kind '{kind}'");
+        }
+
+        mover.Reset(scenario.Move, home, scenario.Seed);
+        recentred = 0;
+        scenarioStart = Game1.ticks;
+        Recorder.Begin(plan.Trace.Length > 0 ? plan.TraceHits : 0);
+        Checker.Begin();
+        Spawn(scenario.Count);
+        lastSpawnTick = Game1.ticks;
+        phase = Phase.Running;
+    }
+
+    /// <summary>
+    /// Nothing may stop the fight: loot is swept up before the player can walk over it (a first artifact
+    /// or a full backpack opens a message box), and any box that does open is closed.
+    /// </summary>
+    private static void KeepClear()
+    {
+        if (!Joined)
+            Game1.currentLocation?.debris.Clear();
+        if (Game1.activeClickableMenu is not null)
+            Game1.exitActiveMenu();
+        if (Game1.dialogueUp)
+        {
+            Game1.dialogueUp = false;
+            Game1.player.CanMove = true;
+        }
+        Farmer player = Game1.player;
+        if (player.FarmerSprite.CurrentAnimation is not null && player.mostRecentlyGrabbedItem is not null && !player.UsingTool)
+        {
+            // Holding a new item up for the camera.
+            player.completelyStopAnimatingOrDoingAction();
+            player.mostRecentlyGrabbedItem = null;
+            player.CanMove = true;
+        }
+        Game1.messagePause = false;
+    }
+
+    private void Run()
+    {
+        if (IsDescent)
+        {
+            RunDescent();
+            return;
+        }
+        if (IsPeople)
+        {
+            RunPeople();
+            return;
+        }
+        if (IsWatch)
+        {
+            RunWatch();
+            return;
+        }
+        if (IsShot)
+        {
+            RunShot();
+            return;
+        }
+        Farmer player = Game1.player;
+        GameLocation location = Game1.currentLocation;
+        Game1.gameTimeInterval = 0; // the clock stands still, so a long session never reaches bedtime
+        Game1.timeOfDay = 1200;
+
+        Recorder.Tick(location);
+        if (plan.CheckForesight)
+            Checker.Tick(location);
+        // Each hit is measured on its own: back to full health and energy every tick.
+        player.health = player.maxHealth;
+        player.Stamina = player.MaxStamina;
+
+        if (!ReferenceEquals(location, arena))
+        {
+            // Knocked out of the arena somehow (a warp tile): end the scenario here.
+            Finish("left the arena");
+            return;
+        }
+        if (Vector2.Distance(player.Position, home) > 9 * 64f)
+        {
+            player.Position = home;
+            recentred++;
+        }
+
+        int alive = location.characters.Count(n => n is Monster { Health: > 0 });
+        if (scenario.Respawn && alive < scenario.Count && Game1.ticks - lastSpawnTick >= 45)
+        {
+            Spawn(scenario.Count - alive);
+            lastSpawnTick = Game1.ticks;
+        }
+
+        if (Game1.ticks - scenarioStart >= scenario.Ticks || (!scenario.Respawn && alive == 0 && Game1.ticks - scenarioStart > 120))
+            Finish(null);
+    }
+
+    private void Finish(string? note)
+    {
+        Recorder.End();
+        if (SimulatorField is not null && ReferenceEquals(SimulatorField.GetValue(null), mover))
+            SimulatorField.SetValue(null, null);
+        int ticks = Game1.ticks - scenarioStart;
+
+        var hits = Recorder.Hits;
+        var result = new Dictionary<string, object?>
+        {
+            ["name"] = scenario.Name,
+            ["monster"] = scenario.Monster,
+            ["count"] = scenario.Count,
+            ["weapon"] = scenario.Weapon,
+            ["move"] = scenario.Move,
+            ["mine"] = scenario.MineLevel,
+            ["seed"] = scenario.Seed,
+            ["ticks"] = ticks,
+            ["hits"] = hits.Count,
+            ["contactHits"] = hits.Count(h => !h.Source.StartsWith("shot:") && h.Source != "other"),
+            ["shotHits"] = hits.Count(h => h.Source.StartsWith("shot:")),
+            ["otherHits"] = hits.Count(h => h.Source == "other"),
+            ["byState"] = hits.GroupBy(h => h.State).ToDictionary(g => g.Key, g => g.Count()),
+            ["damageTaken"] = Recorder.DamageTaken,
+            ["blocks"] = Recorder.Blocks,
+            ["parries"] = Recorder.Parries,
+            ["specials"] = Recorder.Specials,
+            ["swings"] = Recorder.Swings,
+            ["swingsThatHit"] = Recorder.SwingsThatHit,
+            ["frameChecks"] = Recorder.FrameChecks,
+            ["frameHits"] = Recorder.FrameHits,
+            ["swingLock"] = Recorder.SwingLockMax == 0 ? null : $"{Recorder.SwingLockMin}-{Recorder.SwingLockMax}",
+            ["lockSaid"] = Recorder.LockSaid,
+            ["blockLock"] = Recorder.BlockLockMax == 0 ? null : $"{Recorder.BlockLockMin}-{Recorder.BlockLockMax}",
+            ["shotsSwatted"] = Recorder.ShotsSwatted,
+            ["foresight"] = plan.CheckForesight ? Checker.Summary() : null,
+            ["foresightNotes"] = plan.CheckForesight && Checker.Notes.Count + Checker.ShotNotes.Count > 0 ? Checker.ShotNotes.Concat(Checker.Notes).ToList() : null,
+            ["debuffShots"] = Recorder.DebuffShots,
+            ["debuffs"] = Recorder.Debuffs.ToDictionary(p => p.Key, p => p.Value),
+            ["kills"] = Recorder.Kills,
+            ["spawned"] = Recorder.Spawned,
+            ["damageDealt"] = Recorder.DamageDealt,
+            ["recentred"] = recentred,
+            ["note"] = note,
+            ["hitList"] = hits.Take(40).Select(h => $"t{h.Tick} {h.Source} {h.Damage} {h.State} sw{Math.Min(h.SinceSwing, 999)} bl{Math.Min(h.SinceBlock, 999)} cd{h.Cooldown} d({h.Dx},{h.Dy}) v({h.Vx:0.#},{h.Vy:0.#})").ToList(),
+        };
+        if (plan.Out.Length > 0)
+            File.AppendAllText(plan.Out, JsonConvert.SerializeObject(result) + "\n");
+        if (plan.Trace.Length > 0 && Recorder.TraceOut.Count > 0)
+        {
+            File.AppendAllText(plan.Trace, $"===== {scenario.Name} =====\n" + string.Join("\n", Recorder.TraceOut) + "\n");
+        }
+        Recorder.TraceOut.Clear();
+        Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {hits.Count} hits ({Recorder.DamageTaken} damage) in {ticks} ticks; blocks {Recorder.Blocks}, parries {Recorder.Parries}, swings {Recorder.Swings} ({Recorder.SwingsThatHit} hit), kills {Recorder.Kills}.", LogLevel.Info);
+
+        ClearField(Game1.currentLocation);
+        phase = Phase.Between;
+        waitUntil = Game1.ticks + 30;
+    }
+
+    /*********
+    ** Helpers
+    *********/
+    private static void ClearField(GameLocation? location)
+    {
+        // A farmhand doesn't own the world: leave it alone.
+        if (location is null || Joined)
+            return;
+        location.characters.RemoveWhere(npc => npc is Monster);
+        location.projectiles.RemoveWhere(_ => true);
+        location.debris.RemoveWhere(_ => true);
+    }
+
+    private static void HoldWeapon(Farmer player, string id)
+    {
+        int slot = -1;
+        for (int i = 0; i < player.Items.Count; i++)
+        {
+            if (player.Items[i]?.QualifiedItemId == id)
+            {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0)
+        {
+            Item item = ItemRegistry.Create(id);
+            for (int i = 0; i < player.Items.Count; i++)
+            {
+                if (player.Items[i] is null)
+                {
+                    player.Items[i] = item;
+                    slot = i;
+                    break;
+                }
+            }
+            if (slot < 0)
+            {
+                player.Items[11] = item;
+                slot = 11;
+            }
+        }
+        // Only the first row can be held, so swap it into the first slot.
+        if (slot != 0)
+            (player.Items[0], player.Items[slot]) = (player.Items[slot], player.Items[0]);
+        player.CurrentToolIndex = 0;
+    }
+
+    private void Spawn(int count)
+    {
+        GameLocation location = Game1.currentLocation;
+        Vector2 centre = Game1.player.Tile;
+        int placed = 0;
+        for (int attempt = 0; attempt < count * 30 && placed < count; attempt++)
+        {
+            string kind = kinds[(Recorder.Spawned + placed) % kinds.Length];
+            double angle = random.NextDouble() * Math.PI * 2;
+            double radius = scenario.MinRadius + random.NextDouble() * Math.Max(0f, scenario.MaxRadius - scenario.MinRadius);
+            var tile = new Vector2((int)Math.Round(centre.X + Math.Cos(angle) * radius), (int)Math.Round(centre.Y + Math.Sin(angle) * radius));
+            if (!location.isTileOnMap(tile))
+                continue;
+            bool water = location.isWaterTile((int)tile.X, (int)tile.Y);
+            if (kind.Equals("Lava Lurk", StringComparison.OrdinalIgnoreCase) ? !water : (water || !location.CanSpawnCharacterHere(tile)))
+                continue;
+            Monster monster = Monsters.Kinds[kind](tile * 64f);
+            monster.currentLocation = location;
+            monster.focusedOnFarmers = true;
+            location.characters.Add(monster);
+            placed++;
+        }
+        Recorder.Spawned += placed;
+    }
+
+    /// <summary>Set one of the mod's settings by name ("AutoBlock", "Test.Monster"...).</summary>
+    private void SetConfig(string path, string value)
+    {
+        // "Tactics.X" switches one of the mod's own tuning flags rather than a setting.
+        if (path.StartsWith("Tactics."))
+        {
+            FieldInfo flag = AccessTools.Field(AccessTools.TypeByName("StardewAssist.Core.Tactics"), path.Substring(8)) ?? throw new InvalidOperationException($"No flag '{path}'");
+            flag.SetValue(null, flag.FieldType == typeof(bool) ? bool.Parse(value) : Convert.ChangeType(value, flag.FieldType, System.Globalization.CultureInfo.InvariantCulture));
+            return;
+        }
+        object target = Config;
+        string[] parts = path.Split('.');
+        for (int i = 0; i < parts.Length - 1; i++)
+            target = AccessTools.Property(target.GetType(), parts[i])?.GetValue(target) ?? throw new InvalidOperationException($"No setting '{path}'");
+        PropertyInfo property = AccessTools.Property(target.GetType(), parts[^1]) ?? throw new InvalidOperationException($"No setting '{path}'");
+        Type type = property.PropertyType;
+        object parsed = type.IsEnum ? Enum.Parse(type, value, ignoreCase: true)
+            : type == typeof(bool) ? bool.Parse(value)
+            : type == typeof(int) ? int.Parse(value)
+            : type == typeof(float) ? float.Parse(value, System.Globalization.CultureInfo.InvariantCulture)
+            : value;
+        property.SetValue(target, parsed);
+    }
+}

@@ -1,0 +1,20 @@
+Lv 10 iridium: share of catches where a Perfect is physically possible (oracle knows the future)
+  difficulty   0-19 : possible 100.0 %
+  difficulty  20-39 : possible 100.0 %
+  difficulty  40-59 : possible 100.0 %
+  difficulty  60-79 : possible 93.3 %
+  difficulty  80-99 : possible 30.9 %
+  difficulty 100-119: possible 16.7 %
+    Legend             (110 mixed):   33 %
+    Legend II          (110 mixed):   30 %
+    Glacierfish        (100 mixed):    0 %
+    Glacierfish Jr.    (100 mixed):    3 %
+    Octopus            (95 sinker):   13 %
+    Crimsonfish        (95 mixed):    3 %
+    Son of Crimsonfish (95 mixed):   13 %
+    Lava Eel           (90 mixed):   17 %
+    Scorpion Carp      (90 dart):   63 %
+    Angler             (85 smooth):    0 %
+    Ice Pip            (85 dart):   83 %
+    Lingcod            (85 mixed):   13 %
+    Ms. Angler         (85 smooth):    0 %

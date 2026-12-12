@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+
+namespace StardewAssistLab;
+
+/// <summary>The list of fights to run, read from the JSON file named by ASSIST_LAB_PLAN.</summary>
+internal sealed class Plan
+{
+    /// <summary>Where to write one JSON line per finished scenario.</summary>
+    public string Out { get; set; } = "";
+
+    /// <summary>Where to write the tick-by-tick lead-up to hits (empty for none).</summary>
+    public string Trace { get; set; } = "";
+
+    /// <summary>Game updates per frame (1 = normal speed; up to 30).</summary>
+    public int Speed { get; set; } = 8;
+
+    /// <summary>
+    /// Instead of making a test save, join a co-op farm at this address as a farmhand (the lab's host copy,
+    /// which has no Stardew Assist). Everything then runs on a farmhand's game.
+    /// </summary>
+    public string Join { get; set; } = "";
+
+    /// <summary>Draw one frame in this many (drawing is the slow part without a graphics card).</summary>
+    public int DrawEvery { get; set; } = 30;
+
+    /// <summary>Also check the mod's predictions of monster movement against what happens (see <see cref="Checker"/>).</summary>
+    public bool CheckForesight { get; set; }
+
+    /// <summary>How many hits per scenario get their lead-up written to the trace file.</summary>
+    public int TraceHits { get; set; } = 3;
+
+    /// <summary>Settings applied to the mod before every scenario (property name to value).</summary>
+    public Dictionary<string, string> Config { get; set; } = new();
+
+    public List<Scenario> Scenarios { get; set; } = new();
+}
+
+internal sealed class Scenario
+{
+    public string Name { get; set; } = "";
+
+    /// <summary>A name from <see cref="Monsters.Kinds"/>. Several kinds can be mixed with "+", e.g. "Bat+Skeleton".</summary>
+    public string Monster { get; set; } = "Green Slime";
+
+    /// <summary>How many monsters are kept alive at once.</summary>
+    public int Count { get; set; } = 1;
+
+    /// <summary>Qualified item ID of the weapon to hold, e.g. (W)4 for the Galaxy Sword.</summary>
+    public string Weapon { get; set; } = "(W)4";
+
+    /// <summary>How long to fight, in game ticks (60 a second).</summary>
+    public int Ticks { get; set; } = 3600;
+
+    /// <summary>What the player's feet do: still, strafe, circle, advance, retreat or wander.</summary>
+    public string Move { get; set; } = "still";
+
+    /// <summary>Monsters appear between these distances (tiles).</summary>
+    public float MinRadius { get; set; } = 4f;
+    public float MaxRadius { get; set; } = 6f;
+
+    /// <summary>Replace monsters as they die, so the pressure stays the same for the whole fight.</summary>
+    public bool Respawn { get; set; } = true;
+
+    /// <summary>Settings for this scenario only (on top of the plan's).</summary>
+    public Dictionary<string, string> Config { get; set; } = new();
+
+    public int Seed { get; set; } = 1;
+
+    /// <summary>Mine floor to fight on (0 = the test meadow). For a descent: the floor it starts on (121 and up is the Skull Cavern).</summary>
+    public int MineLevel { get; set; }
+
+    /// <summary>"fight" (the default) or "descent": hand the player to the mod's mine descent and watch.</summary>
+    public string Kind { get; set; } = "fight";
+
+    /// <summary>Descent: qualified item ID of the pickaxe in the backpack.</summary>
+    public string Pickaxe { get; set; } = "(T)Pickaxe";
+
+    /// <summary>Descent: what else is in the backpack, as "id*count" separated by commas, e.g. "(O)196*10".</summary>
+    public string Pack { get; set; } = "";
+
+    /// <summary>Descent: the player's full health and energy (0 = as the test save has them).</summary>
+    public int MaxHealth { get; set; }
+    public int MaxEnergy { get; set; }
+
+    /// <summary>Descent: how many backpack slots the player has (0 = as the test save has it).</summary>
+    public int PackSlots { get; set; }
+
+    /// <summary>Descent: the time on the clock at the start.</summary>
+    public int StartTime { get; set; } = 600;
+
+    /// <summary>Descent: what happens when the player would have died: "end" the run there, or "revive" and count it.</summary>
+    public string OnDeath { get; set; } = "end";
+
+    /// <summary>Descent: write a line to the trace file for every decision the mod makes.</summary>
+    public bool Verbose { get; set; }
+
+    /// <summary>For a descent: start on a floor that only opens when every monster on it is dead (the day is picked to make it so).</summary>
+    public bool MustKill { get; set; }
+
+    /// <summary>
+    /// For a descent: swap every monster on the starting floor for this many rock crabs (the kind that
+    /// lives at that depth). On a farmhand's game the host copy does it (its own plan says how many).
+    /// </summary>
+    public int Crabs { get; set; }
+
+    /// <summary>Whether those crabs sit as rocks until a pickaxe hits them (the game makes four in ten like that).</summary>
+    public bool CrabsWait { get; set; } = true;
+
+    /// <summary>For a descent: stand this many barrels around the starting spot, and time how long each lasts.</summary>
+    public int Barrels { get; set; }
+
+    /// <summary>People: the day of the month and the season to play ("spring", "summer", "fall", "winter").</summary>
+    public int Day { get; set; } = 1;
+    public string Season { get; set; } = "spring";
+
+    /// <summary>People: the times of day at which the mod's guesses are compared with where everyone really is.</summary>
+    public List<int> Times { get; set; } = new();
+
+    /// <summary>Shot: the menu tab to show, how many rows to scroll down, and the name of the picture.</summary>
+    public string Tab { get; set; } = "";
+    public int Scroll { get; set; }
+    public string Shot { get; set; } = "";
+
+    /// <summary>Watch: where to stand ("Town 29 67"), and the time of day at which to move on.</summary>
+    public string Stand { get; set; } = "";
+    public int Until { get; set; } = 2400;
+
+    /// <summary>Shot: show the People tab as a co-op farmhand would see it (everyone placed by schedule).</summary>
+    public bool AsFarmhand { get; set; }
+}

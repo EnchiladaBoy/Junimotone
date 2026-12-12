@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using Microsoft.Xna.Framework;
+using Newtonsoft.Json;
+using StardewModdingAPI;
+using StardewValley;
+using StardewValley.Locations;
+using StardewValley.Monsters;
+
+namespace StardewAssistLab;
+
+/// <summary>
+/// The "descent" kind of scenario: put the player on a mine floor with a set backpack, start the mod's
+/// mine descent, and write down what happens. The lab touches nothing while it runs: no health top-ups,
+/// no clearing of loot or message boxes. It only watches, and ends the run when the mod stops, the player
+/// would have died, or time runs out.
+/// </summary>
+internal sealed partial class LabEntry
+{
+    private bool IsDescent => scenario.Kind.Equals("descent", StringComparison.OrdinalIgnoreCase);
+
+    private int lowestHealth;
+    private int deaths;
+    private readonly List<int> deathFloors = new();
+    private float energyUsed;
+    private float lastEnergy;
+    private int floorNow;
+    private int floorSince;
+    private int startTime;
+    private int minutesPlayed;
+    private int lastClock;
+    private readonly List<string> floorTimes = new();
+    private readonly List<string> descentLog = new();
+    private int itemsAtStart;
+    private readonly List<Vector2> barrelTiles = new();
+    private readonly List<int> barrelTicks = new();
+    private int crabFloorTicks;
+
+    private static Type PilotType => AccessTools.TypeByName("StardewAssist.Mining.MinePilot");
+    private static object Pilot => AccessTools.Property(PilotType, "Instance")!.GetValue(null)!;
+    private static bool PilotActive => (bool)AccessTools.Property(PilotType, "ActiveHere")!.GetValue(null)!;
+
+    /// <summary>
+    /// A brand-new save plays cutscenes the first time the player walks into the mine entrance and the
+    /// desert cave. A player using the descent has long since seen them, so mark them seen.
+    /// </summary>
+    private static void SkipFirstVisitEvents()
+    {
+        foreach (string place in new[] { "Mine", "SkullCave", "Mountain", "Desert" })
+        {
+            try
+            {
+                var events = Game1.content.Load<Dictionary<string, string>>("Data\\Events\\" + place);
+                foreach (string key in events.Keys)
+                    Game1.player.eventsSeen.Add(key.Split('/')[0]);
+            }
+            catch (Exception)
+            {
+                // no events there
+            }
+        }
+        if (Game1.eventUp && Game1.CurrentEvent is not null)
+        {
+            Game1.CurrentEvent.skipEvent();
+        }
+    }
+
+    /// <summary>The last run ended in the mines: the player is being walked out before the next floor is made.</summary>
+    private bool leavingMinesFirst;
+
+    /// <summary>
+    /// Whether the player is on the descent's starting floor. A run that follows one which ended in the
+    /// mines goes by way of the mine entrance: thrown-away floors are not kept running by the game, and a
+    /// test begun on one has monsters that never move.
+    /// </summary>
+    private bool DescentInPlace()
+    {
+        if (leavingMinesFirst)
+        {
+            if (Game1.currentLocation is MineShaft || Game1.locationRequest is not null || Game1.fadeToBlack)
+                return false;
+            leavingMinesFirst = false;
+            TravelToDescent();
+            return false;
+        }
+        return Game1.currentLocation is MineShaft shaft && shaft.mineLevel == scenario.MineLevel && Game1.locationRequest is null;
+    }
+
+    private void TravelToDescent()
+    {
+        SkipFirstVisitEvents();
+        if (!Joined && Game1.currentLocation is MineShaft)
+        {
+            leavingMinesFirst = true;
+            Game1.warpFarmer("Mine", 18, 6, 2);
+            return;
+        }
+        if (!Joined)
+        {
+            // A different seed gets different floors: the game makes them from the day number.
+            MineShaft.clearActiveMines();
+            Game1.stats.DaysPlayed = (uint)(20 + scenario.Seed);
+            if (scenario.MustKill)
+            {
+                // The game rolls for a monster floor from the day and the floor: find a day that rolls one.
+                for (uint day = Game1.stats.DaysPlayed; day < 20000; day++)
+                {
+                    Game1.stats.DaysPlayed = day;
+                    if (Utility.CreateDaySaveRandom(scenario.MineLevel * 100).NextDouble() < 0.044)
+                        break;
+                }
+            }
+            Game1.random = new Random(scenario.Seed * 104729 + 5);
+        }
+        Game1.enterMine(scenario.MineLevel);
+    }
+
+    private void BeginDescent()
+    {
+        Farmer player = Game1.player;
+
+        // Every descent starts from the mod's own default mining settings.
+        object config = Config;
+        PropertyInfo mining = AccessTools.Property(config.GetType(), "Mining")!;
+        mining.SetValue(config, Activator.CreateInstance(mining.PropertyType));
+
+        var settings = new Dictionary<string, string>(plan.Config);
+        foreach (var pair in scenario.Config)
+            settings[pair.Key] = pair.Value;
+        settings["Test.StockMeadow"] = "false";
+        settings["Test.NoDeath"] = "true";
+        foreach (var pair in settings)
+            SetConfig(pair.Key, pair.Value);
+
+        // The backpack: weapon, pickaxe, and whatever the scenario lists. Nothing else.
+        if (player.UsingTool)
+            player.completelyStopAnimatingOrDoingAction();
+        player.CanMove = true;
+        player.MaxItems = scenario.PackSlots > 0 ? scenario.PackSlots : 36;
+        while (player.Items.Count < player.MaxItems)
+            player.Items.Add(null);
+        for (int i = 0; i < player.Items.Count; i++)
+            player.Items[i] = null;
+        int slot = 0;
+        if (scenario.Weapon.Length > 0)
+            player.Items[slot++] = ItemRegistry.Create(scenario.Weapon);
+        if (scenario.Pickaxe.Length > 0)
+            player.Items[slot++] = ItemRegistry.Create(scenario.Pickaxe);
+        foreach (string entry in scenario.Pack.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] parts = entry.Split('*');
+            player.Items[slot++] = ItemRegistry.Create(parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 1);
+        }
+        player.CurrentToolIndex = 0;
+        itemsAtStart = player.Items.Count(item => item is not null);
+
+        if (scenario.MaxHealth > 0)
+            player.maxHealth = scenario.MaxHealth;
+        if (scenario.MaxEnergy > 0)
+            player.maxStamina.Value = scenario.MaxEnergy;
+        player.health = player.maxHealth;
+        player.Stamina = player.MaxStamina;
+        player.temporarilyInvincible = false;
+        player.temporaryInvincibilityTimer = 0;
+        player.ClearBuffs();
+        if (!Joined)
+        {
+            Game1.timeOfDay = scenario.StartTime;
+            Game1.gameTimeInterval = 0;
+        }
+
+        barrelTiles.Clear();
+        barrelTicks.Clear();
+        crabFloorTicks = -1;
+        if (Game1.currentLocation is MineShaft startFloor)
+        {
+            if (scenario.Crabs > 0 && !Joined)
+                MineProps.SwapMonstersForCrabs(startFloor, player, scenario.Crabs, scenario.CrabsWait, new Random(scenario.Seed * 7919 + 3));
+            if (scenario.Barrels > 0)
+                barrelTiles.AddRange(MineProps.PlaceBarrels(startFloor, player, scenario.Barrels, new Random(scenario.Seed * 7919 + 4)));
+        }
+
+        lowestHealth = player.health;
+        deaths = 0;
+        deathFloors.Clear();
+        energyUsed = 0f;
+        lastEnergy = player.Stamina;
+        floorNow = (Game1.currentLocation as MineShaft)?.mineLevel ?? 0;
+        floorSince = Game1.ticks;
+        startTime = Joined ? Game1.timeOfDay : scenario.StartTime;
+        lastClock = startTime;
+        minutesPlayed = 0;
+        floorTimes.Clear();
+        descentLog.Clear();
+
+        PropertyInfo? log = AccessTools.Property(PilotType, "Log");
+        log?.SetValue(null, scenario.Verbose ? new Action<string>(line => descentLog.Add($"t{Game1.ticks - scenarioStart} {line}")) : null);
+
+        scenarioStart = Game1.ticks;
+        Recorder.Begin(scenario.Verbose ? plan.TraceHits : 0);
+        Recorder.MissTraceBudget = scenario.Verbose ? 3 : 0;
+        bool started = (bool)AccessTools.Method(PilotType, "Start")!.Invoke(Pilot, null)!;
+        phase = Phase.Running;
+        if (!started)
+            FinishDescent("didn't start");
+    }
+
+    private void RunDescent()
+    {
+        Farmer player = Game1.player;
+        GameLocation location = Game1.currentLocation;
+        // (A farmhand's game has no location for a moment while the host sends the next floor.)
+        if (location is not null)
+            Recorder.Tick(location);
+
+        // The clock runs, but never into the 2 a.m. pass-out.
+        if (Game1.timeOfDay != lastClock)
+        {
+            minutesPlayed += Math.Max(0, Utility.CalculateMinutesBetweenTimes(lastClock, Game1.timeOfDay));
+            lastClock = Game1.timeOfDay;
+        }
+        if (Game1.timeOfDay >= 2540 && !Joined)
+        {
+            Game1.timeOfDay = 2540;
+            lastClock = 2540;
+            Game1.gameTimeInterval = 0;
+        }
+
+        if (player.Stamina < lastEnergy)
+            energyUsed += lastEnergy - player.Stamina;
+        lastEnergy = player.Stamina;
+        lowestHealth = Math.Min(lowestHealth, player.health);
+
+        int floor = (location as MineShaft)?.mineLevel ?? 0;
+        // How long each barrel stood, and how long the crabs' floor took.
+        if (location is MineShaft here && floor == scenario.MineLevel)
+        {
+            for (int i = barrelTiles.Count - 1; i >= 0; i--)
+            {
+                if (here.objects.ContainsKey(barrelTiles[i]))
+                    continue;
+                barrelTicks.Add(Game1.ticks - scenarioStart);
+                barrelTiles.RemoveAt(i);
+            }
+        }
+        if (scenario.Verbose && scenario.Crabs > 0 && location is MineShaft crabFloor && floor == scenario.MineLevel && (Game1.ticks - scenarioStart) % 30 == 0)
+        {
+            foreach (NPC npc in crabFloor.characters)
+            {
+                if (npc is not RockCrab crab)
+                    continue;
+                Rectangle box = crab.GetBoundingBox();
+                descentLog.Add($"t{Game1.ticks - scenarioStart}   crab {crab.Name} hp {crab.Health} at ({box.Center.X},{box.Center.Y}) tile {crab.TilePoint} shell {crab.shellHealth.Value} gone {crab.shellGone.Value} waiter {crab.waiter} frame {crab.Sprite?.currentFrame} moving {crab.isMoving()} inv {crab.invincibleCountdown} threshold {crab.moveTowardPlayerThreshold.Value} within {crab.withinPlayerThreshold()} walking {crab.IsWalkingTowardPlayer} speed {crab.speed} v({crab.xVelocity:0.#},{crab.yVelocity:0.#}) stun {crab.stunTime.Value} aiWait {crab.timeBeforeAIMovementAgain:0} collides {crabFloor.isCollidingPosition(box, Game1.viewport, false, 0, false, crab)}");
+            }
+        }
+        if (floor != floorNow && floorNow == scenario.MineLevel && crabFloorTicks < 0)
+            crabFloorTicks = Game1.ticks - scenarioStart;
+        if (floor != floorNow)
+        {
+            floorTimes.Add($"{floorNow}:{Game1.ticks - floorSince}");
+            floorNow = floor;
+            floorSince = Game1.ticks;
+        }
+
+        // The test save's no-death switch holds health at 1 where the game would have had you pass out.
+        if (player.health <= 1)
+        {
+            deaths++;
+            deathFloors.Add(floorNow);
+            if (!scenario.OnDeath.Equals("revive", StringComparison.OrdinalIgnoreCase))
+            {
+                FinishDescent("died");
+                return;
+            }
+            player.health = player.maxHealth;
+        }
+
+        if (!PilotActive)
+        {
+            FinishDescent(null);
+            return;
+        }
+        if (Game1.ticks - scenarioStart >= scenario.Ticks)
+            FinishDescent("time limit");
+    }
+
+    private void FinishDescent(string? note)
+    {
+        Recorder.End();
+        if (PilotActive)
+            AccessTools.Method(PilotType, "Stop")!.Invoke(Pilot, new object[] { "Mine descent stopped: lab" });
+        AccessTools.Property(PilotType, "Log")?.SetValue(null, null);
+
+        Farmer player = Game1.player;
+        int ticks = Game1.ticks - scenarioStart;
+        floorTimes.Add($"{floorNow}:{Game1.ticks - floorSince}");
+        object tally = AccessTools.Property(PilotType, "Report")!.GetValue(Pilot)!;
+        T Get<T>(string name) => (T)AccessTools.Field(tally.GetType(), name)!.GetValue(tally)!;
+
+        int floors = Get<int>("Floors");
+        double hours = minutesPlayed / 60.0;
+        var hits = Recorder.Hits;
+        var result = new Dictionary<string, object?>
+        {
+            ["name"] = scenario.Name,
+            ["kind"] = "descent",
+            ["farmhand"] = Joined,
+            ["mainPlayer"] = Context.IsMainPlayer,
+            ["seed"] = scenario.Seed,
+            ["weapon"] = scenario.Weapon,
+            ["pickaxe"] = scenario.Pickaxe,
+            ["startFloor"] = scenario.MineLevel,
+            ["endFloor"] = (Game1.currentLocation as MineShaft)?.mineLevel ?? 0,
+            ["endPlace"] = Game1.currentLocation?.NameOrUniqueName,
+            ["floors"] = floors,
+            ["ticks"] = ticks,
+            ["gameHours"] = Math.Round(hours, 2),
+            ["floorsPerHour"] = hours > 0 ? Math.Round(floors / hours, 2) : 0,
+            ["clock"] = Game1.timeOfDay,
+            ["ended"] = note ?? Get<string>("Ended"),
+            ["pilotSaid"] = Get<string>("Ended"),
+            ["hits"] = hits.Count,
+            ["damageTaken"] = Recorder.DamageTaken,
+            ["lowestHealth"] = lowestHealth,
+            ["maxHealth"] = player.maxHealth,
+            ["endHealth"] = player.health,
+            ["deaths"] = deaths,
+            ["deathFloors"] = deathFloors.Count > 0 ? deathFloors.ToList() : null,
+            ["kills"] = Recorder.Kills,
+            ["blocks"] = Recorder.Blocks,
+            ["weaponSwings"] = Recorder.Swings,
+            ["weaponSwingsThatHit"] = Recorder.SwingsThatHit,
+            ["longestMissRun"] = Recorder.LongestMissRun,
+            ["pickSwings"] = Get<int>("Swings"),
+            ["rocksBroken"] = Get<int>("RocksBroken"),
+            ["energyUsed"] = Math.Round(energyUsed, 1),
+            ["endEnergy"] = Math.Round(player.Stamina, 1),
+            ["foodEaten"] = Get<int>("FoodEaten"),
+            ["fights"] = Get<int>("Fights"),
+            ["stuck"] = Get<int>("Stuck"),
+            ["goalsGivenUp"] = Get<int>("GoalsGivenUp"),
+            ["ladderRight"] = Get<int>("LadderCallsRight"),
+            ["ladderWrong"] = Get<int>("LadderCallsWrong"),
+            ["firstFloorTicks"] = crabFloorTicks,
+            ["barrelTicks"] = barrelTicks.Count > 0 ? barrelTicks.ToList() : null,
+            ["barrelsLeft"] = barrelTiles.Count,
+            ["crabsLeft"] = Game1.currentLocation is MineShaft last && last.mineLevel == scenario.MineLevel ? last.characters.Count(c => c is RockCrab { Health: > 0 }) : 0,
+            ["itemsGained"] = player.Items.Count(item => item is not null) - itemsAtStart,
+            ["pack"] = player.Items.Where(item => item is not null).Select(item => $"{item.Name}*{item.Stack}").ToList(),
+            ["floorTicks"] = floorTimes.ToList(),
+            ["state"] = $"menu {Game1.activeClickableMenu?.GetType().Name ?? "none"}, fadeToBlack {Game1.fadeToBlack}, globalFade {Game1.globalFade}, request {Game1.locationRequest?.Name ?? "none"}, canMove {player.CanMove}, dialogueUp {Game1.dialogueUp}, messagePause {Game1.messagePause}, eventUp {Game1.eventUp}, tile {player.TilePoint}, freeze {player.freezePause}, usingTool {player.UsingTool}",
+            ["hitList"] = hits.Take(60).Select(h => $"t{h.Tick} {h.Source} {h.Damage} {h.State}").ToList(),
+        };
+        if (plan.Out.Length > 0)
+            File.AppendAllText(plan.Out, JsonConvert.SerializeObject(result) + "\n");
+        if (plan.Trace.Length > 0 && descentLog.Count + Recorder.TraceOut.Count > 0)
+            File.AppendAllText(plan.Trace, $"===== {scenario.Name} =====\n" + string.Join("\n", descentLog) + "\n" + string.Join("\n", Recorder.TraceOut) + "\n");
+        descentLog.Clear();
+        Recorder.TraceOut.Clear();
+        Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {floors} floors in {ticks} ticks ({hours:0.0} h), ended '{result["ended"]}', {hits.Count} hits ({Recorder.DamageTaken} damage), lowest health {lowestHealth}, stuck {result["stuck"]}, ladder calls {result["ladderRight"]}/{result["ladderWrong"]}.", LogLevel.Info);
+
+        phase = Phase.Between;
+        waitUntil = Game1.ticks + 60;
+    }
+}

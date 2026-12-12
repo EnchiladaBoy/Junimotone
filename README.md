@@ -1,0 +1,819 @@
+# Stardew Assist
+
+A SMAPI trainer for **assisted play** rather than value editing. It never sets your health, money or
+damage. It presses the game's own buttons for you, at the right moments:
+
+- **Auto-fishing:** make one cast and it fishes by itself until you stop it. It turns you to face the best
+  water, lets go of the cast at the best power, hooks the fish when it bites, reels it in, puts the catch
+  away, takes the treasure and casts again. To reel, it holds and releases the reel button every frame so
+  the bar follows the fish. The game's own physics move the bar, so you see it chase the fish, hear the
+  rod bend, and get Perfect catches the normal way. Its priorities are the **fish first, then the treasure
+  chest, then a Perfect catch**. Each part can also be switched on its own.
+- **Auto-combat:** hold a sword, dagger or club and it blocks and attacks by itself; you do the
+  walking. It blocks with a sword on the exact tick a monster touches you, so a block is never wasted
+  on a monster that stops short. It swings when the swing is sure to land and nothing else can reach you
+  before it's over, and it knocks fireballs and other shots out of the air. Each part can also be
+  switched on its own.
+- **Aim help:** when you swing yourself, you turn toward the monster the swing can hit instead of toward
+  the cursor. While you draw the slingshot, the shot locks onto the monster nearest your aim and leads it.
+- **Mine descent:** press F5 in the Mines or the Skull Cavern and it goes down by itself. It walks to the
+  rock that will uncover a ladder, breaks it, takes ladders and holes, fights what comes at it, mines the
+  ore and gems that are close to its route, eats when it's hurt or tired, and climbs out when it isn't
+  safe to go on. This is the only part of the mod that walks for you.
+- **Where everyone is:** F6 opens a list of every villager and every other player with the place they're
+  in and where they're walking to.
+
+Everything can be changed in a **settings menu** (F7) drawn with the game's own menu parts, and there's a
+**test save** with a test pond, a fighting meadow, and tools to choose the fish and spawn monsters.
+
+Built for **Stardew Valley 1.6.15** and **SMAPI 4.5.2**.
+
+## Install
+
+Run `dist\Stardew Assist 1.6.1\Install.bat`, or unzip `dist\Stardew Assist 1.6.1 installer.zip`
+anywhere (not inside `Mods`) and run its `Install.bat`. It:
+
+1. Finds the game (Steam libraries, GOG, the Xbox app, or the usual folders on every drive). If it
+   finds several copies it asks which one; if none, it asks you to paste the folder.
+2. Installs SMAPI, the mod loader, if it's missing or older than 4.0. It asks first, then downloads the
+   official installer from SMAPI's GitHub releases and runs it for that game folder.
+3. Copies the mod into `Mods\StardewAssist`. Updating keeps your `config.json`, and it removes extra
+   copies (SMAPI refuses to load two) and the old Perfect Fishing mod.
+4. Shows how to start the game with mods. On Steam that's one manual step, the same one SMAPI's own
+   installer asks for: right-click Stardew Valley > Properties > General, and paste
+   `"<game folder>\StardewModdingAPI.exe" %command%` into Launch Options. The installer copies that
+   line for you. Otherwise, start the game with `StardewModdingAPI.exe` in the game folder.
+
+`Uninstall.bat` removes everything the install added, after one confirmation that lists it all:
+
+- the mod (and the old Perfect Fishing mod if it's there);
+- SMAPI's files in the game folder (the same list SMAPI's own uninstaller uses, plus anything else named
+  like SMAPI's files) and its built-in mods, Console Commands and Save Backup. Save Backup's spare copies
+  of your saves go with it; the saves themselves stay;
+- SMAPI's logs (`SMAPI-*.txt` in `%AppData%\StardewValley\ErrorLogs`) and its data folder
+  (`%AppData%\StardewValley\.smapi`);
+- the `Mods` folder, if nothing else is left in it;
+- the Steam launch option that starts SMAPI. Otherwise Steam would keep trying to start the removed
+  SMAPI, and the game wouldn't open. Steam rewrites that setting when it exits, so if it's open the
+  uninstaller closes it, clears the option, and opens it again. Other games' launch options aren't touched.
+
+If other mods also use SMAPI, it lists them and asks before removing SMAPI (the default is to keep it), and
+then keeps SMAPI's data folder for them. `-KeepSmapi` removes only this mod.
+
+Both take `-GamePath "<game folder>"` if the game isn't found, `-SteamPath "<Steam folder>"` if Steam isn't,
+and `-Yes` to skip the questions.
+
+To install by hand instead: install SMAPI from <https://smapi.io>, then unzip
+`dist\StardewAssist 1.6.1.zip` into the game's `Mods` folder.
+
+## Use
+
+- **F7** opens the settings menu, in game or on the title screen. It has the same frame, tabs, check boxes,
+  sliders and sounds as the game's Options tab, and works with a mouse, keyboard or controller (LB/RB or
+  LT/RT change tabs). Hover over a setting for a moment to see what it does. Changes apply straight away and
+  are saved to `Mods\StardewAssist\config.json`.
+- **F8** turns auto-fishing on and off, and **F9** turns combat assist on and off. A message appears in
+  the corner either way. While a feature is off, you play normally.
+- **F5** starts and stops a [mine descent](#mine-descent). **F6** opens the menu on the
+  [People tab](#where-everyone-is) (press it again to close).
+
+| Tab | Settings |
+|---|---|
+| Fishing (rod) | Auto-fishing (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
+| Combat (sword) | Combat assist (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: lock range and lock angle. |
+| Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
+| People (heart) | In game only. See [Where everyone is](#where-everyone-is). |
+| Controls (gamepad) | The five keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
+| Test save (chest) | See [Test save](#test-save). |
+
+### Fishing
+
+In **Auto** mode you press the tool button once to start a cast (a tap or a hold, either works), and the
+mod does the rest, cast after cast, so a spot can be fished unattended:
+
+1. **Face the water.** As the cast starts, you turn to face whichever of the four directions reaches the
+   best water from where you're standing: bubbles first, then the water furthest from shore (which is
+   what improves the fish). If the way you're already facing is as good as any other, you stay as you
+   are, and if no direction reaches water you aren't turned at all. So you can walk up to the water
+   facing any way and just press the button.
+2. **Perfect cast.** The power meter fills the way it always does, and the mod lets go for you when it's
+   full: the "MAX" cast. It doesn't matter whether you've already let go or are still holding. If a
+   full-power cast would overshoot the water, or land in worse water than a shorter one, it lets go at the
+   power that reaches the best spot in line instead: bubbles first, then the water furthest from shore,
+   then the longer cast.
+3. **Hook.** When a fish bites, it's hooked just after the "!" appears.
+4. **Reel.** It plays the minigame with these priorities: land the fish, then collect the treasure chest,
+   then keep the catch Perfect. It only leaves the fish for a chest when the fish stays safe in every
+   future it simulates, so on a fish that's hard for your rod some chests are skipped.
+5. **Keep fishing.** The catch is held up for a moment and put away, treasure is taken out of the chest
+   one item at a time, and about half a second later the next cast starts.
+
+**To stop it,** do any of these: walk away in the half second after a catch (holding a direction key as
+the catch is put away is enough), click to reel the line in while it's waiting for a bite, open a menu
+between casts, put the rod away, or press F8. Your next cast starts it again.
+
+**It stops by itself** when another cast would leave you exhausted, when something from the catch doesn't
+fit in your pack (the item is left in the menu for you), or when the game needs you for something else,
+such as a message box. It tells you why in the corner of the screen. It does not stop for the time of
+day, so left alone it fishes until you pass out at 2 am.
+
+**Leaving the game in the background:** in single-player the game pauses while its window isn't the
+active one. To let it fish while you use another window, turn off "Pause When Game Window Is Inactive"
+in the game's options. (Multiplayer never pauses.)
+
+**Custom** mode lets you pick:
+
+| Setting | What it does |
+|---|---|
+| Face the best water | Step 1 above. Off: the cast goes the way you're facing, as normal. Turn it off when you want one particular bit of water, for example a pond next to a river with different fish. |
+| Perfect casts | Step 2. Off: the cast goes when you let go, as normal. |
+| Hook the fish | Step 3. Off: you click when the fish bites. |
+| Reel it in | Step 4. Off: you play the minigame. |
+| Keep fishing | Step 5. Off: it stops after each catch, and you put the catch away, take the treasure and cast again yourself. On, its own casts always go at the best power, whatever Perfect casts is set to. |
+| After the fish | **Treasure, then Perfect** (what Auto does), **Perfect, then treasure** (only go for a chest when the fish can stay in the bar the whole time; once the Perfect is already lost it goes for chests anyway), or **Ignore treasure**. |
+
+A note on the **Treasure Hunter** bobber: while the bar is over the chest, the fish can't get away, but
+the Perfect is still lost if the fish is outside the bar when the chest finishes. So it helps with chests,
+not with keeping a Perfect.
+
+`config.json` holds the same settings by name (`AutoFishing`, `FishingMode` as `"Auto"` or `"Custom"`,
+`AimCast`, `PerfectCast`, `AutoHook`, `AutoReel`, `KeepFishing`, `Treasure` as `"Always"`, `"KeepPerfect"` or `"Off"`, `CombatAssist`,
+`CombatMode` as `"Auto"` or `"Custom"`, `AutoBlock`, `AutoAttack`, `SwatShots`, `MeleeAimbot`, `SlingshotAimbot`,
+`SlingshotRange`, `SlingshotLockAngle`, `MenuKey`, `FishingToggleKey`, `CombatToggleKey`, `MineKey`,
+`PeopleKey`, `PeopleOrder` as `"Name"` or `"Place"`, a `Mining` section (`StopAtFloor`, `KnowLadderRock`,
+`MineOre`, `MineGems`, `MineGeodes`, `MineBarrels`, `PickUpItems`, `DetourTiles`, `JumpDownHoles`,
+`HuntMonsters`, `EatFood`, `FoodPriceCap`, `EatHealthPercent`, `LeaveHealthPercent`, `EatEnergy`,
+`LeaveEnergy`, `LeaveByTime`, `LeaveWhenFull`), and a `Test`
+section). Out-of-range values are clamped. An old config with
+`"CollectTreasure": false` becomes Custom mode with `"Treasure": "Off"`.
+
+## Mine descent
+
+Stand on any floor of the Mines or the Skull Cavern with a pickaxe in your backpack and press **F5** (or
+F7 > Mining > Start the descent). It then plays the descent for you, with the game's own inputs: it holds
+the movement keys, swings the pickaxe, presses the action button on ladders, and eats from the backpack.
+Nothing about the game is changed. The Volcano Dungeon isn't covered.
+
+Each moment it does the first of these that applies:
+
+1. **Stay alive.** Eat, or leave (rules below).
+2. **Fight.** A monster that's close or coming at you: it takes the weapon out, steps into reach and
+   lets the combat assist block and swing (whatever the Combat tab says, blocking and attacking are on
+   during a descent). On a floor that only opens when every monster is dead, it goes after all of them.
+   A rock crab sitting in its shell is the exception to "weapon out": no weapon can hurt it, so the
+   pickaxe goes to it first (see below).
+3. **Collect.** Ore, coal, gems, geodes, barrels and crates, and things lying on the ground, when they add
+   no more than the set number of steps to the trip. Skipped when the backpack is full. Barrels, crates
+   and weeds are broken with the weapon if you carry one, and with the pickaxe if you don't.
+4. **Go down.** A ladder or a hole if there is one. Otherwise it breaks the rock that will uncover a
+   ladder soonest, counting the walk and the swings to get to it.
+5. **Stop** at the floor you set. The default is the bottom (floor 120) in the Mines and no limit in the
+   Skull Cavern.
+
+**Which rock hides the ladder.** The game decides this with a fixed roll per rock per day; the chance a
+rock needs goes up as the floor empties. With *Know which rock hides the ladder* on (the default), the mod
+works the rolls out with the game's own formula and goes for the rock that gets a ladder with the least
+walking and swinging, planning again after each rock. With it off, it breaks the nearest rocks until a
+ladder turns up, as you would. Across every lab descent (195 of them, single-player and farmhand) the
+prediction was checked against what the game did for 3,544 rocks and was right each time.
+
+**Rock crabs.** A Rock, Lava or Iridium Crab that is sitting still in its shell takes no damage from any
+weapon, and four in ten of them (every Iridium Crab) sit like that until a pickaxe hits them. The descent
+treats one as it would a rock: it walks round it, and on an ordinary floor it leaves it asleep. When the
+crab has to die (a floor that only opens when every monster is dead, or *hunt everything* switched on) it
+walks up and hits it with the pickaxe. One hit wakes the crab; when it comes at you the weapon can hurt
+it and the fight is an ordinary one. If it shuts itself in again the pickaxe goes back to it, and five
+hits take the shell off for good. The Stick Bugs of the hard-mode mines are the same monster with a shell
+no pickaxe cracks: those are fought only while they move.
+
+**Barrels and crates.** Any tool or weapon breaks one in three hits (a club's hits count double). A
+pickaxe swing is one hit and costs energy. A sword or club swing is checked by the game six times as it
+sweeps, so one swing usually lands all three, and it costs nothing. Measured in the lab on 58 barrels:
+pickaxe, 3 swings every time and about 6 energy a barrel; sword, 1 swing for 28 of 33 and 2 for the
+rest; club, 1 swing for all 9; dagger, 3 stabs, in less than half the time of three pickaxe swings. So
+the descent uses whatever weapon it fights with, and the same goes for weeds.
+
+**Staying alive**
+
+| Rule | Default |
+|---|---|
+| Eat when health is under | 50% |
+| Eat when energy is under | 30 |
+| What it eats | The cheapest food that helps, never anything that sells for more than 300g. Set the cap to 0 and it only eats what's worthless. Drinks that make you tipsy are never used. |
+| Leave when health is under, with nothing left to eat | 30% |
+| Leave when energy is under, with nothing left to eat | 15 |
+| Leave by | Midnight |
+| Full backpack | Leave (or: keep going down and stop collecting) |
+| No way down for a minute (things to collect don't count) | Leave |
+
+Three more rules have no setting:
+
+- Health so low that two more hits like the hardest one taken so far would be the end counts as low,
+  whatever the percentages say. With nothing to eat, it leaves before one more such hit could finish you.
+- With a monster within four tiles it deals with the monster before eating, because a meal eaten next
+  to a monster is knocked straight back out. If health is really low it eats at once, and eats whatever
+  restores the most. If a second meal like that is needed within 20 seconds, food isn't keeping up, and it
+  leaves ("monsters are hurting you faster than food can mend").
+- Once it's leaving because of health it stops swinging and walks: to the ladder up, or down a nearer
+  ladder if that's the quicker way off the floor. It still blocks.
+
+Leaving means walking to the ladder up (breaking rocks in the way), using it and answering the game's
+"leave the mine?" question. A message in the corner says why.
+
+**Taking over.** Your own movement keys win: hold one and it lets go, and picks up again a second after
+you stop. F5, Esc or opening any menu stops it. It also stops if the game asks a question it didn't
+bring up itself.
+
+**Limits**
+
+- It can still get you killed. See the numbers below, and start it on floors your gear is good for.
+- "Best route" is the cheapest it finds by walking and swinging time, planned again after every rock.
+  It isn't a proof that no better route exists.
+- A sword can't finish a mummy, so it only knocks down the ones that reach you. On a floor that needs
+  every monster dead that means no way down (unless the weapon has the Crusader enchantment), and it is
+  meant to leave after a minute without one going for good. That exact floor didn't come up in the lab.
+- It doesn't use bombs or staircases, doesn't open the reward chests on floors 10, 20 and so on, and
+  doesn't take the elevator.
+- With a weak weapon deep down, fights are long. It keeps at them. (A Lava Crab shrugs off all but one
+  or two points of a Rusty Sword's hit: in the lab three of them were still alive after 45 seconds.)
+- In single-player the game pauses when its window isn't the active one; see the note under Fishing.
+
+**How it did in the lab.** These are descents in the real game with nobody at the controls: 2.5 minutes of
+play each (about three and a half hours on the game clock), collecting switched on, a backpack with 10
+Field Snacks and 10 Salads. *Basic* is a Rusty Sword, the first pickaxe and 100 health; *mid* a Claymore,
+Steel Pickaxe and 125 health; *top* a Galaxy Sword, Iridium Pickaxe and 150 health.
+
+| Where, who | Gear | Runs | Floors gained in each | Hits taken | Left early | Died |
+|---|---|---|---|---|---|---|
+| Mines from floors 1, 41 and 81, single-player | basic | 4 | 6, 7, 6, 3 | 7 | 1 (floor 84, overwhelmed) | 0 |
+| | mid | 5 | 8, 8, 7, 8, 8 | 5 | 0 | 0 |
+| | top | 3 | 8, 10, 13 | 2 | 0 | 0 |
+| Skull Cavern from floors 1, 15 and 30, single-player | basic | 1 | 0 | 6 | 1 (overwhelmed) | 0 |
+| | mid | 3 | 3, 1, 7 | 4 | 1 (overwhelmed) | 0 |
+| | top | 6 | 12, 16, 8, 17, 9, 15 | 7 | 0 | 0 |
+| Mines from floors 41 and 81, **farmhand** | mid, top | 2 | 7, 7 | 8 | 0 | 0 |
+| Skull Cavern from floors 1 and 15, **farmhand** | mid, top | 3 | 0, 5, 3 | 27 | 3 (overwhelmed) | 0 |
+
+The farmhand rows were played by a second copy of the game joined to a host copy without the mod, which
+is the setup this was built for. As a farmhand the mod can't see what a monster is about to do (only the
+host's game knows), so it reacts instead of planning and takes more hits. In the regular Mines that made
+little difference. In the Skull Cavern it left early every time rather than push on, which is the rule
+working, but it means that as a farmhand a Skull Cavern descent is short. Earlier builds in the same
+session did lose descents there (to a pack of mummies at the entrance, twice); the rules about eating
+next to a monster and leaving when overwhelmed came out of those.
+
+The safety rules were each run to the end at least once in single-player: leaving for low health with no
+food, low energy with no food, the clock and a full backpack all reached the surface; stopping at a set
+floor and at floor 120 stopped there. Of five runs started on a floor that needed every monster dead,
+three cleared it and went on down, one was still waiting for the last bats to come to it when its time
+ran out, and one (Skull Cavern, 14 monsters) left when overwhelmed. Only the overwhelmed rule and
+leaving by the ladder up have been seen working on a farmhand; the others use the same code but weren't
+run there.
+
+**1.6.1** fixes three things in the descent.
+
+- *Crabs in their shells on a floor that needs every monster dead.* 1.6.0 never went near them with the
+  pickaxe: it stood on the floor until the minute without a way down ran out, and swung the sword at one
+  for nothing if it sat on the route. Reproduced in the lab with the floor's monsters swapped for crabs
+  that wait in their shells: on floor 86, 1.6.0 left both crabs untouched for the whole run, single-player
+  and as a farmhand. With 1.6.1, in single-player: floor 86 was cleared four times out of four with a
+  Claymore or Galaxy Sword (2 to 4 Lava Crabs, waiting or awake); a Skull Cavern floor with three
+  Iridium Crabs twice out of two; and on two ordinary floors with *hunt everything* on, all six Rock Crabs
+  were killed before it went down. As a farmhand, floor 86 was cleared three times out of three (2 and 3
+  waiting crabs, 4 awake ones). A crab took between one and four pickaxe hits. Two more runs on floor 86,
+  with a Rusty Sword and with an Iron Dirk, cracked the shells but ran out of their 45 seconds in the
+  fights that followed (those weapons do a point or two a hit to a Lava Crab). With the setting left
+  alone, an ordinary floor with six sleeping crabs was walked through with all six still asleep. Floors
+  12 and 52 were also tried, but that layout comes with its ladder already there, so those runs show
+  nothing about shells. A farmhand run in the Skull Cavern didn't get a floor of the right kind.
+- *Barrels and crates* went to the pickaxe. They now go to the weapon (numbers above).
+- *"Mine descent stopped: something went wrong"* on a floor where no rock within reach was due to uncover
+  the ladder. It came up once in about 250 lab descents, on a Skull Cavern floor, while 1.6.1 was being
+  checked; the cause was a mistake in the line that writes the trace, and 1.6.0 has it too.
+
+## Where everyone is
+
+**F6**, or the People tab (the heart) of the F7 menu, lists every villager you could meet and every other
+player in the game: face, name, the place they're in, and where they're walking to when that's known.
+Other players come first. Villagers you haven't met show as "???", as on the game's Social tab. *Order*
+sorts by name or by place. The list updates once a second while it's open.
+
+Where the places come from depends on who you are:
+
+- **Single-player, or the host:** your game knows where everyone is, so the list is exact.
+- **A farmhand:** your game is only told about the area you're standing in and the few the game always
+  shares (the farm and its buildings). Everyone else is worked out from today's schedule with the game's
+  own schedule loader, once a day, and marked **By schedule** in grey. A villager who is between two
+  places shows as "On the way to ...". The host doesn't need the mod for any of this.
+
+Checked with two copies of the game (a host without the mod, a farmhand with it) over one full day,
+compared with the host's real positions every ten minutes: of the schedule-based entries 2,155 named the
+right place (225 of them "on the way" to it) and 84 named the place next door to the right one (someone
+who had just walked through a door); none were elsewhere. The entries taken from the farmhand's own area
+were right 486 times and wrong once (someone one tick after leaving a shop). Nobody was missing.
+
+That was an ordinary spring day. The schedule can't know about these, so expect wrong answers there:
+
+- festival days, and villagers taking part in an event;
+- rainy days where the game flips a coin between two schedules;
+- Ginger Island trips;
+- a villager married to a player (they follow the spouse rules, not a schedule);
+- anything another mod does to schedules on the host.
+
+## Test save
+
+A separate farm for trying everything out. Test tools only work in it, so your real farms and co-op
+saves are never changed.
+
+1. On the title screen press **F7**, open the **Test save** tab (the treasure chest) and click
+   **Create test save**. A new farm called *Assist Test* (farmer *Tester*) starts right away, without the
+   intro.
+2. On the first morning you get Fishing and Combat at level 10, a 36-slot backpack, and in your
+   inventory: the Iridium Rod, Galaxy Sword, Rusty Sword, Galaxy Dagger, Galaxy Hammer, Master Slingshot
+   with 999 stones, the other four rods, every bobber (Spinner, Dressed Spinner, Barbed Hook, Lead, Treasure
+   Hunter, Trap, Cork, Curiosity Lure, Quality, Sonar) and every bait (Bait, Magnet, Wild, Magic, Deluxe,
+   Challenge). Your farm tools go at the end. Then you're taken to the test pond.
+3. **To fish,** cast into the pond in front of you.
+4. **To fight,** walk away from the pond (about ten tiles from the water, in any direction), or press
+   **F7**, open the **Combat tests** tab and click **Go to the meadow**. Three Green Slimes turn up around
+   you within a second, and more come a couple of seconds after the last one falls. Walk back to the pond
+   and they vanish, so nothing bothers you while you fish.
+
+In a test save the **F7** menu has two extra tabs, **Fishing tests** (the treasure chest) and **Combat
+tests** (the slime):
+
+| Fishing tests | Combat tests |
+|---|---|
+| Go to the test pond | Go to the meadow |
+| Fish: *Normal fish* or any of the game's fish, shown with its difficulty (e.g. "Legend (110)"). It's what bites anywhere in this save. | Monsters in the meadow (on): keeps the meadow stocked as described above. Off: it stays empty until you spawn something. |
+| Every catch has a chest (on) | Monster: 24 kinds (slimes, bats, flies, grubs, bugs, crabs, golems, skeletons, ghosts, shadow brutes, serpents, mummies, and shooters: skeleton mages, shadow shamans and snipers, squid kids, blue squids, putrid ghosts) |
+| Golden chests | How many (1-10) |
+| Fish bite fast (about half a second after the bobber lands) | Spawn around me (4-6 tiles away; works anywhere in this save, the mines included), and Remove monsters here |
+| Fishing level 0-10 (changes the bar's size) | You can't die (health never drops below 1, so blocks can be tested without being sent to the clinic) |
+| | Heal, Combat level 0-10, Mine floor 1-320 (past 120 it's the Skull Cavern) and Go to the mines |
+| | Mining kit (Galaxy Sword, Iridium Pickaxe, 20 Field Snacks, 10 Salads, Rusty Sword and the first pickaxe, for trying a mine descent) and Fishing and combat gear (the starting set again) |
+
+The test pond and meadow are a copy of the Secret Woods map that only exists while the test save is
+loaded: the pond is in its south-west corner, and everywhere well away from the water counts as the
+meadow. It's taken out of the world while the game saves, so it's never written to any save file. At
+the test pond, *Normal fish* means a random fish from the whole game.
+
+## Combat assist details
+
+Combat has two modes, like fishing. **Auto** (the default) does everything below. **Custom** lets you
+switch each part on or off. It only acts while you hold a sword, dagger or club; scythes are ignored.
+It never moves you: walking is yours. (A [mine descent](#mine-descent) is a separate mode that does
+walk, and only while it's switched on.)
+
+**What Auto mode does**
+
+1. **Blocks on contact.** The game asks "does this monster's touch hurt?" at one exact moment. That is
+   when the mod blocks (sword only), by the same call a right-click makes. Nothing is guessed ahead of
+   time, so a Putrid Ghost that charges and stops short, or a slime that leaps past, doesn't draw a block
+   that is then on cooldown when the real hit comes.
+2. **Answers a touch with a swing** when no block is ready and a swing's first hit check lands on that
+   monster. A monster that has just been hit can't hurt you for a moment, so this stops the hit too.
+3. **Swings when the swing is sure to land and safe to make.** A swing checks for hits at six moments,
+   each against a different part of the arc, and holds you still until it ends. It swings when a monster
+   is inside one of those parts both if it stops dead and if it keeps coming. It doesn't swing if another
+   monster or a shot the swing won't stop could reach you before the swing ends, or just after it with no
+   block ready. Then it waits and blocks instead.
+4. **Knows the wind-ups.** For attacks the game settles ahead of time it works out where the monster or
+   shot will be on each tick: a slime's crouch and leap, a Blue Squid's dash, a spider's jump, a Magma
+   Sprite's lunge, a Putrid Ghost's charge and spit, a skeleton's bone throw, a Shadow Sniper's aim, and
+   any monster sliding back from a hit. It times swings to catch them as they arrive, hits a ghost or
+   skeleton before the shot leaves when it can, and doesn't start a swing that one of them would land in
+   the middle of. A Putrid Ghost that has already stopped to spit is past the point where a hit stops
+   it; a hit then only shoves it back, so the spit comes from somewhere else. It picks a swing that
+   reaches the ghost only once the spit is out, or waits a few ticks for one.
+5. **Knocks shots away.** A swing destroys fireballs and most other shots, so it swings at ones that are
+   about to hit you, and keeps itself free to do so when one is on the way. When two come from different
+   sides it waits for the moment one swing catches both, if there is one.
+6. It doesn't swing at monsters behind rocks or walls (the game doesn't let those hits land), or at ones
+   swings can't hurt right now: a rock crab in its shell, an armoured bug, a mummy that's down, a spiker.
+
+**Limits**
+
+- **Blocks** only work with swords, and only stop body hits. The game doesn't let a block stop a shot or
+  an explosion. You can't block mid-swing or on cooldown (1.5 s, or 0.75 s with the Acrobat profession).
+  While the block is on cooldown it falls back on well-timed swings, which can't cover every direction
+  at once: a monster arriving from the side the swing reaches last can still get through.
+- **Daggers and clubs can't block**, and a club swing holds you still for about twice as long as a
+  sword's. They take more hits than a sword does; see the table below.
+- **Slow swords against monsters that don't flinch.** A monster that has just been hit can't hurt you
+  for a quarter of a second. The Galaxy Sword's swing is over by then; a Rusty Sword's (and any other
+  sword with no speed bonus) lasts a tenth of a second longer. A Shadow Brute, Dwarvish Sentry or Metal
+  Head is barely knocked back, so it is still on top of you in that gap, and with the block on cooldown
+  nothing can be done about it standing still. Step back between swings, or use a faster sword.
+- **A Hot Head's bomb and a Pepper Rex's fire can't be blocked or knocked away.** Walk away from them.
+  The same goes for a Shadow Shaman's curse and other shots that pass through swings.
+- **As a farmhand in co-op** the game only tells the host what monsters are about to do. Blocking on
+  contact works the same, but the wind-up knowledge in point 4 isn't available, so swings are a little
+  less careful than when you host.
+- It doesn't eat, heal or run away at low health. Keep an eye on your health in hard places.
+- **Slingshot aim** locks onto the monster closest to where you're aiming (within the lock angle), not
+  just any monster. You still draw and release the shot yourself.
+- **Never in the slime hutch**: combat assist is switched off there so it won't attack your farm's slimes.
+
+**How it does: lab results**
+
+The lab (see "Build and test") runs fights in the real game. You stand in the test meadow for 30
+seconds of game time with one kind of monster kept topped up around you, the mod does all the
+fighting, and every hit you take is counted. "Each" means each of 54 kinds of monster, from Green
+Slimes to Royal Serpents. The 1.4.0 columns are the previous version on the same fights, with its
+walking and dodging switched off. Hits are written body / shot: touches by a monster, then fireballs,
+spit, bones and bullets that landed.
+
+| Fights | How many | 1.4.0 hits | 1.4.0 fights with none | 1.5.0 hits | 1.5.0 fights with none |
+|---|---|---|---|---|---|
+| Galaxy Sword, 1 and 3 of each | 108 | 92 / 14 | 72 | 4 / 0 | 104 |
+| Galaxy Sword, 2 and 5 of each, twice | 216 | 287 / 49 | 129 | 37 / 2 | 192 |
+| Galaxy Sword, 3 of each, walking in circles | 54 | not run | not run | 4 / 0 | 52 |
+| Galaxy Sword, 3 of each, wandering about | 54 | not run | not run | 2 / 2 | 51 |
+| Rusty Sword, 3 of each, three times | 162 | 526 / 37 | 44 | 154 / 1 | 110 |
+| Galaxy Dagger, 3 of each | 54 | 253 / 9 | 16 | 27 / 1 | 41 |
+| Galaxy Hammer, 3 of each | 54 | 175 / 18 | 17 | 117 / 16 | 22 |
+| Putrid Ghosts only: 1, 2, 3 and 5, both swords, standing and walking | 60 | 9 / 287 | 3 | 0 / 3 | 57 |
+| Squid Kids only: 3 and 5, Galaxy Sword | 24 | 0 / 86 | 3 | 1 / 6 | 19 |
+
+What is behind the hits that are left:
+
+- **Galaxy Sword.** Every body hit landed mid-swing or with the block on cooldown: a second monster
+  arriving from a side the swing doesn't cover. Packs do it. Of the 37 in the second row, 35 were with
+  five monsters at once (Haunted Skulls, sludges and Magma Sparkers most). Against one to three of a
+  kind it took 4 hits in 54 minutes of fighting.
+- **Rusty Sword.** Shadow Brutes, Dwarvish Sentries and Metal Heads make up half (78 of 154); see
+  "Slow swords" above.
+- **Dagger.** It can't block, but its jab is short enough to answer most touches. Dwarvish Sentries make
+  up almost half of its hits (12 of 27).
+- **Club.** The swing is too long to answer much. It is better than before, not good.
+- **Putrid Ghosts.** Nothing landed with the Galaxy Sword (36 of the 60 fights). The three spits that
+  did were with the Rusty Sword against five ghosts. In the two that were traced, it was either still
+  finishing a swing at one ghost when another's spit arrived, or holding its swing back to keep the
+  block free for a ghost closing in. A repeat of the 60 fights gave four, again all with the Rusty Sword.
+- **Squid Kids** fire with no wind-up, so a fireball let off in the middle of a swing can't be planned
+  for. About 800 were knocked away for the 6 that landed.
+
+Left out of the table: Hot Head bombs and Pepper Rex fire, which can't be blocked or knocked away. Both
+versions take about the same from them (39 and 41 hits in the first row). In the second row, 2 more
+hits in the first half second of a fight couldn't be traced to a touch or a shot.
+
+These are measurements with nobody at the controls. Run-to-run, the same build moves by a few hits a
+row.
+
+**1.6.0** changes two things in combat, both for the mines: a monster that has been thrown or has leapt
+but is held up by a rock is treated as staying where it is, and a monster that can't be hurt and is
+standing still (a crab in its shell, a mummy that's down) isn't swung at "in case". The first, second,
+fifth, eighth and ninth rows were run again on 1.6.0: Galaxy Sword 1 and 3 of each, 1 and 2 body hits
+in two runs (1.5.0 run again the same day: 8); 2 and 5 of each, 36 (the table's 37); Rusty Sword, 146
+(1.5.0 the same day: 153); Putrid Ghosts, no body hits and 2 and 5 spits in two runs (the table's 0
+and 3). Squid Kid fireballs that landed came
+to 8 to 19 a run over twelve runs of 1.6.0 and 6 to 15 over twelve of 1.5.0. Neither change can apply to
+a Squid Kid and the rest of the combat code is the same in both, so that is put down to the spread
+between runs; but the averages (14 and 10) differ and that hasn't been explained further.
+
+## Co-op
+
+Everything runs on the machine of the player who has the mod. The fishing minigame is local, turns, casts,
+hooks and treasure clicks are only ever made for your own farmer and go through the same calls a button press makes, each
+player's game checks body hits against its own player, and swings, blocks and shots go through the
+game's normal networked actions. So:
+
+- It works whether you host or join.
+- Only players who want the help need the mod. The host and other players don't need it installed.
+- As a farmhand, two things are weaker because only the host's game knows them: what a monster is about
+  to do (so combat, and a mine descent's fighting, react instead of planning; see
+  [Mine descent](#mine-descent)), and where villagers outside your area are (so the People list falls
+  back on the schedule; see [Where everyone is](#where-everyone-is)). Fishing, the ladder rock and
+  everything else are the same as for a host.
+- Split-screen: both local players share the same settings, but each player's tracking and decisions are
+  separate.
+
+## How well fishing does
+
+The minigame physics put a hard ceiling on Perfect catches for the hardest fish. The bar can only
+speed up slowly (even more slowly while the fish is inside it), and the hardest fish dart faster than
+any input can follow. To measure that ceiling, the simulator includes an "oracle": a search that is
+told the fish's entire future and tries every possible button sequence. No player or mod can do better.
+
+**Fishing level 10, iridium rod, no bobber:**
+
+| Fish difficulty | Examples | Perfect with the mod | Best possible (oracle) |
+|---|---|---|---|
+| 0-39 | Carp, Sunfish, Sardine, Bream | 100% | 100% |
+| 40-59 | Salmon, Walleye, Halibut, Lionfish | 99.6% | 100% |
+| 60-79 | Catfish, Tuna, Sturgeon, Dorado, Squid | 84% | 93% |
+| 80-99 | Lingcod, Octopus, Lava Eel, Crimsonfish, Angler | 13% | 31% |
+| 100+ | Glacierfish, Legend | 0% | 17% |
+
+On the hardest fish, most failures happen in the first second and a half: the fish dashes away
+before the bar can get moving. The oracle only does better there because it knows which way the fish
+will dart next.
+
+**Every setup, averaged over all 64 fish** (60 catches each):
+
+| Setup | Perfect | Caught | For comparison: simple "chase the fish" |
+|---|---|---|---|
+| Level 0, bamboo rod | 50% | 87% | 41% perfect / 74% caught |
+| Level 2, fiberglass rod | 55% | 92% | 45% / 80% |
+| Level 6, iridium rod | 63% | 97% | 53% / 89% |
+| Level 10, iridium rod | 70% | 99.6% | 59% / 97% |
+| Level 10 + Cork Bobber | **77%** | **99.7%** | 63% / 98% |
+| Level 10 + Lead Bobber | 69% | 99.3% | 59% / 97% |
+| Level 10 + Barbed Hook | 57% | 98% | 55% / 92% |
+
+**Bobbers:** the Cork Bobber (bigger bar) helps. **Avoid the Barbed Hook**: it halves how hard the
+button pushes the bar, which lowers the best possible result. With it, the oracle's ceiling on
+difficulty 60-79 drops from 93% to 67%. It helps imprecise hands, not precise ones.
+
+**Treasure** (every catch given a chest, all 64 fish, 20 catches each):
+
+| Setup | Ignore treasure: caught | Auto (treasure, then Perfect): caught / chests / Perfect | Perfect, then treasure: caught / chests / Perfect |
+|---|---|---|---|
+| Level 0, bamboo rod | 87.0% | 87.0% / 78% / 7% | 87.0% / 35% / 50% |
+| Level 2, fiberglass rod | 91.1% | 91.1% / 86% / 7% | 91.1% / 41% / 54% |
+| Level 6, iridium rod | 96.7% | 96.7% / 93% / 11.5% | 96.7% / 44.5% / 62% |
+| Level 10, iridium rod | 99.9% | 99.8% / 98.5% / 15% | 99.8% / 44% / 70% |
+| Level 10 + Cork Bobber | 99.8% | 99.8% / 99% / 19% | 99.8% / 42% / 77% |
+| Level 10 + Lead Bobber | 99.5% | 99.5% / 98% / 15% | 99.5% / 45.5% / 69% |
+| Level 10 + Treasure Hunter | 99.5% | 99.5% / 98% / 19.5% | 99.5% / 46.5% / 70% |
+| Level 10 + Barbed Hook | 97.4% | 97.2% / 51.5% / 47% | 97.2% / 41% / 56% |
+
+"Chests" counts attempts that ended with both the fish and its chest, out of all attempts, so it can't be
+higher than "caught".
+
+- **The fish comes first.** Going for chests lands as many fish as ignoring them: the same on six rows,
+  and 0.1 and 0.2 points lower on the other two (1,280 attempts per row). Before the safety margin was
+  tied to how well the bar holds the fish, the level 0 row lost 2 points of catches.
+- **Chests are skipped where the fish is at risk.** With the level 0 bamboo rod it collects 98% of chests
+  on fish of difficulty 40-59 and 94% on 60-79, but 41% on 80-99 and almost none on 100+, where the fish
+  itself is only landed 68% and 12% of the time. At level 10 it collects nearly all of them up to
+  difficulty 99 (98.6% on 80-99), and 83% on difficulty 100 and up.
+- **Treasure, then Perfect costs most Perfect catches**, because the chest always appears away from the
+  fish. Choose "Perfect, then treasure" in Custom mode to keep them: its Perfect rate matches ignoring
+  treasure (within 0.2 points), and it still collects 35-47% of chests.
+
+**Could it catch more?** A second oracle (`--catch-oracle`) is told the fish's whole future and asks only
+whether any button sequence lands it. With the weakest setup, level 0 and the bamboo rod, the answer was
+yes for every fish of difficulty 60 and up in every trial. So nothing is physically uncatchable; what's
+missing is knowing which way the fish will dart next, which no player or mod can know.
+With that rod the mod lands 99% of difficulty 60-79 fish, 69% of 80-99 and 10% of 100 and up (98%, 65%
+and 8% before version 1.2.0 started looking further ahead once the Perfect is lost). About two thirds of
+the losses happen right at the start: the fish rushes up the track faster than the small bar can follow,
+and the catch meter, which starts at 30%, runs out before the bar ever settles on the fish. A higher
+fishing level and a better rod are what fix that: at level 10 with the iridium rod the same three numbers
+are 100%, 99.7% and 94%.
+
+## How it works
+
+**Fishing**
+- **Casting and hooking** (`StardewAssist/Fishing/RodAssist.cs`): a cast goes the way you're facing when
+  `FishingRod.beginUsing` runs, so a prefix on it turns you first. That is the same turn the game makes
+  for a mouse click (`Game1.pressUseToolButton` faces you toward the cursor just before that call), and
+  other players see it the way they'd see any turn. The direction and power are chosen in
+  `StardewAssist/Core/CastAim.cs`, which has unit tests. The game releases a cast with one call,
+  `FishingRod.startCasting`, made in `FishingRod.tickUpdate` once you let go. A Harmony transpiler routes
+  that call through the mod, which holds it back until the meter reaches the chosen power; a postfix on
+  `tickUpdate` makes the call at that moment if you're still holding. The meter itself is never written
+  to. The landing spot for each power comes from the game's own distance formula, scored with
+  `isTileFishable`, `distanceToLand` and the bubble spot. Hooking calls `FishingRod.DoFunction` at the
+  bobber 120 ms into the bite, the same call the game's Auto-Hook enchantment makes. One side effect is
+  handled: with the line out, the game reads letting go of the button as "reel in", so the first release
+  after a cast that was let go for you is ignored. If a game update changes any of this code, the mod
+  leaves casting and hooking to you and logs a warning.
+- **Keeping going** (`StardewAssist/Fishing/FishingLoop.cs`): once a tick, a small state machine
+  (`StardewAssist/Core/CastLoop.cs`, with unit tests) looks at the rod and the open menu and picks the
+  next step, and each step is the call the game makes for a click. Putting the catch away is
+  `FishingRod.doneHoldingFish`. Taking treasure is `receiveLeftClick` on each item slot of the game's own
+  menu and then on its OK button, so special items (a Lost Book, for example) go through the game's
+  normal handling. The next cast is `Farmer.BeginUsingTool`, which is what the game's own hold-to-recast
+  calls. Your own cast starts the loop and records the rod, the place and where you stood; a cast that
+  ends without a hooked bite, a move, another menu, a different tool or the setting going off ends it.
+- **Reel hook** (`StardewAssist/Fishing/ReelPatch.cs`): a Harmony transpiler on `BobberBar.update` wraps the
+  single line where the game reads the reel button (mouse, use-tool key, or gamepad A/X) and passes that
+  value through the controller. Nothing else in the minigame is changed. If a game update changes that
+  code, the mod leaves it alone and logs an error instead of breaking fishing.
+- **Controller** (`StardewAssist/Core/ReelController.cs`, no game dependencies): each frame it draws 32
+  possible futures for the fish, using the game's exact rules for when and where fish dart. It scores
+  about 25 short plans against all of them and does the first step of the plan that keeps the fish in the
+  bar longest. Plans are "hold or release for *k* frames, then follow", or "follow while keeping the
+  fish a bit above or below centre". The offset matters for hard fish: they tend to dart back toward the
+  middle of the track, and the bar can't catch a dart it isn't already leaning into. While a catch is
+  still perfect, the controller's first priority is keeping the fish in the bar. After the Perfect is lost,
+  it switches to just landing the fish: it looks twice as far ahead (80 frames), follows the catch meter,
+  and avoids any plan in which the meter runs out. It takes about 0.3 ms per frame while the catch is Perfect, 0.6 ms after, and 1.5 ms with a chest on
+  the track (worst frame measured: 3.6 ms, out of the 16.7 ms a frame has), only while the minigame is open.
+- **Treasure:** while a chest is on the track, the controller also models the catch meter (gain in the
+  bar, loss outside it, the Trap Bobber, Challenge Bait, the Treasure Hunter's pause) and the chest's own
+  meter, over a longer horizon. It tries about a dozen extra plans: go straight for the chest, lean toward
+  the fish while on the chest, sit halfway between the two, or follow the fish for a while first. A plan is
+  only allowed if, in every sampled future, the catch meter stays above a safety margin until well after
+  the chest is collected. Among the safe plans it picks the one that gets the chest most often, then
+  soonest. If none is safe, it plays as if there were no chest.
+- **The safety margin** is what puts the fish first. Part of it grows with the fish's difficulty. The rest
+  depends on how shaky the hold on this fish is with this rod: the controller simulates simply following
+  the fish, and measures how much the catch meter gains on average and how much that varies. From those
+  two numbers it gets the meter level below which losing the fish later becomes likely, and keeps a multiple
+  of it in hand. A fish that stays in the bar adds nothing, so its chests are always taken. A fish the bar
+  can barely hold makes the margin unreachable, so only chests that cost no meter are taken.
+- **Settings menu** (`StardewAssist/Menu/`): built like the game's `GameMenu` and `OptionsPage` (same
+  frame, tab sprites, slot layout, scroll bar, sounds and controller navigation). The rows are the game's
+  own `OptionsCheckbox`, `OptionsSlider`, `OptionsDropDown`, `OptionsPlusMinus` and `OptionsButton`, given an
+  option number the game ignores, so they read and write the mod's settings instead. On the title screen
+  it opens as a title submenu, like the game's own Load and Co-op screens.
+- **Test save** (`StardewAssist/Testing/`): created through the game's own "skip intro" new-game path, and
+  marked with a flag on the player that every test tool and patch checks. Patches: `GameLocation.getFish`
+  and its overrides (the chosen fish), the `BobberBar` constructor (chests), and `Farmer.takeDamage` (can't
+  die). All do nothing in other saves.
+- **Simulator** (`Simulator/`): a separate line-by-line copy of the game's minigame code, decompiled
+  from 1.6.15, plays thousands of catches against all 64 fish from the game's `Data/Fish`. It's kept
+  apart from the controller's own physics model so it checks the controller against the game's rules,
+  not against itself.
+
+**Combat** (`StardewAssist/Combat/`; the logic with no game types is in `StardewAssist/Core/`)
+- `MonsterTracker` records where every monster is each tick; a monster's velocity is its last move.
+- **On contact** (`CombatPatches`, `CombatAssist.OnAboutToBeHit`): a Harmony prefix on
+  `Farmer.takeDamage` runs at the moment a monster's touch is about to hurt. If the hit would really land
+  and you could have pressed a button, `Tactics.OnContact` picks a block (`MeleeWeapon.animateSpecialMove`,
+  the call a right-click makes; the game's own parry check then runs a few lines later in the same method)
+  or a swing whose first hit check covers that monster.
+- **When free** (`CombatAssist.OnUpdateTicking`, `Core/Tactics.cs`): each tick, before the game moves
+  things, `Tactics.WhenFree` rates a swing in each direction: what it is sure to hit, what it stops that
+  is on its way to you, and what would get through because of it. It swings if nothing gets through; or
+  if this is the last moment a shot can be knocked away and swinging lets less through than waiting; or
+  (with no block to fall back on) if the swing stops at least as much as it lets in. Between swings that
+  are otherwise as good it takes the one whose hit lands late enough that the monster is still flashing
+  when the swing ends, which matters for swords slower than the Galaxy Sword.
+- **Swing timing** (`Core/SwingMath.cs`): the game checks a swing for hits as each of its six animation
+  frames starts (ticks 0, 3, 6, 8, 10 and 12 for a normal swing), each against its own area from
+  `MeleeWeapon.getAreaOfEffect`. The player updates before the monsters each tick, so the check at tick k
+  sees a monster after k of its moves. A monster flashes for 225 ms after a sword or club hit (150 ms for
+  a dagger), counted down 16 ms a tick, and can't hurt or be hit until that ends. A swing also carries
+  the farmer about 3 pixels forward (`Farmer.showSwordSwipe`), and the later hit areas with them. The
+  swing is `Farmer.BeginUsingTool`, the same steps as a left-click.
+- **Foresight** (`Combat/Foresight.cs`): for monsters whose next moves the game has already settled, it
+  replays the game's own rules to get the hitbox for each of the next 48 ticks, and any shot about to be
+  fired (a Putrid Ghost's spit, a skeleton's bone, a Shadow Sniper's bullet). A monster that might also
+  start walking while it slides gets three paths; a hit only counts as sure where all three overlap, and
+  contact is taken from whichever is soonest. A swing that would hit a monster after the point where a
+  hit stops its shot, but before the shot leaves, isn't counted on to knock that shot away: the hit
+  shoves the monster back and the shot then starts from somewhere else.
+- `StrikeLog` notices monsters that three swings in a row land on without hurting, and leaves them alone
+  for a while.
+- Melee aim is a Harmony prefix on `Farmer.performBeginUsingTool`, the handler behind every swing. That
+  handler is used instead of `BeginUsingTool` itself because the JIT can inline a one-line method like
+  `BeginUsingTool` into callers, where patches don't reach.
+- Slingshot aim is a postfix on `Slingshot.updateAimPos`. It replaces the aim point with a lead on the
+  chosen monster: shots fly in a straight line at 19-20 px per tick, so the intercept is exact for a
+  monster moving steadily.
+
+**Mine descent** adds no patches to the game.
+
+- `Mining/MineScanner.cs` turns the floor into a grid a few times a second: open tiles, rocks with the
+  number of swings this pickaxe needs, walls and water, ladders (tile 173), holes (174), the ladder up
+  (115), things to collect and drops.
+  A rock crab that is sitting still with its shell shut (`RockCrab.shellGone` false and its animation on a
+  frame the game's `RockCrab.takeDamage` ignores hits on) is put on the grid like a rock, costing its
+  shell's five hits and a fight. `RockCrab.hitWithTool` is what a pickaxe swing reaches it through.
+- `Core/MineRoute.cs` is Dijkstra over that grid: a step costs its walking time, a rock its swings, and
+  diagonal steps are only taken when both sides are open.
+- `Core/LadderOdds.cs` is the game's rule from `MineShaft.checkStoneForItems`: each rock's roll comes
+  from `Utility.CreateDaySaveRandom(x * 1000, y, floor)`, and it uncovers a ladder if the roll is under
+  `0.02 + 1 / rocks left + luck level / 100 + daily luck / 5` (more with no monsters about). So for every
+  rock it gives how many others must go first, and the pilot takes the cheapest plan.
+- `Core/DescentRules.cs` decides eat, leave or stop from health, energy, the clock, the backpack and the
+  worst hit taken; `Mining/MinePilot.cs` is the state machine that acts on it each tick.
+- Walking uses `Game1.inputSimulator`, the game's own slot for simulated input (`Mining/PilotInput.cs`):
+  it reports the movement keys as held and the game does the walking and the collisions. The pickaxe is
+  `Farmer.BeginUsingTool` with the rock as the clicked tile; ladders and holes are `Game1.tryToCheckAt`,
+  which is what the action button calls; the game's questions are answered by clicking the dialogue box's
+  own response; eating is `Farmer.eatHeldObject`.
+- While a descent has a meal due, is running for the ladder or has been pinned in place by its own
+  swings, it asks the combat assist to hold its swings (blocks are still made).
+
+**People list** (`People/Whereabouts.cs`) reads `NPC.currentLocation` for everyone the game is telling
+you about. For the rest, on a farmhand's game, `Core/DayPlan.cs` walks today's schedule (loaded with the
+game's `NPC.TryLoadSchedule`) to the current time and gives the place and whether they're between two.
+
+## Build and test
+
+Requires the .NET SDK (6 or later).
+
+```sh
+# Mod: on a PC with SMAPI installed this also copies it into the game's Mods folder. Release builds
+# also make dist/StardewAssist <version>.zip (for Mods) and the installer (folder and zip).
+dotnet build StardewAssist -c Release
+# If the game isn't auto-detected: -p:GamePath="D:\SteamLibrary\steamapps\common\Stardew Valley"
+
+# Unit tests for the cast choice, the keep-fishing loop, and combat: hit prediction, slingshot lead, swing timing
+# and the block and swing decisions
+dotnet test Tests
+
+# Installer tests: run the real setup script against fake game, Steam and AppData folders
+# (Windows: also try powershell.exe)
+pwsh -NoProfile -File Tests/Installer.Tests.ps1
+
+# Fishing simulator
+dotnet run --project Simulator -c Release -- --trials 100                 # full table
+dotnet run --project Simulator -c Release -- --detail "Lv 10 iridium"     # by difficulty
+dotnet run --project Simulator -c Release -- --oracle "Lv 10 iridium"     # best possible
+dotnet run --project Simulator -c Release -- --treasure                   # every catch has a chest
+dotnet run --project Simulator -c Release -- --treasure-mode keepperfect  # ...with another treasure choice
+dotnet run --project Simulator -c Release -- --landing --min-difficulty 60 # catch rates by rod, hard fish
+dotnet run --project Simulator -c Release -- --catch-oracle "Lv 0 bamboo rod" --trials 8  # is a catch possible at all?
+dotnet run --project Simulator -c Release -- --bench                      # time per frame
+```
+
+**Combat lab.** `Lab/` is a second, developer-only SMAPI mod; it is not part of the install. It runs
+scripted fights in the real game with Stardew Assist playing: it reads a plan (a JSON list of fights:
+monster, how many, weapon, length, what the player's feet do, random seed) from the file named by the
+`ASSIST_LAB_PLAN` environment variable, starts a test save, keeps that many monsters around the player,
+and writes one line per fight with every hit taken and what the player was doing at the time, plus a
+tick-by-tick record of the moments before each hit. With `CheckForesight` it also compares each
+prediction of a monster's path, and each shot it said would be fired, against what then happened. The
+table in "Combat assist details" comes from it. Build it with `dotnet build Lab -c Release` after the
+mod, and run it against a copy of the game, not your own save folder: it creates and plays its own save.
+
+The same lab runs mine descents (`"Kind": "descent"`: start floor, gear, backpack, time limit, any
+setting) and records floors, hits, food, what ended the run and, for every rock broken, whether the
+ladder prediction matched what the game did. It can also check the People list.
+
+**Two-copy lab.** `LabHost/` is a third developer-only mod for the other side of a co-op game. It goes in
+a second copy of the game that has no Stardew Assist: it starts a co-op farm with one cabin, opens it to
+the local network and writes down where every villager really is each time the clock moves. The lab
+copy, with `"Join": "127.0.0.1"` in its plan, joins it as a farmhand through the game's own join menu and
+runs its plan there. That's how the farmhand rows above were measured. On Linux the game's networking
+needs an LZ4 library the Windows install doesn't ship; a small shim that forwards the three calls to the
+system's `liblz4` does the job. The shell and Python scripts that start the copies, write plans and add up the
+results are in `Lab/scripts/`; they were written for one machine and have its paths at the top.
+
+`--set Field=value` overrides any controller setting in `ReelTuning`, e.g. `--set Samples=8`.
+`--detail`, `--landing` and `--catch-oracle` take `--min-difficulty N` to only run the harder fish.
+
+## In-game test checklist
+
+The fishing numbers are from the simulator, and the combat, mine descent and People numbers from the
+lab: the real game with real monsters, but run without a screen and with nobody at the controls. The menu and the aiming,
+casting, hooking and keep-fishing help have only been checked against the game's code (and every patch
+applied to the real game DLL). These checks are what's still unconfirmed by playing. The test save
+makes most of them quick:
+
+| # | Check | Expected |
+|---|---|---|
+| I1 | Run `Install.bat` | Finds the game, offers to install SMAPI, ends with the Steam launch option copied |
+| U1 | Run `Uninstall.bat` | Lists the mod, SMAPI, logs and the launch option; afterwards the game folder has no SMAPI files and Steam's Play starts the unmodded game |
+| T1 | SMAPI console on launch | `[Stardew Assist] Auto-fishing ready ... F8 toggles`, `Combat assist ready ... F9 toggles` and `Settings menu: F7`, no red errors |
+| M1 | Title screen: press F7 | The title buttons slide away and the menu opens with five tabs (no People tab here); Back, Esc or controller B closes it |
+| M2 | In game: press F7, change things on each tab, close, reopen | Looks like the Options tab; changes stick and are in `config.json` |
+| M3 | Controls tab: Set, press a key | The new key works; Esc cancels; a key already used by the mod says it's in use |
+| M4 | Menu with a controller | D-pad moves between rows, left/right changes values, LB/RB switches tabs |
+| S1 | Title > F7 > Test save > Create test save | New farm starts; next you're at the test pond with the gear in your inventory |
+| S2 | Fishing tests tab: Fish = Legend, cast | A Legend bites within about a second, with a treasure chest |
+| S3 | Walk away from the test pond, or Combat tests tab: Go to the meadow | 3 Green Slimes appear around you within a second; more come about 2 seconds after the last one dies; they vanish when you walk back to the pond; you can't die with "You can't die" on |
+| S4 | Load a normal farm, F7 > Test save tab | Only a note saying the tools work in a test save |
+| S5 | Combat tests tab: pick another monster and number, Spawn around me | They appear around you, wherever you are in this save |
+| R1 | Catch an easy fish (e.g. Sunfish, Carp) | Bar follows the fish, "PERFECT!" appears |
+| R2 | Press F8 during a catch, then hold/release yourself | "Auto-fishing off", you control the bar |
+| R3 | Mid-difficulty fish (e.g. Catfish, Tuna) | Mostly Perfect |
+| R4 | A treasure chest appears (Auto mode) | The bar leaves the fish to collect it, comes back, and the fish is still caught |
+| R5 | Custom mode, After the fish: Perfect, then treasure; easy fish with a chest | Still "PERFECT!"; the chest is taken only when it's near the fish |
+| R6 | Auto mode, open water: tap the tool button, and separately hold it down | Both times the meter fills to the top and the cast goes with "MAX"; letting go of a held button afterwards doesn't reel the line in |
+| R7 | Auto mode: cast across a narrow pond or river | The cast lets go early enough to land in the water instead of on the far bank |
+| R8 | Auto mode: wait for a bite without touching anything | The "!" appears, then "HIT!" and the minigame starts |
+| R9 | Auto mode: make one cast, then take your hands off | The fish is caught, held up for a moment and put away, and the next cast starts by itself, again and again |
+| R10 | Custom mode with Perfect casts and Hook the fish off | Casting and hooking are back in your hands; reeling is still done for you |
+| R11 | Auto mode: stand beside water with your back or side to it, and press the tool button | You turn to face the water as the cast starts, and it lands in the water. Facing the water already, you aren't turned |
+| R12 | Custom mode with Face the best water off: face away from the water and cast | The cast goes the way you're facing, as in the normal game |
+| R13 | Auto mode, test save with a chest in every catch: one cast, hands off | After each catch the chest opens, its items go into your pack one at a time, the menu closes and the next cast starts |
+| R14 | Auto mode, fishing by itself: hold a direction key as a catch is put away. Next time, click while it waits for a bite | Either way it stops and doesn't cast again until you do |
+| R15 | Auto mode with a full pack, or with very little energy | It stops with a message in the corner ("your pack is full", with the item left in the menu, or "not enough energy") |
+| R16 | Custom mode with Keep fishing off | Nothing happens after a catch until you click, as in the normal game |
+| C1 | Test meadow with the Galaxy Sword, Green Slimes; stand among them | It swings at slimes in reach, and when one leaps onto you either the swing catches it as it lands or you block ("parry" sound). You are never moved |
+| C2 | Combat tests: Monster = Putrid Ghost, 1 then 3 | No hits from their charges: you block on contact or hit them first. Their spit is knocked away or the ghost is hit before it spits |
+| C3 | Same with Squid Kid, Skeleton, Skeleton Mage, Shadow Sniper | Fireballs and bones that are about to hit you are swung at and destroyed. No swings at empty air when a Squid Kid lunges and stops short |
+| C4 | Same with Blue Squid, Spider, Magma Sprite, Shadow Brute, bats | Dashes, jumps and lunges are met with a swing as they arrive or a block on contact |
+| C5 | Walk around during a fight | It never steers; it keeps blocking and swinging as you move |
+| C6 | Mines (Combat tests: Go to the mines), monsters behind rocks | It doesn't swing at monsters a wall or rock protects |
+| C7 | Rock Crab in the meadow | It leaves a crab alone while it's a rock and attacks once it's up and walking |
+| C8 | Mode: Custom, Block off (or Attack off) | Only the part left on happens |
+| C9 | Click to swing with the cursor pointing away from a nearby monster | You swing at the monster instead |
+| C10 | Slingshot: draw and aim roughly at a moving bat or fly, release | The shot leads it and hits |
+| C11 | Press F9 | "Combat assist off", none of the above happens |
+| C12 | Visit the slime hutch with a sword | Nothing attacks your slimes |
+| C13 | Co-op as a farmhand | C1-C5 behave the same; swings are a little less careful (see Limits) |
+| D1 | Test save: Combat tests > Mining kit, Mine floor 1, Go to the mines, then F5 | "Mine descent started" in the corner; it walks to rocks, breaks them and takes the ladder, floor after floor |
+| D2 | Hold a movement key during a descent, then let go | You walk where you like; about a second after you let go it carries on |
+| D3 | Press F5 again, or Esc, or open the inventory | "Mine descent stopped" |
+| D4 | Mining tab: Stop at floor = a few floors down | It stops there with "Mine descent done: floor N" |
+| D5 | Let monsters hurt you (test save: turn "You can't die" off, or watch the health bar) | It eats a Field Snack when health is under half; with a monster on it, it fights first unless health is really low |
+| D6 | Empty the backpack of food and get hurt, or set "Leave by" to an hour that has passed | "Leaving the mine: ..." and it walks to the ladder up and out |
+| D7 | Mine floor 121 or deeper (Skull Cavern), F5 | It jumps down holes as well as ladders; the message after a fall is clicked away |
+| D8 | Co-op as a farmhand, in the Mines with the host elsewhere | D1-D6 behave the same |
+| D9 | A floor that says every monster must be defeated, with a rock crab among them | It walks to the crab, hits it with the pickaxe, then fights it with the weapon; the ladder appears when the last one dies |
+| D10 | A floor with barrels or crates, weapon in the backpack | It breaks them with the weapon (usually one swing), not the pickaxe |
+| P1 | In game: press F6 | The menu opens on the People tab: other players first, then villagers with their place; unmet ones are "???" |
+| P2 | Single-player or host: find someone the list says is in town | They're there |
+| P3 | Co-op as a farmhand: open the list | A note at the top says the rest is by schedule; people in your own area have no "By schedule" line; pick one that has and go and look |
+
+If something's off, send the SMAPI log (`%appdata%\StardewValley\ErrorLogs\SMAPI-latest.txt`) and say
+what happened: the fish, rod and fishing level for fishing, or the weapon and monster for combat.

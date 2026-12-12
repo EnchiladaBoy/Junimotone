@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The other half of the lab's co-op test: a SMAPI mod for a second copy of the game that has no Stardew
+    Assist. It starts a new co-op farm with one cabin, keeps it running, and writes down where every villager
+    really is, so the farmhand's list can be checked against it. Development only.
+  -->
+  <PropertyGroup>
+    <AssemblyName>StardewAssistLabHost</AssemblyName>
+    <RootNamespace>StardewAssistLabHost</RootNamespace>
+    <Version>1.0.0</Version>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableHarmony>true</EnableHarmony>
+    <EnableModDeploy>false</EnableModDeploy>
+    <EnableModZip>false</EnableModZip>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GamePath)\smapi-internal\Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+{
+  "Name": "Stardew Assist Lab Host",
+  "Author": "local",
+  "Version": "1.0.0",
+  "Description": "Development only: hosts a bare co-op farm for the lab's farmhand tests and writes down where every villager really is. Does nothing unless ASSIST_HOST_PLAN is set.",
+  "UniqueID": "local.StardewAssistLabHost",
+  "EntryDll": "StardewAssistLabHost.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}

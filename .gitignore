@@ -1,0 +1,6 @@
+bin/
+obj/
+# Built packages: attach them to a GitHub release instead
+dist/
+.vs/
+*.user

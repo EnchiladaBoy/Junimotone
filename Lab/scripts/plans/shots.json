@@ -1,0 +1,89 @@
+{
+ "Out": "/tmp/claude-1000/s/379726341351/scratchpad/lab/out/shots.jsonl",
+ "Trace": "",
+ "Speed": 8,
+ "DrawEvery": 30,
+ "Scenarios": [
+  {
+   "Name": "mining-1",
+   "Kind": "shot",
+   "Tab": "mining",
+   "Scroll": 0,
+   "Shot": "mining-1",
+   "AsFarmhand": false,
+   "StartTime": 600
+  },
+  {
+   "Name": "mining-2",
+   "Kind": "shot",
+   "Tab": "mining",
+   "Scroll": 7,
+   "Shot": "mining-2",
+   "AsFarmhand": false,
+   "StartTime": 600
+  },
+  {
+   "Name": "mining-3",
+   "Kind": "shot",
+   "Tab": "mining",
+   "Scroll": 14,
+   "Shot": "mining-3",
+   "AsFarmhand": false,
+   "StartTime": 600
+  },
+  {
+   "Name": "mining-4",
+   "Kind": "shot",
+   "Tab": "mining",
+   "Scroll": 21,
+   "Shot": "mining-4",
+   "AsFarmhand": false,
+   "StartTime": 600
+  },
+  {
+   "Name": "people-host",
+   "Kind": "shot",
+   "Tab": "people",
+   "Scroll": 0,
+   "Shot": "people-host",
+   "AsFarmhand": false,
+   "StartTime": 600
+  },
+  {
+   "Name": "people-farmhand",
+   "Kind": "shot",
+   "Tab": "people",
+   "Scroll": 0,
+   "Shot": "people-farmhand",
+   "AsFarmhand": true,
+   "StartTime": 930
+  },
+  {
+   "Name": "people-farmhand-2",
+   "Kind": "shot",
+   "Tab": "people",
+   "Scroll": 6,
+   "Shot": "people-farmhand-2",
+   "AsFarmhand": true,
+   "StartTime": 930
+  },
+  {
+   "Name": "controls",
+   "Kind": "shot",
+   "Tab": "controls",
+   "Scroll": 0,
+   "Shot": "controls",
+   "AsFarmhand": false,
+   "StartTime": 600
+  },
+  {
+   "Name": "test-combat",
+   "Kind": "shot",
+   "Tab": "test-combat",
+   "Scroll": 8,
+   "Shot": "test-combat",
+   "AsFarmhand": false,
+   "StartTime": 600
+  }
+ ]
+}

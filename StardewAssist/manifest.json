@@ -1,0 +1,10 @@
+{
+  "Name": "Stardew Assist",
+  "Author": "local",
+  "Version": "1.6.1",
+  "Description": "Assisted play: auto-fishing that casts, hooks, reels and casts again like a player, combat help (auto-block, auto-attack, melee and slingshot aim), an automatic mine descent (F5) and a list of where everyone is (F6). It presses the game's own buttons for you. F7 opens the settings.",
+  "UniqueID": "local.StardewAssist",
+  "EntryDll": "StardewAssist.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}

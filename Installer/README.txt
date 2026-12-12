@@ -1,0 +1,54 @@
+Stardew Assist
+==============
+
+Install:    double-click Install.bat
+Uninstall:  double-click Uninstall.bat
+
+The installer:
+- finds your game (Steam, GOG or the Xbox app),
+- installs SMAPI, the mod loader, if you don't have it (it asks first, and downloads the official
+  installer from GitHub),
+- copies the mod into the game's Mods folder, keeping your settings if you're updating,
+- tells you how to start the game with mods, and copies Steam's launch option for you.
+
+The uninstaller removes everything the installer added: the mod, SMAPI (with its built-in mods, logs and
+data), the Mods folder if nothing else is in it, and the Steam launch option (Steam closes for a moment
+and reopens if it's running). Your saves and the game itself aren't touched. If you have other mods that
+need SMAPI, it asks before removing SMAPI. To remove only this mod: Uninstall.bat -KeepSmapi
+
+If the game isn't found, run it from a command prompt and give the game folder:
+    Install.bat -GamePath "D:\Games\Stardew Valley"
+Uninstall.bat takes -GamePath too, and both take -SteamPath "<Steam folder>" if Steam isn't found.
+
+In the game: F7 opens the settings menu (it works on the title screen too), F8 turns auto-fishing on
+and off, F9 turns combat assist on and off, F5 starts and stops a mine descent, and F6 shows where
+everyone is. Settings are saved in Mods\StardewAssist\config.json.
+
+Fishing starts in Auto mode: make one cast and it fishes by itself. It turns you to face the best
+water, lets go at full power, hooks the fish when it bites, reels it in (the fish first, then the
+treasure chest, then a Perfect catch), puts the catch away and casts again. To stop it, walk away just
+after a catch or click to reel the line in. It stops by itself when you're out of energy or room in your
+pack. The Fishing tab's Custom mode lets you turn each of those on or off.
+
+Combat starts in Auto mode too: hold a sword, dagger or club and it blocks and attacks for you, while
+you do the walking. It blocks (sword only) at the moment a monster touches you, swings when the swing is
+sure to land and nothing else can reach you before it's over, and knocks shots out of the air. A Hot
+Head's bomb and a Pepper Rex's fire can't be blocked: walk away from those. The Combat tab's Custom mode
+lets you turn each part on or off.
+
+Mine descent: stand in the Mines or the Skull Cavern with a pickaxe and press F5. It walks down floor
+after floor by itself: it breaks the rock that hides the ladder, fights what comes at it, mines ore and
+gems near its route, eats cheap food when it's hurt or tired, and climbs out when it isn't safe to go on
+(low health with nothing to eat, no energy, late, a full backpack). Hold a movement key to take over; F5,
+Esc or opening a menu stops it. It can still get you killed: start it on floors your gear is good for.
+The Mining tab has its settings.
+
+Where everyone is: F6 lists every villager and other player with the place they're in. If you joined
+someone else's farm, your game is only told about the area you're in, so everyone else is placed by
+today's schedule and marked as such. That can be wrong on festival days and the like.
+
+To try everything out safely: on the title screen press F7, open the Test save tab (the treasure chest)
+and pick "Create test save". It makes a separate farm called "Assist Test" with every rod, bobber, bait and
+weapon, a test pond and a fighting meadow, and tools to pick the fish and the monsters. You start at the
+pond; walk away from it and monsters turn up (they vanish again when you walk back). Your own farms are
+never changed.

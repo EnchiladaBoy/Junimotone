@@ -1,0 +1,11 @@
+{
+  "Name": "Stardew Assist Lab",
+  "Author": "local",
+  "Version": "1.0.0",
+  "Description": "Development only: runs Stardew Assist through combat scenarios in the real game and records every hit taken. Does nothing unless ASSIST_LAB_PLAN is set.",
+  "UniqueID": "local.StardewAssistLab",
+  "EntryDll": "StardewAssistLab.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": [],
+  "Dependencies": [ { "UniqueID": "local.StardewAssist" } ]
+}

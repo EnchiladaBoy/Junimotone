@@ -1,0 +1,978 @@
+{
+ "TraceHits": 2,
+ "Config": {},
+ "Scenarios": [
+  {
+   "Name": "Green Slime|1|still|(W)4|s1",
+   "Monster": "Green Slime",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Green Slime|3|still|(W)4|s1",
+   "Monster": "Green Slime",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Frost Jelly|1|still|(W)4|s1",
+   "Monster": "Frost Jelly",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Frost Jelly|3|still|(W)4|s1",
+   "Monster": "Frost Jelly",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Red Sludge|1|still|(W)4|s1",
+   "Monster": "Red Sludge",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Red Sludge|3|still|(W)4|s1",
+   "Monster": "Red Sludge",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Purple Sludge|1|still|(W)4|s1",
+   "Monster": "Purple Sludge",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Purple Sludge|3|still|(W)4|s1",
+   "Monster": "Purple Sludge",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Tiger Slime|1|still|(W)4|s1",
+   "Monster": "Tiger Slime",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Tiger Slime|3|still|(W)4|s1",
+   "Monster": "Tiger Slime",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Slime|1|still|(W)4|s1",
+   "Monster": "Big Slime",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Slime|3|still|(W)4|s1",
+   "Monster": "Big Slime",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Frost Slime|1|still|(W)4|s1",
+   "Monster": "Big Frost Slime",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Frost Slime|3|still|(W)4|s1",
+   "Monster": "Big Frost Slime",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Red Slime|1|still|(W)4|s1",
+   "Monster": "Big Red Slime",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Red Slime|3|still|(W)4|s1",
+   "Monster": "Big Red Slime",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Purple Slime|1|still|(W)4|s1",
+   "Monster": "Big Purple Slime",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Big Purple Slime|3|still|(W)4|s1",
+   "Monster": "Big Purple Slime",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Bat|1|still|(W)4|s1",
+   "Monster": "Bat",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Bat|3|still|(W)4|s1",
+   "Monster": "Bat",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Frost Bat|1|still|(W)4|s1",
+   "Monster": "Frost Bat",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Frost Bat|3|still|(W)4|s1",
+   "Monster": "Frost Bat",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Lava Bat|1|still|(W)4|s1",
+   "Monster": "Lava Bat",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Lava Bat|3|still|(W)4|s1",
+   "Monster": "Lava Bat",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Iridium Bat|1|still|(W)4|s1",
+   "Monster": "Iridium Bat",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Iridium Bat|3|still|(W)4|s1",
+   "Monster": "Iridium Bat",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Haunted Skull|1|still|(W)4|s1",
+   "Monster": "Haunted Skull",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Haunted Skull|3|still|(W)4|s1",
+   "Monster": "Haunted Skull",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Magma Sprite|1|still|(W)4|s1",
+   "Monster": "Magma Sprite",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Magma Sprite|3|still|(W)4|s1",
+   "Monster": "Magma Sprite",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Magma Sparker|1|still|(W)4|s1",
+   "Monster": "Magma Sparker",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Magma Sparker|3|still|(W)4|s1",
+   "Monster": "Magma Sparker",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Cave Fly|1|still|(W)4|s1",
+   "Monster": "Cave Fly",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Cave Fly|3|still|(W)4|s1",
+   "Monster": "Cave Fly",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Mutant Fly|1|still|(W)4|s1",
+   "Monster": "Mutant Fly",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Mutant Fly|3|still|(W)4|s1",
+   "Monster": "Mutant Fly",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Grub|1|still|(W)4|s1",
+   "Monster": "Grub",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Grub|3|still|(W)4|s1",
+   "Monster": "Grub",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Mutant Grub|1|still|(W)4|s1",
+   "Monster": "Mutant Grub",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Mutant Grub|3|still|(W)4|s1",
+   "Monster": "Mutant Grub",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Bug|1|still|(W)4|s1",
+   "Monster": "Bug",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Bug|3|still|(W)4|s1",
+   "Monster": "Bug",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Armored Bug|1|still|(W)4|s1",
+   "Monster": "Armored Bug",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Armored Bug|3|still|(W)4|s1",
+   "Monster": "Armored Bug",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Assassin Bug|1|still|(W)4|s1",
+   "Monster": "Assassin Bug",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Assassin Bug|3|still|(W)4|s1",
+   "Monster": "Assassin Bug",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Rock Crab|1|still|(W)4|s1",
+   "Monster": "Rock Crab",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Rock Crab|3|still|(W)4|s1",
+   "Monster": "Rock Crab",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Lava Crab|1|still|(W)4|s1",
+   "Monster": "Lava Crab",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Lava Crab|3|still|(W)4|s1",
+   "Monster": "Lava Crab",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Iridium Crab|1|still|(W)4|s1",
+   "Monster": "Iridium Crab",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Iridium Crab|3|still|(W)4|s1",
+   "Monster": "Iridium Crab",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Truffle Crab|1|still|(W)4|s1",
+   "Monster": "Truffle Crab",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Truffle Crab|3|still|(W)4|s1",
+   "Monster": "Truffle Crab",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "False Magma Cap|1|still|(W)4|s1",
+   "Monster": "False Magma Cap",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "False Magma Cap|3|still|(W)4|s1",
+   "Monster": "False Magma Cap",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Stone Golem|1|still|(W)4|s1",
+   "Monster": "Stone Golem",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Stone Golem|3|still|(W)4|s1",
+   "Monster": "Stone Golem",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Wilderness Golem|1|still|(W)4|s1",
+   "Monster": "Wilderness Golem",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Wilderness Golem|3|still|(W)4|s1",
+   "Monster": "Wilderness Golem",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Dust Sprite|1|still|(W)4|s1",
+   "Monster": "Dust Sprite",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Dust Sprite|3|still|(W)4|s1",
+   "Monster": "Dust Sprite",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Skeleton|1|still|(W)4|s1",
+   "Monster": "Skeleton",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Skeleton|3|still|(W)4|s1",
+   "Monster": "Skeleton",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Skeleton Mage|1|still|(W)4|s1",
+   "Monster": "Skeleton Mage",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Skeleton Mage|3|still|(W)4|s1",
+   "Monster": "Skeleton Mage",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Ghost|1|still|(W)4|s1",
+   "Monster": "Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Ghost|3|still|(W)4|s1",
+   "Monster": "Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Carbon Ghost|1|still|(W)4|s1",
+   "Monster": "Carbon Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Carbon Ghost|3|still|(W)4|s1",
+   "Monster": "Carbon Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|1|still|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Putrid Ghost|3|still|(W)4|s1",
+   "Monster": "Putrid Ghost",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Mummy|1|still|(W)4|s1",
+   "Monster": "Mummy",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Mummy|3|still|(W)4|s1",
+   "Monster": "Mummy",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Shadow Brute|1|still|(W)4|s1",
+   "Monster": "Shadow Brute",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Shadow Brute|3|still|(W)4|s1",
+   "Monster": "Shadow Brute",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Shadow Shaman|1|still|(W)4|s1",
+   "Monster": "Shadow Shaman",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Shadow Shaman|3|still|(W)4|s1",
+   "Monster": "Shadow Shaman",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Shadow Sniper|1|still|(W)4|s1",
+   "Monster": "Shadow Sniper",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Shadow Sniper|3|still|(W)4|s1",
+   "Monster": "Shadow Sniper",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Serpent|1|still|(W)4|s1",
+   "Monster": "Serpent",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Serpent|3|still|(W)4|s1",
+   "Monster": "Serpent",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Royal Serpent|1|still|(W)4|s1",
+   "Monster": "Royal Serpent",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Royal Serpent|3|still|(W)4|s1",
+   "Monster": "Royal Serpent",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Squid Kid|1|still|(W)4|s1",
+   "Monster": "Squid Kid",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Squid Kid|3|still|(W)4|s1",
+   "Monster": "Squid Kid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Blue Squid|1|still|(W)4|s1",
+   "Monster": "Blue Squid",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Blue Squid|3|still|(W)4|s1",
+   "Monster": "Blue Squid",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Metal Head|1|still|(W)4|s1",
+   "Monster": "Metal Head",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Metal Head|3|still|(W)4|s1",
+   "Monster": "Metal Head",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Hot Head|1|still|(W)4|s1",
+   "Monster": "Hot Head",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Hot Head|3|still|(W)4|s1",
+   "Monster": "Hot Head",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Dwarvish Sentry|1|still|(W)4|s1",
+   "Monster": "Dwarvish Sentry",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Dwarvish Sentry|3|still|(W)4|s1",
+   "Monster": "Dwarvish Sentry",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Spider|1|still|(W)4|s1",
+   "Monster": "Spider",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Spider|3|still|(W)4|s1",
+   "Monster": "Spider",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Pepper Rex|1|still|(W)4|s1",
+   "Monster": "Pepper Rex",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Pepper Rex|3|still|(W)4|s1",
+   "Monster": "Pepper Rex",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Spiker|1|still|(W)4|s1",
+   "Monster": "Spiker",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Spiker|3|still|(W)4|s1",
+   "Monster": "Spiker",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Duggy|1|still|(W)4|s1",
+   "Monster": "Duggy",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Duggy|3|still|(W)4|s1",
+   "Monster": "Duggy",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Magma Duggy|1|still|(W)4|s1",
+   "Monster": "Magma Duggy",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Magma Duggy|3|still|(W)4|s1",
+   "Monster": "Magma Duggy",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Lava Lurk|1|still|(W)4|s1",
+   "Monster": "Lava Lurk",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Lava Lurk|3|still|(W)4|s1",
+   "Monster": "Lava Lurk",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Angry Roger|1|still|(W)4|s1",
+   "Monster": "Angry Roger",
+   "Count": 1,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  },
+  {
+   "Name": "Angry Roger|3|still|(W)4|s1",
+   "Monster": "Angry Roger",
+   "Count": 3,
+   "Ticks": 1800,
+   "Move": "still",
+   "Weapon": "(W)4",
+   "Seed": 1
+  }
+ ]
+}
