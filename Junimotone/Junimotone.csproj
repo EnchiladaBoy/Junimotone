@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Junimotone</AssemblyName>
     <RootNamespace>Junimotone</RootNamespace>
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
     <TargetFramework>net6.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -19,8 +19,10 @@
   </ItemGroup>
 
   <!--
-    Release builds also make the Windows installer: ../dist/Junimotone <version>/ (ready to run) and the same
-    folder zipped. Layout: Install.bat, Uninstall.bat, README.txt, files/setup.ps1, files/Junimotone/<mod files>.
+    Release builds also make the installers, each as a folder in ../dist (ready to run) and the same folder zipped.
+    Windows: Junimotone <version>/ with Install.bat, Uninstall.bat, README.txt, files/setup.ps1, files/Junimotone/<mod files>.
+    Mac: Junimotone <version> macOS/ with Install.command, Uninstall.command, README.txt, files/setup.sh, files/Junimotone/<mod files>.
+    The Mac one is plain shell scripts; nothing here is signed.
   -->
   <Target Name="PackageInstaller" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
@@ -43,5 +45,28 @@
     </ItemGroup>
     <Copy SourceFiles="@(InstallerStaged)" DestinationFiles="@(InstallerStaged->'$(DistDir)$(InstallerName)/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Message Importance="high" Text="Installer: $(DistDir)$(InstallerName) installer.zip" />
+
+    <PropertyGroup>
+      <MacInstallerName>Junimotone $(Version) macOS</MacInstallerName>
+      <MacInstallerStage>$(IntermediateOutputPath)installer-mac/</MacInstallerStage>
+      <MacInstallerDir>$(MacInstallerStage)$(MacInstallerName)/</MacInstallerDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <MacInstallerTopFiles Include="../Installer/macOS/Install.command;../Installer/macOS/Uninstall.command;../Installer/macOS/README.txt" />
+      <MacInstallerScripts Include="$(MacInstallerDir)Install.command;$(MacInstallerDir)Uninstall.command;$(MacInstallerDir)files/setup.sh" />
+    </ItemGroup>
+    <RemoveDir Directories="$(MacInstallerStage);$(DistDir)$(MacInstallerName)" />
+    <Copy SourceFiles="@(MacInstallerTopFiles)" DestinationFolder="$(MacInstallerDir)" />
+    <Copy SourceFiles="../Installer/macOS/setup.sh" DestinationFolder="$(MacInstallerDir)files" />
+    <Copy SourceFiles="@(InstallerModFiles)" DestinationFolder="$(MacInstallerDir)files/$(TargetName)" />
+    <!-- A double-click only runs a .command that is marked as a program, and a zip made on Windows can't carry that mark. -->
+    <Exec Condition="'$(OS)' != 'Windows_NT'" Command="chmod +x @(MacInstallerScripts->'&quot;%(FullPath)&quot;', ' ')" />
+    <Warning Condition="'$(OS)' == 'Windows_NT'" Text="The Mac installer zip built on Windows doesn't mark Install.command and Uninstall.command as programs, so a double-click on a Mac won't run them. Build the release on a Mac or on Linux for that zip." />
+    <ZipDirectory SourceDirectory="$(MacInstallerStage)" DestinationFile="$(DistDir)$(MacInstallerName) installer.zip" Overwrite="true" />
+    <ItemGroup>
+      <MacInstallerStaged Include="$(MacInstallerDir)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(MacInstallerStaged)" DestinationFiles="@(MacInstallerStaged->'$(DistDir)$(MacInstallerName)/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Message Importance="high" Text="Mac installer: $(DistDir)$(MacInstallerName) installer.zip" />
   </Target>
 </Project>

@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build the lab: a copy of the game that runs on Linux without a screen, for the scripts in this folder.
-# It needs the Windows install of the game (with SMAPI) to copy from, plus Xvfb, SDL2, OpenAL and Mesa.
+# It needs an install of the game to copy from, plus Xvfb, SDL2, OpenAL and Mesa. The install can be the
+# Windows one (the folder with "Stardew Valley.dll") or the Mac one (the "Stardew Valley" folder that holds
+# Contents, or its Contents/MacOS); it doesn't need SMAPI in it.
 # Usage: setup.sh "<game folder>"
 #
 # What it makes under $JUNIMOTONE_LAB (default ~/junimotone-lab):
@@ -11,6 +13,15 @@
 #   lab/*.sh, *.py    these scripts
 set -e
 G=${1:?give the game folder}
+G=${G%/}
+# A Mac install keeps the program files in Contents/MacOS and the content in Contents/Resources/Content.
+case "$G" in */Contents/MacOS) G=${G%/Contents/MacOS} ;; esac
+if [ -e "$G/Contents/MacOS/Stardew Valley.dll" ]; then
+  PROGRAM="$G/Contents/MacOS"; CONTENT="$G/Contents/Resources/Content"
+else
+  PROGRAM="$G"; CONTENT="$G/Content"
+fi
+[ -e "$PROGRAM/Stardew Valley.dll" ] || { echo "no Stardew Valley.dll in $PROGRAM"; exit 1; }
 S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 SMAPI=4.5.2
@@ -32,11 +43,15 @@ fi
 
 rm -rf $S/lab/game
 mkdir -p $S/lab/game
-(cd "$G" && for f in *; do case "$f" in Content|Mods|save-backups|ErrorLogs|*.pdb) ;; *) cp -r "$f" $S/lab/game/ ;; esac; done)
+(cd "$PROGRAM" && for f in *; do case "$f" in Content|Mods|save-backups|ErrorLogs|*.pdb) ;; *) cp -r "$f" $S/lab/game/ ;; esac; done)
 cd $S/lab/game
-ln -s "$G/Content" Content
-# The Windows install carries its own .NET runtime; the Linux one replaces it.
+ln -s "$CONTENT" Content
+# The install carries its own .NET runtime; the Linux one replaces it.
 for f in *.dll; do [ -e "$RT/$f" ] && rm -f "$f"; done
+# What only a Mac can run: its native libraries and the two launchers.
+rm -f ./*.dylib createdump "Stardew Valley" StardewValley StardewValley-original StardewModdingAPI
+# The game ships SDL2, OpenAL and Steam for 64-bit Intel Linux. Anywhere else the system's own are used.
+[ "$(uname -m)" = x86_64 ] || rm -f ./*.so ./*.so.*
 rm -f coreclr.dll clrjit.dll hostfxr.dll hostpolicy.dll mscordaccore*.dll mscordbi.dll mscorrc.dll clretwrc.dll dbgshim.dll \
   createdump.exe msquic.dll ucrtbase.dll api-ms-win-*.dll Microsoft.DiaSymReader.Native.amd64.dll *.deps.json
 cat > StardewModdingAPI.runtimeconfig.json <<'JSON'
@@ -49,11 +64,15 @@ cat > StardewModdingAPI.runtimeconfig.json <<'JSON'
 }
 JSON
 cp StardewModdingAPI.runtimeconfig.json "Stardew Valley.runtimeconfig.json"
-python3 "$HERE/fixdeps.py" "$G/Stardew Valley.deps.json" .
+python3 "$HERE/fixdeps.py" "$PROGRAM/Stardew Valley.deps.json" .
 cp $S/lab/smapi-linux/StardewModdingAPI.dll .
+mkdir -p smapi-internal
 cp -r $S/lab/smapi-linux/smapi-internal/. smapi-internal/
 mkdir -p Mods
 cp -r $S/lab/smapi-linux/Mods/ConsoleCommands Mods/
+# The game and SMAPI are stamped as Intel-only; on an ARM machine (a Linux VM on an Apple silicon Mac, say)
+# the stamp is changed so the ARM runtime will load them.
+case "$(uname -m)" in aarch64|arm64) python3 "$HERE/retarget.py" . ;; esac
 
 for f in "$HERE"/*.sh "$HERE"/*.py; do ln -sf "$f" $S/lab/$(basename "$f"); done
 echo "lab ready in $S/lab (game files: $(du -sh --exclude=Content $S/lab/game | cut -f1))"

@@ -105,7 +105,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -139,7 +139,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing))
             KeepClear();
 
         switch (phase)
@@ -239,6 +239,10 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToWatch();
         }
+        else if (IsFishing)
+        {
+            TravelToFishing();
+        }
         else if (scenario.MineLevel > 0)
         {
             if (Game1.currentLocation is not StardewValley.Locations.MineShaft shaft || shaft.mineLevel != scenario.MineLevel)
@@ -291,6 +295,11 @@ internal sealed partial class LabEntry : Mod
         if (IsShot)
         {
             BeginShot();
+            return;
+        }
+        if (IsFishing)
+        {
+            BeginFishing();
             return;
         }
         ClearField(arena);
@@ -397,6 +406,11 @@ internal sealed partial class LabEntry : Mod
         if (IsShot)
         {
             RunShot();
+            return;
+        }
+        if (IsFishing)
+        {
+            RunFishing();
             return;
         }
         Farmer player = Game1.player;

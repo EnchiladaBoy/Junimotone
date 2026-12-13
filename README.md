@@ -82,57 +82,98 @@ the same buttons you would press, at the right moments:
   </tr>
 </table>
 
-Built for **Stardew Valley 1.6.15** and **SMAPI 4.5.2**. Up to version 1.6.1 this mod was called Stardew
-Assist; see [what changed with the name](#the-new-name).
+Built for **Stardew Valley 1.6.15** and **SMAPI 4.5.2**, on **Windows** and **macOS** (one mod, with an
+installer for each). Up to version 1.6.1 this mod was called Stardew Assist; see
+[what changed with the name](#the-new-name).
 
 ## Install
 
-Download **`Junimotone 1.8.0 installer.zip`** from the
+Download the installer for your computer from the
 [latest release](https://github.com/EnchiladaBoy/Junimotone/releases/latest), unzip it anywhere (not inside
-`Mods`) and run its `Install.bat`. It:
+`Mods`) and run it:
 
-1. Finds the game (Steam libraries, GOG, the Xbox app, or the usual folders on every drive). If it
-   finds several copies it asks which one; if none, it asks you to paste the folder.
+| | Download | Run |
+|---|---|---|
+| Windows | `Junimotone 1.9.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.9.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+
+It:
+
+1. Finds the game. On Windows: Steam libraries, GOG, the Xbox app, or the usual folders on every drive.
+   On a Mac: Steam and its libraries, the Stardew Valley app in Applications (GOG), or a Steam library on
+   another drive. If it finds several copies it asks which; if none, it asks you to paste the folder (on a
+   Mac, drag it into the window).
 2. Installs SMAPI, the mod loader, if it's missing or older than 4.0. It asks first, then downloads the
-   official installer from SMAPI's GitHub releases and runs it for that game folder.
-3. Copies the mod into `Mods\Junimotone`. Updating keeps your `config.json`, and it removes extra
+   official installer from SMAPI's GitHub releases and runs it for that game folder. On a Mac with an
+   Apple chip the game and SMAPI run through Apple's Rosetta; if that's missing, the installer offers to
+   install it through Software Update first.
+3. Copies the mod into `Mods/Junimotone`. Updating keeps your `config.json`, and it removes extra
    copies (SMAPI refuses to load two). If the mod is there under an old name, that copy is removed:
    Stardew Assist's settings move over to the new folder; the older Perfect Fishing mod's are not kept.
-4. Shows how to start the game with mods. On Steam that's one manual step, the same one SMAPI's own
-   installer asks for: right-click Stardew Valley > Properties > General, and paste
-   `"<game folder>\StardewModdingAPI.exe" %command%` into Launch Options. The installer copies that
-   line for you. Otherwise, start the game with `StardewModdingAPI.exe` in the game folder.
+4. Shows how to start the game with mods.
+   - Windows, on Steam: one manual step, the same one SMAPI's own installer asks for. Right-click
+     Stardew Valley > Properties > General, and paste `"<game folder>\StardewModdingAPI.exe" %command%`
+     into Launch Options. The installer copies that line for you. Otherwise, start the game with
+     `StardewModdingAPI.exe` in the game folder.
+   - Mac: nothing more to do. SMAPI's installer puts its own launcher in place of the game's, so Play in
+     Steam (or the app) starts the game with mods. A Terminal window opens next to the game; that is
+     SMAPI, and it stays open while you play.
 
-`Uninstall.bat` removes everything the install added, after one confirmation that lists it all:
+`Uninstall.bat` (Windows) or `Uninstall.command` (Mac) removes everything the install added, after one
+confirmation that lists it all:
 
 - the mod (and a copy under either of its old names, Stardew Assist or Perfect Fishing, if one is there),
   and the [Test Save add-on](#test-save-optional-add-on) if you added it;
 - SMAPI's files in the game folder (the same list SMAPI's own uninstaller uses, plus anything else named
   like SMAPI's files) and its built-in mods, Console Commands and Save Backup. Save Backup's spare copies
-  of your saves go with it; the saves themselves stay;
-- SMAPI's logs (`SMAPI-*.txt` in `%AppData%\StardewValley\ErrorLogs`) and its data folder
-  (`%AppData%\StardewValley\.smapi`);
+  of your saves go with it; the saves themselves stay. On a Mac `steam_appid.txt` is left where it is,
+  because there it comes with the game;
+- SMAPI's logs (`SMAPI-*.txt` in the game's `ErrorLogs` folder) and its data folder (`.smapi`). Both are in
+  `%AppData%\StardewValley` on Windows and `~/.config/StardewValley` on a Mac;
 - the `Mods` folder, if nothing else is left in it;
-- the Steam launch option that starts SMAPI. Otherwise Steam would keep trying to start the removed
-  SMAPI, and the game wouldn't open. Steam rewrites that setting when it exits, so if it's open the
-  uninstaller closes it, clears the option, and opens it again. Other games' launch options aren't touched.
+- what makes the game start SMAPI. On Windows that is the Steam launch option: otherwise Steam would keep
+  trying to start the removed SMAPI, and the game wouldn't open. Steam rewrites that setting when it exits,
+  so if it's open the uninstaller closes it, clears the option, and opens it again. Other games' launch
+  options aren't touched. On a Mac it is SMAPI's launcher: the game's own, which SMAPI kept as
+  `StardewValley-original`, goes back in its place.
 
 If other mods also use SMAPI, it lists them and asks before removing SMAPI (the default is to keep it), and
-then keeps SMAPI's data folder for them. `-KeepSmapi` removes only this mod.
+then keeps SMAPI's data folder for them.
 
-Both take `-GamePath "<game folder>"` if the game isn't found, `-SteamPath "<Steam folder>"` if Steam isn't,
-and `-Yes` to skip the questions.
+Both take options when run from a command prompt or Terminal:
 
-To install by hand instead: install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.8.0.zip` from
-the same release into the game's `Mods` folder. If Stardew Assist is installed, delete its folder,
-`Mods\StardewAssist`; to keep your settings, move its `config.json` into `Mods\Junimotone` first.
-Junimotone stays switched off while the old copy is there, and says so in the SMAPI window.
+| | Windows | Mac |
+|---|---|---|
+| The game folder, if it isn't found | `-GamePath "<game folder>"` | `--game-path "<game folder>"` |
+| Steam's folder, if it isn't found | `-SteamPath "<Steam folder>"` | `--steam-path "<Steam folder>"` |
+| Uninstall only this mod, and leave SMAPI | `-KeepSmapi` | `--keep-smapi` |
+| Skip the questions | `-Yes` | `--yes` |
 
-The release has a third file, `JunimotoneTestSave 1.8.0.zip`. That's the optional
+### If macOS won't open it
+
+The Mac installer is three plain shell scripts (`Install.command`, `Uninstall.command` and
+`files/setup.sh`) that you can read in any text editor. None of it is a signed app, so macOS stops a
+downloaded copy the first time and says it "could not verify" the file. Either:
+
+- click Done, open System Settings > Privacy & Security, scroll down to the line about `Install.command`,
+  click Open Anyway, and double-click the file again; or
+- open Terminal, type `bash` and a space, drag `Install.command` into the Terminal window and press
+  Return. This way also works if macOS says you "do not have appropriate access privileges".
+
+### By hand
+
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.9.0.zip` from the same release into the
+game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
+right-click Stardew Valley > Manage > Browse local files to get there). If Stardew Assist is installed,
+delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config.json` into
+`Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
+SMAPI window.
+
+The release has one more file, `JunimotoneTestSave 1.9.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
-need it, and neither download above includes it.
+need it, and none of the downloads above includes it.
 
-Building from source makes all three zips in `dist/`; see [Build and test](#build-and-test).
+Building from source makes all four zips in `dist/`; see [Build and test](#build-and-test).
 
 ### The new name
 
@@ -154,11 +195,14 @@ saves. The keys and every setting are the same.
 - **F7** opens the settings menu, in game or on the title screen. It has the same frame, tabs, check boxes,
   sliders and sounds as the game's Options tab, and works with a mouse, keyboard or controller (LB/RB or
   LT/RT change tabs). Hover over a setting for a moment to see what it does. Changes apply straight away and
-  are saved to `Mods\Junimotone\config.json`.
+  are saved to `Mods/Junimotone/config.json`.
 - **F8** turns auto-fishing on and off, and **F9** turns combat assist on and off. A message appears in
   the corner either way. While a feature is off, you play normally.
 - **F5** starts and stops a [mine descent](#mine-descent). **F6** opens the menu on the
   [People tab](#where-everyone-is) (press it again to close).
+- On a Mac laptop's keyboard the top row is brightness, volume and so on, so hold **fn** while you press
+  these keys, or turn on "Use F1, F2, etc. keys as standard function keys" in System Settings > Keyboard.
+  The Controls tab can move all five to other keys.
 
 | Tab | Settings |
 |---|---|
@@ -416,13 +460,13 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.8.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.9.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs Junimotone 1.8.0 or later, and should be the same version as it).
-**To remove it:** delete `Mods\JunimotoneTestSave`; a test farm you made stays in your saves as an
-ordinary farm. Junimotone's `Uninstall.bat` removes the add-on along with the mod. Up to 1.7.0 the test
+**To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
+ordinary farm. Junimotone's uninstaller removes the add-on along with the mod. Up to 1.7.0 the test
 save was built in; farms made then are still recognised once the add-on is installed. The add-on keeps
-its own settings (which fish, which monster and so on) in `Mods\JunimotoneTestSave\config.json`, starting
+its own settings (which fish, which monster and so on) in `Mods/JunimotoneTestSave/config.json`, starting
 from the defaults.
 
 1. On the title screen press **F7**, open the **Test save** tab (the treasure chest) and click
@@ -810,10 +854,13 @@ game's `NPC.TryLoadSchedule`) to the current time and gives the place and whethe
 Requires the .NET SDK (6 or later).
 
 ```sh
-# Mod: on a PC with SMAPI installed this also copies it into the game's Mods folder. Release builds
-# also make dist/Junimotone <version>.zip (for Mods) and the installer (folder and zip).
+# Mod: on a computer with SMAPI installed this also copies it into the game's Mods folder. Release builds
+# also make dist/Junimotone <version>.zip (for Mods) and both installers (each as a folder and a zip).
+# Build the release on a Mac or on Linux: a zip made on Windows can't mark the Mac installer's scripts
+# as programs, and the build warns about it.
 dotnet build Junimotone -c Release
 # If the game isn't auto-detected: -p:GamePath="D:\SteamLibrary\steamapps\common\Stardew Valley"
+# (on a Mac the game folder is the one with the game's files in it: ".../Stardew Valley/Contents/MacOS")
 
 # The optional Test Save add-on (builds the mod first). Release builds make dist/JunimotoneTestSave <version>.zip.
 dotnet build TestSave -c Release
@@ -822,9 +869,11 @@ dotnet build TestSave -c Release
 # and the block and swing decisions
 dotnet test Tests
 
-# Installer tests: run the real setup script against fake game, Steam and AppData folders
-# (Windows: also try powershell.exe)
+# Installer tests: run the real setup scripts against fake game, Steam and settings folders
+# The Windows installer (on Windows, also try powershell.exe):
 pwsh -NoProfile -File Tests/Installer.Tests.ps1
+# The Mac installer (on a Mac this checks the bash 3.2 and BSD tools that players have; it runs on Linux too):
+bash Tests/Installer.Tests.sh
 
 # The artwork in assets/ (banner, logo, icons, badges): drawn by a script, pixel by pixel. Python 3, no packages.
 python3 art/make.py
@@ -853,7 +902,10 @@ It needs the Test Save add-on in that copy as well, for the test farm and its me
 
 The same lab runs mine descents (`"Kind": "descent"`: start floor, gear, backpack, time limit, any
 setting) and records floors, hits, food, what ended the run and, for every rock broken, whether the
-ladder prediction matched what the game did. It can also check the People list.
+ladder prediction matched what the game did. It can also check the People list. And it fishes
+(`"Kind": "fishing"`: the rod, the fish that bites, how long): it stands at the test pond, makes one cast
+and then touches nothing, and counts the bites, the fish landed and lost, the Perfect catches and the
+chests taken.
 
 **Two-copy lab.** `LabHost/` is a third developer-only mod for the other side of a co-op game. It goes in
 a second copy of the game that has no Junimotone: it starts a co-op farm with one cabin, opens it to
@@ -862,10 +914,21 @@ copy, with `"Join": "127.0.0.1"` in its plan, joins it as a farmhand through the
 runs its plan there. That's how the farmhand rows above were measured. On Linux the game's networking
 needs an LZ4 library the Windows install doesn't ship; a small shim that forwards the three calls to the
 system's `liblz4` does the job. The shell and Python scripts that start the copies, write plans and add up the
-results are in `Lab/scripts/`. `setup.sh "<game folder>"` builds the lab copy on Linux from a Windows
-install of the game (it downloads the .NET 6 runtime and SMAPI's Linux files, and links the game's
+results are in `Lab/scripts/`. `setup.sh "<game folder>"` builds the lab copy on Linux from a Windows or
+a Mac install of the game (it downloads the .NET 6 runtime and SMAPI's Linux files, and links the game's
 `Content` folder instead of copying it); the lab lives in `~/junimotone-lab` unless `JUNIMOTONE_LAB` says
-otherwise, and `deploy.sh` copies the builds into it.
+otherwise, and `deploy.sh` copies the builds into it. The game's program files are stamped for 64-bit
+Intel; on an ARM machine (a Linux VM on an Apple silicon Mac, say) `setup.sh` changes that stamp so the
+ARM runtime will load them, and the game's code itself is untouched.
+
+**The Mac build.** The lab copy made from the Mac install of the game (1.6.15, build 24356) ran with
+SMAPI 4.5.2 on ARM Linux, with nobody at the controls. Every patch applied, with no warnings. Five
+30-second fights with the Galaxy Sword (Green Slimes, a Putrid Ghost, Skeletons, Bats, Shadow Brutes):
+no hits taken, and all 8 bones the mod said would be thrown were. Three mine descents (floors 1, 41 and
+121): 20 floors in all, no hits, and the ladder rock called right 51 times out of 51. Four fishing
+sessions of 90 game seconds from a single cast (Sunfish with the player's back to the water, Catfish,
+Legend, and Carp on a bamboo pole): 13 fish landed, none lost, a chest taken with 12 of them. That is the
+Mac game's code but not a Mac: playing it there is the [checklist](#in-game-test-checklist) below.
 
 `--set Field=value` overrides any controller setting in `ReelTuning`, e.g. `--set Samples=8`.
 `--detail`, `--landing` and `--catch-oracle` take `--min-difficulty N` to only run the harder fish.
@@ -873,10 +936,13 @@ otherwise, and `deploy.sh` copies the builds into it.
 ## In-game test checklist
 
 The fishing numbers are from the simulator, and the combat, mine descent and People numbers from the
-lab: the real game with real monsters, but run without a screen and with nobody at the controls. The menu and the aiming,
-casting, hooking and keep-fishing help have only been checked against the game's code (and every patch
-applied to the real game DLL). These checks are what's still unconfirmed by playing. The test save
-(the [optional add-on](#test-save-optional-add-on)) makes most of them quick:
+lab: the real game with real monsters, but run without a screen and with nobody at the controls. The
+aiming, casting, hooking and keep-fishing help have run in the lab too, on the Mac build of the game
+(see [Build and test](#build-and-test)); the menu has only been checked against the game's code (and
+every patch applied to the real game DLL, the Windows one and the Mac one). The installers are tested
+against made-up game folders, not by running them on a player's computer. These checks are what's still
+unconfirmed by playing, on Windows and on a Mac. The test save (the
+[optional add-on](#test-save-optional-add-on)) makes most of them quick:
 
 | # | Check | Expected |
 |---|---|---|
@@ -884,6 +950,10 @@ applied to the real game DLL). These checks are what's still unconfirmed by play
 | I2 | With Stardew Assist installed, run `Install.bat` | It says Stardew Assist is now called Junimotone and removes the old copy; `Mods` has `Junimotone` and no `StardewAssist`; your settings and keys are as you left them; the F7 menu's title says Junimotone |
 | I3 | With an older Test Save add-on in `Mods`, run `Install.bat` | It installs the mod and says the add-on is from another version and should be updated too |
 | U1 | Run `Uninstall.bat` | Lists the mod, SMAPI, logs and the launch option; afterwards the game folder has no SMAPI files and Steam's Play starts the unmodded game |
+| I4 | Mac: double-click `Install.command` (after [letting macOS open it](#if-macos-wont-open-it), for a downloaded copy) | A Terminal window finds the game, offers to install SMAPI (and Rosetta, on an Apple chip without it), and ends by saying to start the game the way you always do |
+| I5 | Mac: press Play in Steam afterwards | The game starts with a Terminal window next to it (SMAPI), and that window shows the T1 lines plus one about holding fn |
+| I6 | Mac laptop keyboard: press fn + F7 on the title screen | The Junimotone menu opens (F7 without fn does whatever that key does on your Mac) |
+| U2 | Mac: double-click `Uninstall.command` | Lists the mod, SMAPI, its launcher and its logs; afterwards the game's `Contents/MacOS` has no SMAPI files or `Mods`, and Steam's Play starts the unmodded game with no Terminal window |
 | T1 | SMAPI console on launch | `[Junimotone] Auto-fishing ready ... F8 toggles`, `Combat assist ready ... F9 toggles` and `Settings menu: F7`, no red errors |
 | M1 | Title screen: press F7 | The title buttons slide away and the menu opens with four tabs: Fishing, Combat, Mining, Controls (no People tab here, and a fifth, Test save, only with the add-on); Back, Esc or controller B closes it |
 | M2 | In game: press F7, change things on each tab, close, reopen | Looks like the Options tab; changes stick and are in `config.json` |
@@ -938,7 +1008,8 @@ applied to the real game DLL). These checks are what's still unconfirmed by play
 | P2 | Single-player or host: find someone the list says is in town | They're there |
 | P3 | Co-op as a farmhand: open the list | A note at the top says the rest is by schedule; people in your own area have no "By schedule" line; pick one that has and go and look |
 
-If something's off, send the SMAPI log (`%appdata%\StardewValley\ErrorLogs\SMAPI-latest.txt`) and say
+If something's off, send the SMAPI log (`%appdata%\StardewValley\ErrorLogs\SMAPI-latest.txt` on Windows,
+`~/.config/StardewValley/ErrorLogs/SMAPI-latest.txt` on a Mac) and say
 what happened: the fish, rod and fishing level for fishing, or the weapon and monster for combat.
 
 <p align="center"><img src="assets/divider.png" width="400" alt=""></p>

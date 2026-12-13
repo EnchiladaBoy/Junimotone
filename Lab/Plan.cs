@@ -69,8 +69,20 @@ internal sealed class Scenario
     /// <summary>Mine floor to fight on (0 = the test meadow). For a descent: the floor it starts on (121 and up is the Skull Cavern).</summary>
     public int MineLevel { get; set; }
 
-    /// <summary>"fight" (the default) or "descent": hand the player to the mod's mine descent and watch.</summary>
+    /// <summary>
+    /// "fight" (the default), "descent": hand the player to the mod's mine descent and watch, or "fishing":
+    /// make one cast at the test pond and count what the mod catches by itself.
+    /// </summary>
     public string Kind { get; set; } = "fight";
+
+    /// <summary>Fishing: qualified item ID of the rod to hold.</summary>
+    public string Rod { get; set; } = "(T)IridiumRod";
+
+    /// <summary>Fishing: qualified item ID of the fish that bites (empty = whatever the test save is set to).</summary>
+    public string Fish { get; set; } = "";
+
+    /// <summary>Fishing: start with the player's back to the water, so the mod has to turn them.</summary>
+    public bool FaceAway { get; set; }
 
     /// <summary>Descent: qualified item ID of the pickaxe in the backpack.</summary>
     public string Pickaxe { get; set; } = "(T)Pickaxe";

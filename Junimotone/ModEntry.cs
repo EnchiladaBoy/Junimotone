@@ -8,6 +8,7 @@ using Junimotone.Menu;
 using Junimotone.Mining;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
+using StardewModdingAPI.Utilities;
 using StardewValley;
 using StardewValley.Menus;
 
@@ -82,6 +83,9 @@ internal sealed class ModEntry : Mod
             Monitor.Log($"Couldn't find {missing} in this game version, so that part of combat assist is disabled. The rest still works.", LogLevel.Warn);
 
         Monitor.Log($"Settings menu: {config.MenuKey} (in game or on the title screen).", LogLevel.Info);
+        // A Mac laptop's top row is brightness, volume and the like unless fn is held.
+        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey))
+            Monitor.Log("On a Mac laptop's keyboard, hold fn while you press the F keys (unless they're set to act as standard function keys in System Settings > Keyboard).", LogLevel.Info);
 
         helper.Events.Input.ButtonsChanged += OnButtonsChanged;
         helper.Events.Input.ButtonPressed += OnButtonPressed;
@@ -151,6 +155,25 @@ internal sealed class ModEntry : Mod
         }
         if (config.MineKey.JustPressed() && (menu is null || MinePilot.ActiveHere))
             minePilot.Toggle();
+    }
+
+    /// <summary>Whether any of these key bindings has one of the F keys in it.</summary>
+    private static bool UsesFunctionKeys(params KeybindList?[] lists)
+    {
+        foreach (KeybindList? list in lists)
+        {
+            if (list is null)
+                continue;
+            foreach (Keybind keybind in list.Keybinds)
+            {
+                foreach (SButton button in keybind.Buttons)
+                {
+                    if (button >= SButton.F1 && button <= SButton.F24)
+                        return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void ToggleMenu(AssistMenu? open, int startTab = 0)
