@@ -69,6 +69,7 @@ internal sealed partial class LabEntry : Mod
         string missing = Recorder.Apply(harmony);
         if (missing.Length > 0)
             Monitor.Log($"Lab couldn't hook: {missing}", LogLevel.Error);
+        FarmWatch.Apply(harmony);
 
         speed = Math.Clamp(plan.Speed, 1, 30);
         drawEvery = Math.Max(1, plan.DrawEvery);
@@ -105,7 +106,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -139,7 +140,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming))
             KeepClear();
 
         switch (phase)
@@ -243,6 +244,10 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToFishing();
         }
+        else if (IsFarming)
+        {
+            TravelToFarming();
+        }
         else if (scenario.MineLevel > 0)
         {
             if (Game1.currentLocation is not StardewValley.Locations.MineShaft shaft || shaft.mineLevel != scenario.MineLevel)
@@ -266,6 +271,8 @@ internal sealed partial class LabEntry : Mod
     {
         if (IsWatch)
             return WatchInPlace();
+        if (IsFarming)
+            return FarmingInPlace();
         if (IsDescent)
             return DescentInPlace();
         if (scenario.MineLevel > 0)
@@ -300,6 +307,11 @@ internal sealed partial class LabEntry : Mod
         if (IsFishing)
         {
             BeginFishing();
+            return;
+        }
+        if (IsFarming)
+        {
+            BeginFarming();
             return;
         }
         ClearField(arena);
@@ -411,6 +423,11 @@ internal sealed partial class LabEntry : Mod
         if (IsFishing)
         {
             RunFishing();
+            return;
+        }
+        if (IsFarming)
+        {
+            RunFarming();
             return;
         }
         Farmer player = Game1.player;

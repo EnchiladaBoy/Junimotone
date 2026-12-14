@@ -1,0 +1,792 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using Microsoft.Xna.Framework;
+using Newtonsoft.Json;
+using StardewModdingAPI;
+using StardewValley;
+using StardewValley.Extensions;
+using StardewValley.Menus;
+using StardewValley.Objects;
+using StardewValley.TerrainFeatures;
+using StardewValley.Tools;
+
+namespace JunimotoneLab;
+
+/// <summary>
+/// Farming scenarios (<c>"Kind": "farming"</c>): build a patch of ground from a little map, hand over tools
+/// and seeds, mark the fields, start the farm chores the way the farming key does, and then write down
+/// what the ground looks like, looked at afresh. Nothing here trusts the mod's own counts: the map
+/// afterwards, what's in the backpack and how often each tool was really used are the lab's own readings.
+/// <para>The map's letters, one per tile:</para>
+/// <list type="bullet">
+/// <item><c>.</c> bare ground; <c>e</c> empty tilled soil; <c>u</c> a growing crop that needs water; <c>w</c> one that's been watered;</item>
+/// <item><c>R</c> a ripe crop picked by hand (parsnip); <c>G</c> a ripe one that grows back (blueberry); <c>S</c> a ripe one that needs a scythe (wheat); <c>F</c> a ripe flower (tulip); <c>D</c> a dead crop; <c>T</c> a growing trellis crop (hops);</item>
+/// <item><c>x</c> weeds; <c>s</c> a stone; <c>t</c> a twig; <c>g</c> grass; <c>p</c> a sapling; <c>Y</c> a tree; <c>M</c> a large stump; <c>L</c> a large log; <c>B</c> a boulder (the last three cover this tile and the three right of and below it);</item>
+/// <item><c>C</c> a chest; <c>f</c> a fence; <c>P</c> a path; <c>K</c> a sprinkler; <c>A</c> a scarecrow; <c>U</c> a fruit tree; <c>Z</c> a tree with a tapper on it; <c>O</c> a garden pot with a thirsty crop.</item>
+/// </list>
+/// The map written afterwards uses the same letters, with <c>c</c> for any growing crop, <c>y</c> for a tree's stump and <c>?</c> for anything else.
+/// </summary>
+internal sealed partial class LabEntry
+{
+    private bool IsFarming => scenario.Kind.Equals("farming", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Bare ground left clear all round the plot, in tiles.</summary>
+    private int FarmMargin => Math.Max(2, scenario.Margin);
+
+    private GameLocation? farmPlace;
+    private Point farmOrigin;
+    private int farmWidth, farmHeight;
+    private List<string> farmBefore = new();
+    private Dictionary<string, int> farmPackBefore = new();
+    private readonly List<string> farmLog = new();
+    private float farmEnergyUsed, farmLastEnergy, farmWalked;
+    private Vector2 farmLastPosition;
+    private int farmStopTick, farmSettleUntil;
+    private string? farmNote;
+    private Item? farmFirstItem;
+    private Vector2 farmSteerFrom;
+    private float farmSteerMoved;
+    private int farmSteerUses;
+    private readonly Dictionary<string, bool[,]> farmGround = new();
+    private bool farmMarking;
+    private int farmMarkUntil;
+    private string farmMarksSaved = "";
+    private List<string> farmMarksRead = new();
+
+    private static Type FarmPilotType => AccessTools.TypeByName("Junimotone.Farming.FarmPilot") ?? throw new InvalidOperationException("Junimotone has no farm pilot");
+    private static object FarmPilotNow => AccessTools.Property(FarmPilotType, "Instance")!.GetValue(null) ?? throw new InvalidOperationException("The farm pilot isn't running");
+    private static bool FarmActive => (bool)AccessTools.Property(FarmPilotType, "ActiveHere")!.GetValue(null)!;
+
+    /*********
+    ** Getting there
+    *********/
+    private void TravelToFarming()
+    {
+        GameLocation place = Game1.getLocationFromName(scenario.Place) ?? throw new InvalidOperationException($"No place called '{scenario.Place}'");
+        farmPlace = place;
+        farmHeight = scenario.Plot.Count;
+        farmWidth = scenario.Plot.Count == 0 ? 0 : scenario.Plot.Max(row => row.Length);
+        if (farmWidth == 0)
+            throw new InvalidOperationException("A farming scenario needs a Plot");
+        farmOrigin = FindGround(place, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2, !scenario.Undiggable);
+        farmOrigin = new Point(farmOrigin.X + FarmMargin, farmOrigin.Y + FarmMargin);
+        // The farmer starts in the margin, at the plot's top-left corner.
+        Point start = new(farmOrigin.X - 1, farmOrigin.Y - 1);
+        ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        if (!ReferenceEquals(Game1.currentLocation, place))
+            Game1.warpFarmer(place.NameOrUniqueName, start.X, start.Y, 2);
+        else
+            Game1.player.Position = new Vector2(start.X * 64f, start.Y * 64f);
+    }
+
+    private bool FarmingInPlace() => ReferenceEquals(Game1.currentLocation, farmPlace);
+
+    /// <summary>
+    /// The top-left tile of a block of open ground this big with nothing built on it (the same one every
+    /// time): ground that can be dug, or, to test that it's left alone, ground that can't.
+    /// </summary>
+    private Point FindGround(GameLocation place, int width, int height, bool diggable)
+    {
+        xTile.Layers.Layer back = place.map.RequireLayer("Back");
+        int mapWidth = back.LayerWidth, mapHeight = back.LayerHeight;
+        string key = $"{place.NameOrUniqueName}/{diggable}";
+        if (!farmGround.TryGetValue(key, out bool[,]? good))
+        {
+            good = new bool[mapWidth, mapHeight];
+            xTile.Layers.Layer buildings = place.map.RequireLayer("Buildings");
+            for (int y = 0; y < mapHeight; y++)
+            {
+                for (int x = 0; x < mapWidth; x++)
+                {
+                    good[x, y] = back.Tiles[x, y] is not null && (place.doesTileHaveProperty(x, y, "Diggable", "Back") is not null) == diggable && buildings.Tiles[x, y] is null
+                        && !place.isWaterTile(x, y) && place.getBuildingAt(new Vector2(x, y)) is null
+                        && place.isTilePassable(new xTile.Dimensions.Location(x, y), Game1.viewport);
+                }
+            }
+            farmGround[key] = good;
+        }
+        for (int y = 2; y + height < mapHeight - 2; y++)
+        {
+            for (int x = 2; x + width < mapWidth - 2; x++)
+            {
+                bool fits = true;
+                for (int dy = 0; dy < height && fits; dy++)
+                {
+                    for (int dx = 0; dx < width && fits; dx++)
+                        fits = good[x + dx, y + dy];
+                }
+                if (fits)
+                    return new Point(x, y);
+            }
+        }
+        throw new InvalidOperationException($"No {width} by {height} block of {(diggable ? "diggable" : "undiggable")} ground in {place.NameOrUniqueName}");
+    }
+
+    private static void ClearGround(GameLocation place, int left, int top, int width, int height)
+    {
+        var area = new Rectangle(left, top, width, height);
+        foreach (Vector2 tile in place.objects.Keys.Where(tile => area.Contains((int)tile.X, (int)tile.Y)).ToList())
+            place.objects.Remove(tile);
+        foreach (Vector2 tile in place.terrainFeatures.Keys.Where(tile => area.Contains((int)tile.X, (int)tile.Y)).ToList())
+            place.terrainFeatures.Remove(tile);
+        place.resourceClumps.RemoveWhere(clump => new Rectangle((int)clump.Tile.X, (int)clump.Tile.Y, clump.width.Value, clump.height.Value).Intersects(area));
+        var pixels = new Rectangle(left * 64, top * 64, width * 64, height * 64);
+        place.largeTerrainFeatures.RemoveWhere(feature => feature.getBoundingBox().Intersects(pixels));
+        place.debris.RemoveWhere(_ => true);
+    }
+
+    /*********
+    ** Setting up
+    *********/
+    private void BeginFarming()
+    {
+        Farmer player = Game1.player;
+        GameLocation place = farmPlace!;
+
+        // Every scenario starts from the mod's own default farming settings.
+        object config = Config;
+        PropertyInfo farming = AccessTools.Property(config.GetType(), "Farming")!;
+        farming.SetValue(config, Activator.CreateInstance(farming.PropertyType));
+        var settings = new Dictionary<string, string>(plan.Config);
+        foreach (var pair in scenario.Config)
+            settings[pair.Key] = pair.Value;
+        settings["Test.StockMeadow"] = "false";
+        settings.TryAdd("Hands.Arbitrate", "true");
+        foreach (var pair in settings)
+            SetConfig(pair.Key, pair.Value);
+
+        // The ground.
+        ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        for (int y = 0; y < farmHeight; y++)
+        {
+            string row = scenario.Plot[y];
+            for (int x = 0; x < row.Length; x++)
+                Build(place, row[x], new Vector2(farmOrigin.X + x, farmOrigin.Y + y));
+        }
+        if (scenario.Fence)
+        {
+            // A ring one tile outside the margin's inner edge: the farmer and the plot inside, everything else out.
+            int left = farmOrigin.X - FarmMargin, top = farmOrigin.Y - FarmMargin, right = farmOrigin.X + farmWidth + FarmMargin - 1, bottom = farmOrigin.Y + farmHeight + FarmMargin - 1;
+            for (int x = left; x <= right; x++)
+            {
+                PlaceFence(place, new Vector2(x, top));
+                PlaceFence(place, new Vector2(x, bottom));
+            }
+            for (int y = top + 1; y < bottom; y++)
+            {
+                PlaceFence(place, new Vector2(left, y));
+                PlaceFence(place, new Vector2(right, y));
+            }
+        }
+
+        // The fields.
+        object marker = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
+        object marks = AccessTools.Property(marker.GetType(), "Marks")!.GetValue(marker)!;
+        string placeName = place.NameOrUniqueName;
+        AccessTools.Method(marks.GetType(), "Clear")!.Invoke(marks, new object[] { placeName });
+        Type rect = AccessTools.TypeByName("Junimotone.Core.TileRect");
+        foreach (string field in scenario.Fields)
+        {
+            int[] n = field.Split(',').Select(int.Parse).ToArray();
+            object mark = Activator.CreateInstance(rect, farmOrigin.X + n[0], farmOrigin.Y + n[1], n[2], n[3])!;
+            AccessTools.Method(marks.GetType(), "Add")!.Invoke(marks, new[] { placeName, mark });
+        }
+        AccessTools.Method(marker.GetType(), "Save")!.Invoke(marker, null);
+
+        // Or marked the way the player marks them: marking mode on, the tool button down on one tile and up on another.
+        if (scenario.Mark.Count > 0)
+        {
+            farmMarking = (bool)AccessTools.Method(marker.GetType(), "Begin")!.Invoke(marker, null)!;
+            foreach (string step in scenario.Mark)
+            {
+                string[] parts = step.Split(':');
+                int[] n = parts[1].Split(',').Select(int.Parse).ToArray();
+                if (parts[0] == "drag")
+                {
+                    AccessTools.Method(marker.GetType(), "DragStart")!.Invoke(marker, new object[] { new Point(farmOrigin.X + n[0], farmOrigin.Y + n[1]) });
+                    AccessTools.Method(marker.GetType(), "DragEnd")!.Invoke(marker, new object[] { new Point(farmOrigin.X + n[2], farmOrigin.Y + n[3]) });
+                }
+                else if (parts[0] == "remove")
+                    AccessTools.Method(marker.GetType(), "RemoveAt")!.Invoke(marker, new object[] { new Point(farmOrigin.X + n[0], farmOrigin.Y + n[1]) });
+                else
+                    throw new InvalidOperationException($"The lab doesn't know how to '{parts[0]}' a field");
+            }
+            // Leave a drag half done, so the overlay with a field being drawn is on screen for the next frames.
+            AccessTools.Method(marker.GetType(), "DragStart")!.Invoke(marker, new object[] { new Point(farmOrigin.X, farmOrigin.Y) });
+        }
+
+        if (scenario.Mark.Count == 0)
+            ReadMarksBack(marker);
+
+        // The backpack.
+        if (player.UsingTool)
+            player.completelyStopAnimatingOrDoingAction();
+        player.CanMove = true;
+        player.MaxItems = 36;
+        while (player.Items.Count < player.MaxItems)
+            player.Items.Add(null);
+        for (int i = 0; i < player.Items.Count; i++)
+            player.Items[i] = null;
+        // (Spread out: tools on the first row, seeds and fertilizer on the second, food on the third.)
+        int toolSlot = 0, giveSlot = scenario.Spread ? 12 : -1, foodSlot = scenario.Spread ? 24 : -1;
+        foreach (string name in scenario.Tools.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            Item tool = MakeTool(name);
+            if (tool is WateringCan can && scenario.CanWater >= 0)
+                can.WaterLeft = scenario.CanWater;
+            player.Items[toolSlot++] = tool;
+        }
+        foreach (string entry in scenario.Give.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] parts = entry.Split('*');
+            Item item = ItemRegistry.Create(parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 1);
+            bool food = item is StardewValley.Object { Edibility: > 0 };
+            int slot = !scenario.Spread ? toolSlot++ : food ? foodSlot++ : giveSlot++;
+            player.Items[slot] = item;
+        }
+        if (scenario.FullPack)
+        {
+            for (int i = 0; i < player.Items.Count; i++)
+                player.Items[i] ??= ItemRegistry.Create("(O)388", 999);
+        }
+        player.CurrentToolIndex = 0;
+        farmFirstItem = player.Items[0];
+
+        // The farmer and the clock.
+        if (scenario.MaxEnergy > 0)
+            player.maxStamina.Value = scenario.MaxEnergy;
+        player.health = player.maxHealth;
+        player.Stamina = scenario.Energy > 0 ? scenario.Energy : player.MaxStamina;
+        player.temporarilyInvincible = false;
+        player.ClearBuffs();
+        player.Position = new Vector2((farmOrigin.X - 1) * 64f, (farmOrigin.Y - 1) * 64f);
+        player.faceDirection(2);
+        Game1.timeOfDay = scenario.StartTime;
+        Game1.gameTimeInterval = 0;
+
+        farmBefore = Snap(place, out _, out _);
+        farmPackBefore = PackCounts(player);
+        farmLog.Clear();
+        farmEnergyUsed = 0f;
+        farmLastEnergy = player.Stamina;
+        farmWalked = 0f;
+        farmLastPosition = player.Position;
+        farmStopTick = 0;
+        farmSettleUntil = 0;
+        farmNote = null;
+        farmSteerMoved = 0f;
+        farmSteerUses = 0;
+        FarmWatch.Reset();
+
+        AccessTools.Property(FarmPilotType, "Log")?.SetValue(null, scenario.Verbose ? new Action<string>(line => farmLog.Add($"t{Game1.ticks - scenarioStart} {line}")) : null);
+        phase = Phase.Running;
+        if (scenario.Mark.Count > 0)
+        {
+            // Stay in marking mode for a few drawn frames (the overlay is part of what's being tried), then press the key.
+            farmMarkUntil = Game1.ticks + 150;
+            return;
+        }
+        StartFarming();
+    }
+
+    /// <summary>Read the marks back the way a loaded save is read: forget what's in memory, and ask again.</summary>
+    private void ReadMarksBack(object marker)
+    {
+        Type rect = AccessTools.TypeByName("Junimotone.Core.TileRect");
+        AccessTools.Method(marker.GetType(), "Forget")!.Invoke(marker, null);
+        farmMarksSaved = Game1.player.modData.TryGetValue("EnchiladaBoy.Junimotone/Fields", out string? saved) ? saved : "";
+        farmMarksRead = new List<string>();
+        foreach (object mark in (System.Collections.IEnumerable)AccessTools.Property(marker.GetType(), "Here")!.GetValue(marker)!)
+        {
+            int Part(string name) => (int)AccessTools.Property(rect, name)!.GetValue(mark)!;
+            farmMarksRead.Add($"{Part("X") - farmOrigin.X},{Part("Y") - farmOrigin.Y},{Part("Width")},{Part("Height")}");
+        }
+    }
+
+    private void StartFarming()
+    {
+        farmMarkUntil = 0;
+        scenarioStart = Game1.ticks;
+        bool started = (bool)AccessTools.Method(FarmPilotType, "Start")!.Invoke(FarmPilotNow, null)!;
+        if (!started)
+            FinishFarming("didn't start");
+    }
+
+    private static Item MakeTool(string name)
+    {
+        int level = 0;
+        if (name.Length > 0 && char.IsDigit(name[^1]))
+        {
+            level = name[^1] - '0';
+            name = name.Substring(0, name.Length - 1);
+        }
+        string metal = level switch { 1 => "Copper", 2 => "Steel", 3 => "Gold", 4 => "Iridium", _ => "" };
+        return name switch
+        {
+            "can" => ItemRegistry.Create($"(T){metal}WateringCan"),
+            "hoe" => ItemRegistry.Create($"(T){metal}Hoe"),
+            "pickaxe" => ItemRegistry.Create($"(T){metal}Pickaxe"),
+            "axe" => ItemRegistry.Create($"(T){metal}Axe"),
+            "scythe" => ItemRegistry.Create("(W)47"),
+            _ => throw new InvalidOperationException($"No tool called '{name}'"),
+        };
+    }
+
+    private static void PlaceFence(GameLocation place, Vector2 tile)
+    {
+        place.objects.Remove(tile);
+        place.terrainFeatures.Remove(tile);
+        place.objects.Add(tile, new Fence(tile, "322", isGate: false));
+    }
+
+    /// <summary>Put what a letter of the map stands for on a tile.</summary>
+    private static void Build(GameLocation place, char what, Vector2 tile)
+    {
+        HoeDirt Soil(bool watered = false)
+        {
+            var dirt = new HoeDirt(watered ? HoeDirt.watered : HoeDirt.dry, place);
+            place.terrainFeatures[tile] = dirt;
+            return dirt;
+        }
+        Crop Plant(HoeDirt dirt, string seed, bool ripe)
+        {
+            var crop = new Crop(seed, (int)tile.X, (int)tile.Y, place);
+            if (ripe)
+                crop.growCompletely();
+            dirt.crop = crop;
+            return crop;
+        }
+        void Put(string id)
+        {
+            var obj = ItemRegistry.Create<StardewValley.Object>(id);
+            obj.TileLocation = tile;
+            place.objects[tile] = obj;
+        }
+
+        switch (what)
+        {
+            case '.':
+            case ' ':
+                break;
+            case 'e':
+                Soil();
+                break;
+            case 'u':
+                Plant(Soil(), "472", ripe: false);
+                break;
+            case 'w':
+                Plant(Soil(watered: true), "472", ripe: false);
+                break;
+            case 'R':
+                Plant(Soil(watered: true), "472", ripe: true);
+                break;
+            case 'G':
+                Plant(Soil(watered: true), "481", ripe: true);
+                break;
+            case 'S':
+                Plant(Soil(watered: true), "483", ripe: true);
+                break;
+            case 'F':
+                Plant(Soil(watered: true), "427", ripe: true);
+                break;
+            case 'D':
+                Plant(Soil(), "472", ripe: false).Kill();
+                break;
+            case 'T':
+                Plant(Soil(), "302", ripe: false);
+                break;
+            case 'x':
+                Put("(O)784");
+                break;
+            case 's':
+                Put("(O)343");
+                break;
+            case 't':
+                Put("(O)294");
+                break;
+            case 'g':
+                place.terrainFeatures[tile] = new Grass(Grass.springGrass, 4);
+                break;
+            case 'p':
+                place.terrainFeatures[tile] = new Tree("1", 1);
+                break;
+            case 'Y':
+                place.terrainFeatures[tile] = new Tree("1", Tree.treeStage);
+                break;
+            case 'M':
+                place.resourceClumps.Add(new ResourceClump(ResourceClump.stumpIndex, 2, 2, tile));
+                break;
+            case 'L':
+                place.resourceClumps.Add(new ResourceClump(ResourceClump.hollowLogIndex, 2, 2, tile));
+                break;
+            case 'B':
+                place.resourceClumps.Add(new ResourceClump(ResourceClump.boulderIndex, 2, 2, tile));
+                break;
+            case 'C':
+                place.objects[tile] = new Chest(playerChest: true, tile);
+                break;
+            case 'f':
+                place.objects[tile] = new Fence(tile, "322", isGate: false);
+                break;
+            case 'P':
+                place.terrainFeatures[tile] = new Flooring("0");
+                break;
+            case 'K':
+                Put("(O)599");
+                break;
+            case 'A':
+                Put("(BC)8");
+                break;
+            case 'U':
+                place.terrainFeatures[tile] = new FruitTree("628", 0);
+                break;
+            case 'Z':
+                var tapped = new Tree("1", Tree.treeStage);
+                tapped.tapped.Value = true;
+                place.terrainFeatures[tile] = tapped;
+                Put("(BC)105");
+                break;
+            case 'O':
+                var pot = new IndoorPot(tile);
+                pot.hoeDirt.Value.crop = new Crop("472", (int)tile.X, (int)tile.Y, place);
+                place.objects[tile] = pot;
+                break;
+            default:
+                throw new InvalidOperationException($"The plot has a letter the lab doesn't know: '{what}'");
+        }
+    }
+
+    /*********
+    ** Reading the ground
+    *********/
+    /// <summary>The plot as it is now, in the map's letters; which of its tiles are wet; and what's planted where.</summary>
+    private List<string> Snap(GameLocation place, out List<string> wet, out Dictionary<string, string> crops)
+    {
+        var rows = new List<string>();
+        wet = new List<string>();
+        crops = new Dictionary<string, string>();
+        for (int y = 0; y < farmHeight; y++)
+        {
+            var row = new char[farmWidth];
+            var wetRow = new char[farmWidth];
+            for (int x = 0; x < farmWidth; x++)
+            {
+                var tile = new Vector2(farmOrigin.X + x, farmOrigin.Y + y);
+                HoeDirt? dirt = null;
+                char what = '.';
+                if (place.objects.TryGetValue(tile, out StardewValley.Object? obj))
+                {
+                    what = obj is IndoorPot ? 'O' : obj is Chest ? 'C' : obj is Fence ? 'f' : obj.IsSprinkler() ? 'K' : obj.IsScarecrow() ? 'A'
+                        : obj.IsWeeds() ? 'x' : obj.IsTwig() ? 't' : obj.IsBreakableStone() ? 's'
+                        : obj.QualifiedItemId == "(BC)105" && place.terrainFeatures.TryGetValue(tile, out TerrainFeature? under) && under is Tree { tapped.Value: true, stump.Value: false } ? 'Z' : '?';
+                    if (obj is IndoorPot pot)
+                        dirt = pot.hoeDirt.Value;
+                }
+                else if (place.terrainFeatures.TryGetValue(tile, out TerrainFeature? feature))
+                {
+                    switch (feature)
+                    {
+                        case HoeDirt soil:
+                            dirt = soil;
+                            what = 'e';
+                            break;
+                        case Grass:
+                            what = 'g';
+                            break;
+                        case Tree tree:
+                            what = tree.stump.Value ? 'y' : tree.growthStage.Value < Tree.treeStage ? 'p' : 'Y';
+                            break;
+                        case FruitTree:
+                            what = 'U';
+                            break;
+                        case Flooring:
+                            what = 'P';
+                            break;
+                        default:
+                            what = '?';
+                            break;
+                    }
+                }
+                foreach (ResourceClump clump in place.resourceClumps)
+                {
+                    if (!clump.occupiesTile((int)tile.X, (int)tile.Y))
+                        continue;
+                    int index = clump.parentSheetIndex.Value;
+                    what = index == ResourceClump.stumpIndex ? 'M' : index == ResourceClump.hollowLogIndex ? 'L' : index == ResourceClump.boulderIndex ? 'B' : '?';
+                }
+                if (dirt is not null && what != 'O')
+                {
+                    Crop? crop = dirt.crop;
+                    if (crop is not null)
+                    {
+                        what = crop.dead.Value ? 'D' : dirt.readyForHarvest() ? 'R' : crop.raisedSeeds.Value ? 'T' : 'c';
+                        crops[$"{x},{y}"] = crop.netSeedIndex.Value ?? "";
+                    }
+                }
+                row[x] = what;
+                wetRow[x] = dirt is null ? '-' : dirt.isWatered() ? '1' : '0';
+            }
+            rows.Add(new string(row));
+            wet.Add(new string(wetRow));
+        }
+        return rows;
+    }
+
+    private static Dictionary<string, int> PackCounts(Farmer player)
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (Item? item in player.Items)
+        {
+            if (item is not null)
+                counts[item.QualifiedItemId] = counts.GetValueOrDefault(item.QualifiedItemId) + item.Stack;
+        }
+        return counts;
+    }
+
+    /*********
+    ** Running
+    *********/
+    private void RunFarming()
+    {
+        Farmer player = Game1.player;
+        if (farmSettleUntil != 0)
+        {
+            if (Game1.ticks >= farmSettleUntil || ReferenceEquals(player.Items[0], farmFirstItem))
+                FinishFarming(null);
+            return;
+        }
+        // The clock stands still: the day's length isn't what's being tested.
+        Game1.gameTimeInterval = 0;
+        Game1.timeOfDay = scenario.StartTime;
+        if (farmMarkUntil != 0)
+        {
+            if (Game1.ticks < farmMarkUntil)
+                return;
+            // Done marking: the same thing Esc does in marking mode.
+            object marker = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
+            AccessTools.Method(marker.GetType(), "End")!.Invoke(marker, null);
+            ReadMarksBack(marker);
+            StartFarming();
+            return;
+        }
+
+        if (player.Stamina < farmLastEnergy)
+            farmEnergyUsed += farmLastEnergy - player.Stamina;
+        farmLastEnergy = player.Stamina;
+        farmWalked += Vector2.Distance(player.Position, farmLastPosition) / 64f;
+        farmLastPosition = player.Position;
+
+        int tick = Game1.ticks - scenarioStart;
+        foreach (string act in scenario.Act.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] parts = act.Split('@');
+            string[] when = parts[1].Split(':');
+            int at = int.Parse(when[0]), length = when.Length > 1 ? int.Parse(when[1]) : 1;
+            if (tick < at || tick >= at + length)
+                continue;
+            switch (parts[0])
+            {
+                case "steer":
+                    // The player's hand on a movement key, as the pilot's own input slot reports it.
+                    if (tick == at)
+                    {
+                        farmSteerFrom = player.Position;
+                        farmSteerUses = -FarmWatch.Uses;
+                    }
+                    SetSteering();
+                    if (tick == at + length - 1)
+                    {
+                        farmSteerMoved = Vector2.Distance(player.Position, farmSteerFrom);
+                        farmSteerUses += FarmWatch.Uses;
+                    }
+                    break;
+                case "menu":
+                    Game1.activeClickableMenu = new GameMenu();
+                    break;
+                case "stop":
+                    AccessTools.Method(FarmPilotType, "Toggle")!.Invoke(FarmPilotNow, null);
+                    break;
+                case "hurt":
+                    player.health -= 5;
+                    break;
+                case "message":
+                    // What the game does when the farmer picks up a first geode or a lost book.
+                    Game1.drawObjectDialogue("You found something.");
+                    break;
+                case "question":
+                    Game1.currentLocation.createQuestionDialogue("Well?", Game1.currentLocation.createYesNoResponses(), "labQuestion");
+                    break;
+                case "esc":
+                    // While Esc is down the game drops whatever is holding keys for the player.
+                    typeof(Game1).GetField("inputSimulator", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(null, null);
+                    break;
+                default:
+                    throw new InvalidOperationException($"The lab doesn't know how to '{parts[0]}'");
+            }
+        }
+
+        if (!FarmActive)
+        {
+            FinishFarming(null);
+            return;
+        }
+        if (tick >= scenario.Ticks)
+            FinishFarming("time limit");
+    }
+
+    private static void SetSteering()
+    {
+        object pilot = FarmPilotNow;
+        object runs = AccessTools.Field(FarmPilotType, "runs")!.GetValue(pilot)!;
+        object run = AccessTools.Property(runs.GetType(), "Value")!.GetValue(runs)!;
+        object input = AccessTools.Field(run.GetType(), "Input")!.GetValue(run)!;
+        AccessTools.Field(input.GetType(), "PlayerSteering")!.SetValue(input, true);
+    }
+
+    private void FinishFarming(string? note)
+    {
+        Farmer player = Game1.player;
+        if (farmSettleUntil == 0)
+        {
+            // Stop it, then give it a moment: the toolbar is turned back as soon as the game lets it be.
+            farmStopTick = Game1.ticks - scenarioStart;
+            farmNote = note;
+            if (FarmActive)
+                AccessTools.Method(FarmPilotType, "Stop")!.Invoke(FarmPilotNow, new object[] { "Farming stopped: lab" });
+            AccessTools.Property(FarmPilotType, "Log")?.SetValue(null, null);
+            if (Game1.activeClickableMenu is not null)
+                Game1.exitActiveMenu();
+            farmSettleUntil = Game1.ticks + 200;
+            return;
+        }
+        farmSettleUntil = 0;
+        note = farmNote;
+        GameLocation place = farmPlace!;
+
+        object tally = AccessTools.Property(FarmPilotType, "Report")!.GetValue(FarmPilotNow)!;
+        var said = new Dictionary<string, object?>();
+        foreach (FieldInfo field in tally.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
+            said[field.Name] = field.GetValue(tally);
+
+        List<string> after = Snap(place, out List<string> wet, out Dictionary<string, string> crops);
+        Dictionary<string, int> pack = PackCounts(player);
+        var gained = new Dictionary<string, int>();
+        foreach (string id in pack.Keys.Union(farmPackBefore.Keys))
+        {
+            int change = pack.GetValueOrDefault(id) - farmPackBefore.GetValueOrDefault(id);
+            if (change != 0)
+                gained[id] = change;
+        }
+        int fertilized = 0;
+        foreach (TerrainFeature feature in place.terrainFeatures.Values)
+        {
+            if (feature is HoeDirt dirt && dirt.HasFertilizer() && dirt.Tile.X >= farmOrigin.X && dirt.Tile.X < farmOrigin.X + farmWidth && dirt.Tile.Y >= farmOrigin.Y && dirt.Tile.Y < farmOrigin.Y + farmHeight)
+                fertilized++;
+        }
+        WateringCan? can = player.Items.OfType<WateringCan>().FirstOrDefault();
+
+        var result = new Dictionary<string, object?>
+        {
+            ["name"] = scenario.Name,
+            ["kind"] = "farming",
+            ["place"] = place.NameOrUniqueName,
+            ["ticks"] = farmStopTick,
+            ["note"] = note,
+            ["ended"] = said.GetValueOrDefault("Ended"),
+            ["notes"] = said.GetValueOrDefault("Notes"),
+            // What the mod says it did.
+            ["said"] = said.Where(pair => pair.Value is int).ToDictionary(pair => pair.Key, pair => pair.Value),
+            // What the lab sees.
+            ["before"] = farmBefore,
+            ["after"] = after,
+            ["wet"] = wet,
+            ["crops"] = crops,
+            ["fertilized"] = fertilized,
+            ["pack"] = gained,
+            ["waterings"] = FarmWatch.Waterings,
+            ["wasted"] = FarmWatch.Wasted,
+            ["refills"] = FarmWatch.Refills,
+            ["hoeUses"] = FarmWatch.Hoes,
+            ["axeUses"] = FarmWatch.Axes,
+            ["pickUses"] = FarmWatch.Picks,
+            ["canLeft"] = can?.WaterLeft,
+            ["energyUsed"] = Math.Round(farmEnergyUsed, 1),
+            ["endEnergy"] = Math.Round(player.Stamina, 1),
+            ["walked"] = Math.Round(farmWalked, 1),
+            ["onTheGround"] = place.debris.Count(d => d.item is not null || !string.IsNullOrEmpty(d.itemId.Value)),
+            ["rowsRestored"] = ReferenceEquals(player.Items[0], farmFirstItem),
+            ["health"] = player.health,
+            ["steerMoved"] = Math.Round(farmSteerMoved, 1),
+            ["steerUses"] = farmSteerUses,
+            ["farmerTile"] = new[] { player.TilePoint.X - farmOrigin.X, player.TilePoint.Y - farmOrigin.Y },
+            ["marksSaved"] = farmMarksSaved,
+            ["markingBegan"] = farmMarking,
+            ["marksRead"] = farmMarksRead,
+            ["origin"] = new[] { farmOrigin.X, farmOrigin.Y },
+        };
+        if (plan.Out.Length > 0)
+            File.AppendAllText(plan.Out, JsonConvert.SerializeObject(result) + "\n");
+        if (plan.Trace.Length > 0 && farmLog.Count > 0)
+            File.AppendAllText(plan.Trace, $"===== {scenario.Name} =====\n" + string.Join("\n", farmLog) + "\n");
+        farmLog.Clear();
+        Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {said.GetValueOrDefault("Ended")} ({farmStopTick} ticks, {FarmWatch.Waterings} waterings, {FarmWatch.Refills} refills, {FarmWatch.Hoes} hoe swings).", LogLevel.Info);
+
+        // Leave the ground as it was found.
+        ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        player.health = player.maxHealth;
+        phase = Phase.Between;
+        waitUntil = Game1.ticks + 30;
+    }
+}
+
+/// <summary>Counts how often each farm tool is really used, by listening at the tools themselves.</summary>
+internal static class FarmWatch
+{
+    /// <summary>Uses of the can on a tile; how many of those were on a tile that didn't need it; and how often it was filled.</summary>
+    public static int Waterings, Wasted, Refills;
+    public static int Hoes, Axes, Picks;
+
+    public static int Uses => Waterings + Refills + Hoes + Axes + Picks;
+
+    public static void Reset() => Waterings = Wasted = Refills = Hoes = Axes = Picks = 0;
+
+    public static void Apply(Harmony harmony)
+    {
+        var args = new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(int), typeof(Farmer) };
+        harmony.Patch(AccessTools.Method(typeof(WateringCan), nameof(WateringCan.DoFunction), args),
+            prefix: new HarmonyMethod(typeof(FarmWatch), nameof(BeforeCan)), postfix: new HarmonyMethod(typeof(FarmWatch), nameof(AfterCan)));
+        harmony.Patch(AccessTools.Method(typeof(Hoe), nameof(Hoe.DoFunction), args), postfix: new HarmonyMethod(typeof(FarmWatch), nameof(AfterHoe)));
+        harmony.Patch(AccessTools.Method(typeof(Axe), nameof(Axe.DoFunction), args), postfix: new HarmonyMethod(typeof(FarmWatch), nameof(AfterAxe)));
+        harmony.Patch(AccessTools.Method(typeof(Pickaxe), nameof(Pickaxe.DoFunction), args), postfix: new HarmonyMethod(typeof(FarmWatch), nameof(AfterPick)));
+    }
+
+    private static void BeforeCan(WateringCan __instance, GameLocation location, int x, int y, out (int Water, bool Needed) __state)
+    {
+        var tile = new Vector2(x / 64, y / 64);
+        HoeDirt? dirt = location.terrainFeatures.TryGetValue(tile, out TerrainFeature? feature) ? feature as HoeDirt
+            : location.objects.TryGetValue(tile, out StardewValley.Object? obj) && obj is IndoorPot pot ? pot.hoeDirt.Value : null;
+        __state = (__instance.WaterLeft, dirt is not null && !dirt.isWatered());
+    }
+
+    private static void AfterCan(WateringCan __instance, (int Water, bool Needed) __state)
+    {
+        if (__instance.WaterLeft > __state.Water)
+        {
+            Refills++;
+            return;
+        }
+        Waterings++;
+        if (!__state.Needed)
+            Wasted++;
+    }
+
+    private static void AfterHoe() => Hoes++;
+
+    private static void AfterAxe() => Axes++;
+
+    private static void AfterPick() => Picks++;
+}

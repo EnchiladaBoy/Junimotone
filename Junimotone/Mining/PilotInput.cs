@@ -21,6 +21,13 @@ internal sealed class PilotInput : IInputSimulator
     /// <summary>The player touched the movement keys since this was last cleared.</summary>
     public bool PlayerSteering;
 
+    /// <summary>
+    /// Let go of the tool button on the next tick the game reads input. An upgraded hoe or watering can
+    /// charges for as long as the button is held and only acts when it's let go; letting go at once makes it
+    /// act on the one tile.
+    /// </summary>
+    public bool ReleaseTool;
+
     /// <summary>Whether the game has the input slot at all.</summary>
     public static bool Available => SimulatorField is not null;
 
@@ -43,6 +50,7 @@ internal sealed class PilotInput : IInputSimulator
     public void Remove()
     {
         MoveX = MoveY = 0;
+        ReleaseTool = false;
         if (Installed)
             SimulatorField!.SetValue(null, null);
     }
@@ -53,6 +61,12 @@ internal sealed class PilotInput : IInputSimulator
         ref bool moveUpReleased, ref bool moveRightReleased, ref bool moveLeftReleased, ref bool moveDownReleased,
         ref bool moveUpHeld, ref bool moveRightHeld, ref bool moveLeftHeld, ref bool moveDownHeld)
     {
+        if (ReleaseTool)
+        {
+            ReleaseTool = false;
+            useToolButtonReleased = true;
+        }
+
         // The flags come in holding the player's real input. If they're steering, leave it all to them.
         if (moveUpHeld || moveRightHeld || moveLeftHeld || moveDownHeld)
         {

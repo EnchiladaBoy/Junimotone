@@ -21,6 +21,9 @@ public static class Addons
     /// <summary>The key that starts a mine descent, as text.</summary>
     public static string MineKey => Ready ? KeyText(Assist.Config.MineKey) : "";
 
+    /// <summary>The key that starts the farm chores, as text.</summary>
+    public static string FarmKey => Ready ? KeyText(Assist.Config.FarmKey) : "";
+
     /// <summary>Add a tab after Junimotone's own. A tab with the same name replaces the earlier one.</summary>
     public static void AddTab(AddonTab tab)
     {

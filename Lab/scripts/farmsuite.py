@@ -1,0 +1,726 @@
+#!/usr/bin/env python3
+"""The in-game farming suite: every farm chore, run in the real game, and checked against the ground itself.
+
+    farmsuite.py plan  [--speed N] [--only text] [--join] <name>   write the lab plan, print its path
+                                                          (--join: for a farmhand's game, with a plan for the host's)
+    farmsuite.py check [--only text] <name>               read the lab's results; pass or fail per check; exit 1 if any fail
+    farmsuite.py list                                     the cases and what each one checks
+
+farm-suite.sh runs the lot. Each case builds a patch of ground from a little map (the letters are listed in
+Lab/Farming.cs), hands over tools and seeds, marks fields, and presses the farming key. The checks read what
+the lab wrote down afterwards: the ground as it is, the backpack, and how often each tool was really used.
+They don't take the mod's word for anything except what it said to the player.
+"""
+import json, os, sys
+
+S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
+PARSNIP, BEAN, MELON, CAULI, FERT, SNACK = '(O)472', '(O)473', '(O)479', '(O)474', '(O)368', '(O)403'
+DEBRIS = 'xstgpYyMLB'      # weeds, stone, twig, grass, sapling, tree, tree stump, large stump, log, boulder
+KEPT = 'CfPKAUZ'           # chest, fence, path, sprinkler, scarecrow, fruit tree, tapped tree
+
+CASES = []
+
+
+def case(group, name, plot, checks, fields=(), **options):
+    CASES.append(dict(group=group, name=name, plot=list(plot), fields=list(fields), checks=checks, options=options))
+
+
+# ---------------------------------------------------------------- reading a result
+def cells(grid, letters):
+    return {(x, y) for y, row in enumerate(grid) for x, c in enumerate(row) if c in letters}
+
+
+def rect(field):
+    x, y, w, h = (int(n) for n in field.split(','))
+    return {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
+
+
+def changed(r):
+    return {(x, y) for y, (a, b) in enumerate(zip(r['before'], r['after'])) for x, (c, d) in enumerate(zip(a, b)) if c != d}
+
+
+def tilled(r):
+    """Tiles that were bare or had debris on them and are soil now."""
+    return (cells(r['after'], 'ecRDT')) - cells(r['before'], 'ecRDTO')
+
+
+def planted(r):
+    return cells(r['after'], 'cT') - cells(r['before'], 'cT')
+
+
+def dry(r):
+    return cells(r['wet'], '0')
+
+
+def note(r, text):
+    return any(text in n for n in r['notes'])
+
+
+def show(tiles):
+    return ' '.join(f'{x},{y}' for x, y in sorted(tiles, key=lambda t: (t[1], t[0]))[:12]) + (' ...' if len(tiles) > 12 else '')
+
+
+# ---------------------------------------------------------------- checks (each returns None, or what's wrong)
+def done(r):
+    if r['note'] is not None:
+        return f"the lab had to end it ({r['note']})"
+    if not r['ended'].startswith('Farming done'):
+        return f"it said: {r['ended']}"
+
+
+def stopped(text):
+    def check(r):
+        if r['note'] is not None:
+            return f"the lab had to end it ({r['note']})"
+        if not r['ended'].startswith(text):
+            return f"it said: {r['ended']}"
+    return check
+
+
+def unchanged(r):
+    if r['before'] != r['after']:
+        return f"changed: {show(changed(r))}"
+
+
+def unchanged_outside(*fields):
+    def check(r):
+        inside = set().union(*(rect(f) for f in fields)) if fields else set()
+        out = changed(r) - inside
+        if out:
+            return f"changed outside the fields: {show(out)}"
+    return check
+
+
+def unchanged_in(*fields):
+    def check(r):
+        hit = changed(r) & set().union(*(rect(f) for f in fields))
+        if hit:
+            return f"changed: {show(hit)}"
+    return check
+
+
+def none_left(letters, *fields):
+    def check(r):
+        left = cells(r['after'], letters)
+        if fields:
+            left &= set().union(*(rect(f) for f in fields))
+        if left:
+            return f"still there: {show(left)}"
+    return check
+
+
+def still_there(letters):
+    def check(r):
+        gone = cells(r['before'], letters) - cells(r['after'], letters)
+        if gone:
+            return f"gone or changed: {show(gone)}"
+        moved = {t for t in cells(r['before'], letters) if r['before'][t[1]][t[0]] != r['after'][t[1]][t[0]]}
+        if moved:
+            return f"changed: {show(moved)}"
+    return check
+
+
+def count_is(what, fn, want):
+    def check(r):
+        got = fn(r)
+        if callable(want):
+            if not want(got):
+                return f"{what}: {got}"
+        elif got != want:
+            return f"{what}: {got}, expected {want}"
+    return check
+
+
+def tilled_is(tiles):
+    def check(r):
+        got = tilled(r)
+        if got != set(tiles):
+            return f"dug {show(got)}; expected {show(set(tiles))}"
+    return check
+
+
+def tilled_count(n):
+    return count_is('tiles dug', lambda r: len(tilled(r)), n)
+
+
+def planted_count(n):
+    return count_is('tiles planted', lambda r: len(planted(r)), n)
+
+
+def all_wet(r):
+    if dry(r):
+        return f"dry: {show(dry(r))}"
+
+
+def all_planted(*fields):
+    def check(r):
+        empty = set().union(*(rect(f) for f in fields)) - cells(r['after'], 'cT')
+        if empty:
+            return f"not planted: {show(empty)}"
+    return check
+
+
+def pack(item, want):
+    return count_is(f'{item} in the backpack changed by', lambda r: r['pack'].get(item, 0), want)
+
+
+def pack_same(r):
+    if r['pack']:
+        return f"the backpack changed: {r['pack']}"
+
+
+def said(text):
+    def check(r):
+        if not note(r, text):
+            return f"it didn't say '{text}'; it said: {r['notes']}"
+    return check
+
+
+def no_tool_use(*kinds):
+    def check(r):
+        used = {k: r[k] for k in kinds if r[k]}
+        if used:
+            return f"used: {used}"
+    return check
+
+
+def nothing_dropped(r):
+    if r['onTheGround']:
+        return f"{r['onTheGround']} things lying on the ground"
+
+
+def toolbar_back(r):
+    if not r['rowsRestored']:
+        return "the toolbar wasn't turned back to the row it started on"
+
+
+def no_waste(r):
+    if r['wasted']:
+        return f"{r['wasted']} waterings on a tile that didn't need one"
+
+
+def marks_read_back(r):
+    want = sorted(r['_fields'])
+    if sorted(r['marksRead']) != want:
+        return f"read back {r['marksRead']}, marked {want}"
+    if not r['marksSaved'].startswith(r['place'] + '='):
+        return f"saved as: {r['marksSaved']!r}"
+
+
+def trellis_reachable(r):
+    """Every trellis crop (which can't be walked through) has open ground next to it that can be walked to from outside the plot."""
+    after = r['after']
+    h, w = len(after), len(after[0])
+    blocked = cells(after, 'T' + DEBRIS + KEPT + 'O?')
+    seen, todo = set(), [(-1, -1)]
+    while todo:
+        x, y = todo.pop()
+        if (x, y) in seen or (x, y) in blocked or not (-1 <= x <= w and -1 <= y <= h):
+            continue
+        seen.add((x, y))
+        todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    shut = {(x, y) for (x, y) in cells(after, 'T') if not any((x + dx, y + dy) in seen for dx in (-1, 0, 1) for dy in (-1, 0, 1))}
+    if shut:
+        return f"can't be got to: {show(shut)}"
+
+
+def kinds_together(r):
+    """Along each row, each kind of seed is in one run of tiles (not mixed in with another)."""
+    for y in range(len(r['after'])):
+        row = [r['crops'].get(f'{x},{y}') for x in range(len(r['after'][0]))]
+        row = [k for k in row if k]
+        runs = [k for i, k in enumerate(row) if i == 0 or row[i - 1] != k]
+        if len(runs) != len(set(runs)):
+            return f"row {y}: {row}"
+
+
+def one_trip_beats_tile_by_tile(r):
+    """Walking, against the plain way: one pass per job, standing at every tile in turn, back and forth along the rows."""
+    def serpentine(tiles):
+        if not tiles:
+            return 0
+        order = []
+        for y in sorted({t[1] for t in tiles}):
+            xs = sorted(t[0] for t in tiles if t[1] == y)
+            order += [(x, y) for x in (xs if len(order) % 2 == 0 or not order or order[-1][0] <= xs[0] else reversed(xs))]
+        at, total = (-1, -1), 0
+        for t in order:
+            total += max(abs(t[0] - at[0]), abs(t[1] - at[1]))
+            at = t
+        return total
+    before, after = r['before'], r['after']
+    jobs = [cells(before, 'RD'), cells(before, DEBRIS), tilled(r), planted(r), cells(after, 'cTRO') - cells(before, 'cTRO') | (cells(before, 'cTO') & cells(r['wet'], '1'))]
+    plain = sum(serpentine(j) for j in jobs)
+    r['_plain'] = plain
+    if r['walked'] >= plain:
+        return f"walked {r['walked']} tiles; tile by tile would be {plain}"
+
+
+# ---------------------------------------------------------------- the cases
+BASIC = 'can,hoe,scythe,pickaxe,axe'
+
+# --- Fields: clearing and digging only ever happen inside a marked field
+WILD = ['xs.tg..x.s',
+        '.x.s.x.t.g',
+        't.g.x.s.x.',
+        '..........']
+case('Fields', 'only inside the field', WILD, fields=['0,0,5,3'], Give=f'{PARSNIP}*15', checks=[
+    ('it finishes', done),
+    ('nothing outside the field is touched (debris and bare ground right beside it)', unchanged_outside('0,0,5,3')),
+    ('the debris inside the field is gone', none_left(DEBRIS, '0,0,5,3')),
+    ('the whole field is planted', all_planted('0,0,5,3')),
+    ('15 seeds used', pack(PARSNIP, -15)),
+    ('the marks read back from the save data as they were made', marks_read_back),
+])
+case('Fields', 'no field marked', WILD, Give=f'{PARSNIP}*15', checks=[
+    ('it finishes', done),
+    ('nothing is cleared or dug anywhere', unchanged),
+    ('the hoe, axe and pickaxe are never used', no_tool_use('hoeUses', 'axeUses', 'pickUses')),
+    ('no seed is used', pack_same),
+    ('it says marking a field is how to get new ground', said('mark a field')),
+])
+case('Fields', 'two fields', WILD, fields=['0,0,3,2', '6,1,4,2'], Give=f'{PARSNIP}*40', checks=[
+    ('it finishes', done),
+    ('nothing outside the two fields is touched', unchanged_outside('0,0,3,2', '6,1,4,2')),
+    ('both fields are planted', all_planted('0,0,3,2', '6,1,4,2')),
+    ('14 seeds used, 26 kept', pack(PARSNIP, -14)),
+    ('it says seeds are left over', said('seeds left over')),
+    ('both marks read back from the save data', marks_read_back),
+])
+
+case('Fields', 'marked the way the player marks them', WILD, Give=f'{PARSNIP}*40',
+     Mark=['drag:4,2,0,0', 'drag:6,1,9,2', 'drag:1,1,2,1', 'drag:7,3,9,3', 'remove:8,3'], checks=[
+    ('marking mode starts', lambda r: None if r['markingBegan'] else 'it did not start'),
+    ('a drag from the bottom right to the top left is the same field; one inside a field adds nothing; the action button removes one',
+     lambda r: None if sorted(r['marksRead']) == ['0,0,5,3', '6,1,4,2'] else f"fields: {r['marksRead']}"),
+    ('it finishes', done),
+    ('nothing outside the two fields is touched', unchanged_outside('0,0,5,3', '6,1,4,2')),
+    ('both fields are planted', all_planted('0,0,5,3', '6,1,4,2')),
+])
+
+# --- Clear: everything in a field that the tools can break; all of a field or none of it
+case('Clear', 'weeds, stones, twigs, grass, saplings', ['xstgp', 'gxstp', '.....'], fields=['0,0,5,3'], checks=[
+    ('it finishes', done),
+    ('all of it is gone', none_left(DEBRIS)),
+    ('the fibre, stone and wood it made are picked up', nothing_dropped),
+    ('with no seeds, nothing is dug', tilled_count(0)),
+    ('the hoe is never used', no_tool_use('hoeUses')),
+])
+case('Clear', 'trees, a large stump, a log and a boulder (steel tools)', ['Y..M..L..B..Y', '.............', '.............'], fields=['0,0,13,3'],
+     Tools='can,hoe,scythe,pickaxe2,axe2', Ticks=20000, Margin=7, checks=[
+    ('it finishes', done),
+    ('all of it is gone, the trees\' stumps too', none_left(DEBRIS)),
+    ('the wood and stone are picked up', nothing_dropped),
+])
+case('Clear', 'things the player placed are never touched', ['xCxfx', 'xPxKx', 'xAxUx', 'x.Z.x'], fields=['0,0,5,4'], checks=[
+    ('it finishes', done),
+    ('the chest, fence, path, sprinkler, scarecrow, fruit tree and tapped tree are as they were', still_there(KEPT)),
+    ('the weeds around them are gone', none_left('x')),
+    ('it says what it left alone', said('left alone in the fields')),
+])
+case('Clear', 'a boulder and a plain pickaxe: that field is not started', ['xsx.B.....xsx', 'x.x.......x.x'], fields=['0,0,6,2', '9,0,4,2'], Give=f'{PARSNIP}*8', checks=[
+    ('it finishes', done),
+    ('the field with the boulder is exactly as it was: not one weed cut', unchanged_in('0,0,6,2')),
+    ('the other field is cleared and planted', all_planted('9,0,4,2')),
+    ('it says the boulder needs a steel pickaxe', said('boulder in it, and it needs a steel pickaxe')),
+])
+case('Clear', 'stones and no pickaxe: the field is not started', ['xsx', 'x.x'], fields=['0,0,3,2'], Tools='can,hoe,scythe,axe', Give=f'{PARSNIP}*6', checks=[
+    ('it finishes', done),
+    ('nothing in the field is touched', unchanged),
+    ('no seed is used', pack_same),
+    ('it says there is no pickaxe', said("stone in it, and there's no pickaxe")),
+])
+case('Clear', 'a large stump and a plain axe: the field is not started', ['x.M..x', 'x....x'], fields=['0,0,6,2'], checks=[
+    ('it finishes', done),
+    ('nothing in the field is touched', unchanged),
+    ('it says the stump needs a copper axe', said('stump in it, and it needs a copper axe')),
+])
+case('Clear', 'a large stump and a copper axe', ['x.M..x', 'x....x'], fields=['0,0,6,2'], Tools='can,hoe,scythe,pickaxe,axe1', Ticks=12000, checks=[
+    ('it finishes', done),
+    ('the stump and the weeds are gone', none_left(DEBRIS)),
+])
+
+# --- Till: only as many tiles as the leftover seeds need
+case('Till', 'as many tiles as seeds', ['......'] * 4, fields=['0,0,6,4'], Give=f'{PARSNIP}*7', checks=[
+    ('it finishes', done),
+    ('7 tiles dug: the row nearest the farmer, then the first of the next', tilled_is([(x, 0) for x in range(6)] + [(0, 1)])),
+    ('7 hoe swings: one a tile, none wasted', count_is('hoe swings', lambda r: r['hoeUses'], 7)),
+    ('all 7 planted and watered', planted_count(7)),
+    ('watered', all_wet),
+    ('7 seeds used', pack(PARSNIP, -7)),
+])
+case('Till', 'where the sprinkler reaches first', ['.......', '.......', '...K...', '.......', '.......'], fields=['0,0,7,5'], Give=f'{PARSNIP}*4', checks=[
+    ('it finishes', done),
+    ('the four tiles the sprinkler waters are the ones dug', tilled_is([(3, 1), (2, 2), (4, 2), (3, 3)])),
+    ('the sprinkler is untouched', still_there('K')),
+])
+case('Till', 'grows the soil that is there', ['......', '......', '..ww..', '......', '......'], fields=['0,0,6,5'], Give=f'{PARSNIP}*5', checks=[
+    ('it finishes', done),
+    ('5 tiles dug', tilled_count(5)),
+    ('every one touches the old soil, the row above it first',
+     lambda r: None if {(1, 1), (2, 1), (3, 1), (4, 1)} <= tilled(r) and all(1 <= x <= 4 and 1 <= y <= 3 for x, y in tilled(r)) else f"dug {show(tilled(r))}"),
+])
+case('Till', 'empty soil is filled before any is dug', ['eeee..', '......'], fields=['0,0,6,2'], Give=f'{PARSNIP}*6', checks=[
+    ('it finishes', done),
+    ('only 2 tiles dug for 6 seeds, with 4 tiles of soil empty', tilled_count(2)),
+    ('all 6 planted', planted_count(6)),
+])
+case('Till', 'ground that cannot be dug (the town square)', ['...', '...'], fields=['0,0,3,2'], Give=f'{PARSNIP}*6', Undiggable=True, Place='Town', checks=[
+    ('it finishes', done),
+    ('nothing changes', unchanged),
+    ('the hoe is never used', no_tool_use('hoeUses')),
+    ('it says the seeds are left over', said('seeds left over')),
+])
+case('Till', 'around what the player placed', ['.C.f.', '.P.K.', '.A.U.'], fields=['0,0,5,3'], Give=f'{PARSNIP}*15', checks=[
+    ('it finishes', done),
+    ('the nine free tiles are dug and planted', all_planted('0,0,1,3', '2,0,1,3', '4,0,1,3')),
+    ('what was placed is as it was', still_there(KEPT)),
+    ('9 seeds used', pack(PARSNIP, -9)),
+])
+case('Till', 'digging switched off', ['....', '....'], fields=['0,0,4,2'], Give=f'{PARSNIP}*4', Config={'Farming.Till': 'false'}, checks=[
+    ('it finishes', done),
+    ('nothing changes', unchanged),
+    ('the hoe is never used', no_tool_use('hoeUses')),
+])
+
+# --- Plant
+case('Plant', 'fills empty soil, never more than the seeds held', ['eeee', 'eeee'], Give=f'{PARSNIP}*5', checks=[
+    ('it finishes', done),
+    ('5 planted, 3 left empty', planted_count(5)),
+    ('5 seeds used', pack(PARSNIP, -5)),
+    ('with no field marked, nothing is dug', no_tool_use('hoeUses')),
+    ('what was planted is watered', lambda r: None if not (planted(r) & dry(r)) else f"dry: {show(planted(r) & dry(r))}"),
+])
+case('Plant', 'fertilizer goes down first', ['eeeeee'], Give=f'{PARSNIP}*6,{FERT}*6', checks=[
+    ('it finishes', done),
+    ('all 6 planted', planted_count(6)),
+    ('all 6 fertilized', count_is('tiles with fertilizer', lambda r: r['fertilized'], 6)),
+    ('6 seeds and 6 fertilizer used', lambda r: None if r['pack'] == {PARSNIP: -6, FERT: -6} else f"backpack: {r['pack']}"),
+])
+case('Plant', 'seeds out of season are left alone', ['eeee'], Give=f'{MELON}*4', checks=[
+    ('it finishes', done),
+    ('nothing planted', planted_count(0)),
+    ('the seeds are still in the backpack', pack_same),
+])
+case('Plant', 'trellis crops stay reachable', ['eeeee'] * 5, Give=f'{BEAN}*25', checks=[
+    ('it finishes', done),
+    ('every other row is planted, the rows between left to walk in',
+     lambda r: None if cells(r['after'], 'T') == {(x, y) for x in range(5) for y in (0, 2, 4)} else f"planted {show(cells(r['after'], 'T'))}"),
+    ('every trellis crop can be walked up to', trellis_reachable),
+    ('all of them are watered', lambda r: None if not (cells(r['after'], 'T') & dry(r)) else f"dry: {show(cells(r['after'], 'T') & dry(r))}"),
+])
+case('Plant', 'kinds of seed kept together', ['eeeeeeee', 'eeeeeeee'], Give=f'{PARSNIP}*6,{CAULI}*6', checks=[
+    ('it finishes', done),
+    ('12 planted', planted_count(12)),
+    ('each kind is in one run along a row, not mixed', kinds_together),
+])
+case('Plant', 'planting switched off', ['eeee'], Give=f'{PARSNIP}*4', Config={'Farming.Plant': 'false'}, checks=[
+    ('it finishes', done),
+    ('nothing planted', planted_count(0)),
+    ('the seeds are still in the backpack', pack_same),
+])
+
+# --- Water
+THIRSTY = ['uuuuuu', 'uuwwuu', 'uuuuuu', '......', 'uu..uu']
+case('Water', 'every crop, none twice', THIRSTY, checks=[
+    ('it finishes', done),
+    ('every crop is wet', all_wet),
+    ('20 waterings for 20 dry crops', count_is('waterings', lambda r: r['waterings'], 20)),
+    ('none on a tile that was already wet', no_waste),
+    ('the can is 20 down', count_is('water left', lambda r: r['canLeft'], 20)),
+])
+case('Water', 'fills the can when it runs dry', ['uuuuuu', 'uuuuuu'], CanWater=3, Ticks=20000, checks=[
+    ('it finishes', done),
+    ('every crop is wet', all_wet),
+    ('the can was filled', count_is('refills', lambda r: r['refills'], lambda n: n >= 1)),
+    ('12 waterings, none wasted', lambda r: None if r['waterings'] == 12 and not r['wasted'] else f"{r['waterings']} waterings, {r['wasted']} wasted"),
+])
+case('Water', 'no water in reach', ['uuuu', 'uuuu'], CanWater=3, Fence=True, checks=[
+    ('it finishes rather than waiting for water', done),
+    ('the 3 waterings in the can are used, and no more', count_is('wet crops', lambda r: len(cells(r['wet'], '1')), 3)),
+    ('it says there is no water in reach', said('no water in reach')),
+])
+case('Water', 'what is already wet is skipped', ['wwwww', 'wwKww', 'wwwww'], checks=[
+    ('it finishes', done),
+    ('the can is never used', count_is('waterings', lambda r: r['waterings'], 0)),
+    ('it says nothing needed doing', lambda r: None if 'nothing needed doing' in r['ended'] else r['ended']),
+])
+case('Water', 'garden pots', ['OuO', 'u.u', 'OuO'], checks=[
+    ('it finishes', done),
+    ('every pot and crop is wet', all_wet),
+    ('8 waterings, none wasted', lambda r: None if r['waterings'] == 8 and not r['wasted'] else f"{r['waterings']} waterings, {r['wasted']} wasted"),
+])
+case('Water', 'crops outside any field are still watered', ['uuu....', 'uuu....'], fields=['4,0,3,2'], checks=[
+    ('it finishes', done),
+    ('the crops outside the field are wet', all_wet),
+    ('the field itself, with no seeds to put in it, is left bare', unchanged_in('4,0,3,2')),
+])
+case('Water', 'watering switched off', ['uuuu'], Config={'Farming.Water': 'false'}, checks=[
+    ('it finishes', done),
+    ('the can is never used', count_is('waterings', lambda r: r['waterings'], 0)),
+])
+
+# --- Harvest
+case('Harvest', 'every ripe crop, into the backpack', ['RRRR', 'RRRR'], checks=[
+    ('it finishes', done),
+    ('all 8 are picked', none_left('R')),
+    ('8 parsnips in the backpack', pack('(O)24', 8)),
+    ('nothing is left lying on the ground', nothing_dropped),
+])
+case('Harvest', 'crops that grow back are left standing', ['GGG'], checks=[
+    ('it finishes', done),
+    ('all 3 are picked', none_left('R')),
+    ('the plants are still there', count_is('plants', lambda r: len(cells(r['after'], 'c')), 3)),
+    ('blueberries in the backpack', pack('(O)258', lambda n: n >= 9)),
+    ('nothing is left lying on the ground', nothing_dropped),
+])
+case('Harvest', 'crops that need the scythe', ['SSSS', 'SSSS'], checks=[
+    ('it finishes', done),
+    ('all 8 are cut', none_left('R')),
+    ('wheat in the backpack', pack('(O)262', lambda n: n >= 8)),
+    ('nothing is left lying on the ground (a scythed crop falls there first)', nothing_dropped),
+])
+case('Harvest', 'scythe crops with no scythe', ['SSRR'], Tools='can,hoe,pickaxe,axe', checks=[
+    ('it finishes', done),
+    ('the wheat is left standing', count_is('ripe crops left', lambda r: cells(r['after'], 'R'), {(0, 0), (1, 0)})),
+    ('the parsnips are picked', pack('(O)24', 2)),
+    ('it says the crops need a scythe', said('they need a scythe')),
+])
+case('Harvest', 'a full backpack', ['RRRR'], FullPack=True, checks=[
+    ('it finishes', done),
+    ('the crops are left where they are', unchanged),
+    ('nothing is dropped on the ground', nothing_dropped),
+    ('it says the backpack is full', said('backpack is full')),
+])
+case('Harvest', 'flowers left for the bees', ['FFRR'], Config={'Farming.LeaveFlowers': 'true'}, checks=[
+    ('it finishes', done),
+    ('the tulips are still standing', count_is('ripe crops left', lambda r: cells(r['after'], 'R'), {(0, 0), (1, 0)})),
+    ('the parsnips are picked', pack('(O)24', 2)),
+])
+case('Harvest', 'flowers picked when not asked to leave them', ['FFRR'], checks=[
+    ('it finishes', done),
+    ('everything is picked', none_left('R')),
+])
+case('Harvest', 'dead crops are cleared away', ['DDDD'], checks=[
+    ('it finishes', done),
+    ('the soil is empty', lambda r: None if r['after'] == ['eeee'] else r['after']),
+])
+case('Harvest', 'picked and planted again in one go', ['RRRRRR'], Give=f'{PARSNIP}*6', checks=[
+    ('it finishes', done),
+    ('6 parsnips in, 6 seeds out', lambda r: None if r['pack'] == {'(O)24': 6, PARSNIP: -6} else f"backpack: {r['pack']}"),
+    ('all 6 tiles have a young crop', lambda r: None if r['after'] == ['cccccc'] else r['after']),
+])
+case('Harvest', 'harvest switched off', ['RRRR'], Config={'Farming.Harvest': 'false'}, checks=[
+    ('it finishes', done),
+    ('nothing is picked', unchanged),
+])
+
+# --- Everything at once
+OVERGROWN = ['xs.tgx.s',
+             '.xgs.tx.',
+             'tx.Yx.sg',
+             'sg.x.tpx',
+             'x.tsg.xt']
+case('Everything', 'an overgrown field: cleared, dug, planted and watered in one go', OVERGROWN, fields=['0,0,8,5'], Give=f'{PARSNIP}*40,{SNACK}*20', Ticks=30000, checks=[
+    ('it finishes', done),
+    ('nothing wild is left', none_left(DEBRIS)),
+    ('all 40 tiles are planted', all_planted('0,0,8,5')),
+    ('all 40 are watered', all_wet),
+    ('40 seeds used', pack(PARSNIP, -40)),
+    ('one hoe swing a tile', count_is('hoe swings', lambda r: r['hoeUses'], 40)),
+    ('no watering wasted', no_waste),
+    ('less walking than doing it tile by tile, one job at a time', one_trip_beats_tile_by_tile),
+])
+case('Everything', 'a ripe field: picked, fertilized, planted again', ['RRRRRR'] * 4, Give=f'{PARSNIP}*24,{FERT}*24', Ticks=20000, checks=[
+    ('it finishes', done),
+    ('24 parsnips picked', pack('(O)24', 24)),
+    ('all 24 tiles have a young crop', lambda r: None if r['after'] == ['cccccc'] * 4 else r['after']),
+    ('all 24 fertilized', count_is('tiles with fertilizer', lambda r: r['fertilized'], 24)),
+    ('all 24 are wet', all_wet),
+    ('less walking than doing it tile by tile, one job at a time', one_trip_beats_tile_by_tile),
+])
+
+# --- Safety
+BIG = ['uuuuuu'] * 5
+case('Safety', 'eats when energy is low', ['uuuuuu', 'uuuuuu'], Energy=32, Give=f'{SNACK}*5', checks=[
+    ('it finishes', done),
+    ('it ate', pack(SNACK, lambda n: n < 0)),
+    ('every crop is wet', all_wet),
+])
+case('Safety', 'stops when energy is low and there is nothing to eat', BIG, Energy=24, checks=[
+    ('it stops, and says why', stopped('Farming stopped: energy is low')),
+    ('energy never goes under the limit by more than one swing', count_is('energy at the end', lambda r: r['endEnergy'], lambda e: e >= 12)),
+    ('some crops are left dry', count_is('dry crops', lambda r: len(dry(r)), lambda n: n > 0)),
+])
+case('Safety', 'eating switched off', BIG, Energy=24, Give=f'{SNACK}*5', Config={'Farming.EatFood': 'false'}, checks=[
+    ('it stops, and says why', stopped('Farming stopped: energy is low')),
+    ('the food is untouched', pack_same),
+])
+case('Safety', 'stops by the set time', BIG, StartTime=2400, checks=[
+    ('it stops, and says why', stopped("Farming stopped: it's getting late")),
+    ('nothing is watered', count_is('waterings', lambda r: r['waterings'], 0)),
+])
+case('Safety', "the player's movement keys take over", BIG, Act='steer@100:200', checks=[
+    ('while the keys are held it does not walk', count_is('pixels walked', lambda r: r['steerMoved'], lambda d: d <= 8)),
+    ('and uses no tool (but for a swing already begun)', count_is('tool uses', lambda r: r['steerUses'], lambda n: n <= 1)),
+    ('afterwards it carries on and finishes', done),
+    ('every crop is wet', all_wet),
+])
+for what, act, text in [('the farming key', 'stop', 'Farming stopped'), ('Esc', 'esc', 'Farming stopped'), ('a menu opening', 'menu', 'Farming stopped: a menu opened'),
+                        ('being hurt', 'hurt', 'Farming stopped: you were hurt')]:
+    case('Safety', f'{what} stops it', BIG, Act=f'{act}@150', checks=[
+        ('it stops, and says why', stopped(text)),
+        ('within a tenth of a second', count_is('ticks', lambda r: r['ticks'], lambda t: t <= 156)),
+        ('some crops are left dry', count_is('dry crops', lambda r: len(dry(r)), lambda n: n > 0)),
+    ])
+
+case('Safety', "one of the game's message boxes is clicked away", BIG, Act='message@150', checks=[
+    ('it carries on and finishes (a first geode or a lost book brings one up)', done),
+    ('every crop is wet', all_wet),
+])
+case('Safety', 'a question from the game stops it', BIG, Act='question@150', checks=[
+    ('it stops, and says why', stopped('Farming stopped: the game is asking you something')),
+    ('some crops are left dry', count_is('dry crops', lambda r: len(dry(r)), lambda n: n > 0)),
+])
+
+# --- Layouts
+case('Layouts', 'tools, seeds and food on three rows of the backpack', ['xs.t', '.x.s', 't..x'], fields=['0,0,4,3'], Give=f'{PARSNIP}*12,{FERT}*12,{SNACK}*5', Spread=True, Ticks=30000, checks=[
+    ('it finishes', done),
+    ('the field is cleared and planted', all_planted('0,0,4,3')),
+    ('fertilized', count_is('tiles with fertilizer', lambda r: r['fertilized'], 12)),
+    ('watered', all_wet),
+    ('the toolbar is back on the row it started on', toolbar_back),
+])
+case('Layouts', 'crops walled off', ['fffff..uu', 'fuuuf..uu', 'fffff....'], checks=[
+    ('it finishes', done),
+    ('the crops that can be got to are wet', lambda r: None if not (dry(r) - {(1, 1), (2, 1), (3, 1)}) else f"dry: {show(dry(r))}"),
+    ('the walled-off ones are left, and the fence with them', lambda r: None if dry(r) == {(1, 1), (2, 1), (3, 1)} and r['before'] == r['after'] else f"dry: {show(dry(r))}"),
+    ('it says 3 tiles could not be reached', said("3 tiles couldn't be reached")),
+])
+case('Layouts', 'two patches apart', ['uu..........uu', 'uu..........uu'], checks=[
+    ('it finishes', done),
+    ('every crop is wet', all_wet),
+    ('8 waterings, none wasted', lambda r: None if r['waterings'] == 8 and not r['wasted'] else f"{r['waterings']} waterings, {r['wasted']} wasted"),
+])
+case('Layouts', 'the greenhouse', ['uue', 'uue'], Place='Greenhouse', Give=f'{MELON}*2', checks=[
+    ('it finishes', done),
+    ('it is the greenhouse', lambda r: None if r['place'] == 'Greenhouse' else r['place']),
+    ('seeds out of season outdoors are planted here', planted_count(2)),
+    ('everything is wet', all_wet),
+])
+
+case('Layouts', 'an upgraded hoe and can still work one tile at a time', ['....', '....', 'uuuu'], fields=['0,0,4,2'], Give=f'{PARSNIP}*5',
+     Tools='can3,hoe3,scythe,pickaxe,axe', checks=[
+    ('it finishes (a gold hoe or can waits to be let go of: it must not stand there charging)', done),
+    ('5 tiles dug for 5 seeds, not a row at a swing', tilled_count(5)),
+    ('5 hoe swings', count_is('hoe swings', lambda r: r['hoeUses'], 5)),
+    ('everything planted is watered, and the crops that were dry', all_wet),
+    ('9 waterings: one a tile, none wasted', lambda r: None if r['waterings'] == 9 and not r['wasted'] else f"{r['waterings']} waterings, {r['wasted']} wasted"),
+])
+
+
+# ---------------------------------------------------------------- plan, check, list
+def label(c):
+    return f"{c['group']}: {c['name']}"
+
+
+def chosen(only):
+    """The cases whose name has the text in it (several texts can be given, with | between them)."""
+    wanted = [text.strip().lower() for text in only.split('|') if text.strip()]
+    return [c for c in CASES if not wanted or any(text in label(c).lower() for text in wanted)]
+
+
+def plan(name, speed, only, join=False):
+    scenarios = []
+    for c in chosen(only):
+        sc = dict(Name=label(c), Kind='farming', Ticks=8000, Plot=c['plot'], Fields=c['fields'], Tools=BASIC, Verbose=name.startswith('v'))
+        sc.update(c['options'])
+        scenarios.append(sc)
+    path = f'{S}/lab/plans/{name}.json'
+    json.dump(dict(Out=f'{S}/lab/out/{name}.jsonl', Trace=f'{S}/lab/out/{name}.trace', Speed=speed, DrawEvery=30, Join='127.0.0.1' if join else '', Scenarios=scenarios),
+              open(path, 'w'), indent=1)
+    if join:
+        # The host's copy of the game (which has no Junimotone): it holds the clock in the morning.
+        host = dict(Out=f'{S}/lab/out/{name}-host.jsonl', Ready=f'{S}/lab/out/{name}.ready', Speed=speed, DrawEvery=30, Season='spring', Day=5, ClockStop=700)
+        json.dump(host, open(f'{S}/lab/plans/{name}-host.json', 'w'), indent=1)
+    print(path)
+
+
+def check(name, only):
+    results = {}
+    path = f'{S}/lab/out/{name}.jsonl'
+    if os.path.exists(path):
+        for line in open(path):
+            r = json.loads(line)
+            if r.get('kind') == 'farming':
+                results[r['name']] = r
+    passed = failed = 0
+    group = None
+    for c in chosen(only):
+        if c['group'] != group:
+            group = c['group']
+            print(f'\n{group}')
+        r = results.get(label(c))
+        if r is None:
+            print(f"  FAIL  {c['name']}: the game gave no result for it")
+            failed += len(c['checks'])
+            continue
+        r['_fields'] = c['fields']
+        said_by_mod = r['said']
+        lying = f", {r['onTheGround']} things left lying" if r['onTheGround'] else ''
+        print(f"  {c['name']}  ({r['ticks'] / 60:.0f}s of game time, {r['walked']:.0f} tiles walked, {r['energyUsed']:.0f} energy{lying})")
+        wrongs = 0
+        for text, fn in c['checks']:
+            try:
+                wrong = fn(r)
+            except Exception as e:      # a check that can't read the result has failed
+                wrong = f'{type(e).__name__}: {e}'
+            if wrong is None:
+                passed += 1
+                print(f'    pass  {text}')
+            else:
+                wrongs += 1
+                print(f'    FAIL  {text}\n            {wrong}')
+        failed += wrongs
+        if '_plain' in r:
+            print(f"          (walked {r['walked']:.0f} tiles; tile by tile, one job at a time: {r['_plain']})")
+        if wrongs or os.environ.get('FARM_VERBOSE'):
+            print(f"          ended: {r['ended']} {r['notes']}\n          mod's own count: {said_by_mod}")
+            for a, b, w in zip(r['before'], r['after'], r['wet']):
+                print(f'          {a}  ->  {b}   {w}')
+    print(f"\n{passed} checks passed, {failed} failed, in {len(chosen(only))} cases.")
+    return 1 if failed else 0
+
+
+def listing():
+    group = None
+    for c in CASES:
+        if c['group'] != group:
+            group = c['group']
+            print(f'\n{group}')
+        print(f"  {c['name']}")
+        for text, _ in c['checks']:
+            print(f'      {text}')
+    print(f"\n{len(CASES)} cases, {sum(len(c['checks']) for c in CASES)} checks.")
+
+
+if __name__ == '__main__':
+    args = sys.argv[1:]
+    if not args or args[0] not in ('plan', 'check', 'list'):
+        sys.exit(__doc__)
+    verb, args = args[0], args[1:]
+    speed, only, join = 8, '', False
+    while args and args[0].startswith('--'):
+        opt = args.pop(0)
+        if opt == '--speed':
+            speed = int(args.pop(0))
+        elif opt == '--only':
+            only = args.pop(0)
+        elif opt == '--join':
+            join = True
+    if verb == 'list':
+        listing()
+    elif verb == 'plan':
+        plan(args[0], speed, only, join)
+    else:
+        sys.exit(check(args[0], only))

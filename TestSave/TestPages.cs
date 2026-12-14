@@ -14,6 +14,7 @@ internal static class TestPages
         // In a test save the tools get a tab each, so neither set is hidden below the other.
         Addons.AddTab(new AddonTab("test-fishing", "Fishing tests", "(O)166", title => !title && TestSave.IsActive, Fishing));
         Addons.AddTab(new AddonTab("test-combat", "Combat tests", "(O)766", title => !title && TestSave.IsActive, Combat));
+        Addons.AddTab(new AddonTab("test-farming", "Farming tests", "(O)472", title => !title && TestSave.IsActive, Farming));
         // Anywhere else: how to get a test save.
         Addons.AddTab(new AddonTab("test", "Test save", "(O)166", title => title || !TestSave.IsActive, page =>
         {
@@ -66,6 +67,35 @@ internal static class TestPages
         page.Slider("Fishing level", 0, 10, 1, () => TestTools.GetSkill(Farmer.fishingSkill), v => TestTools.SetSkill(Farmer.fishingSkill, v), v => v.ToString(),
             "Sets your Fishing skill. Higher levels make the green bar taller.");
         page.Note("For monsters, see the Combat tests tab (the slime).");
+    }
+
+    private static void Farming(IAddonPage page)
+    {
+        TestTools tools = TestAddon.Tools;
+
+        page.Header("Farming tests");
+        page.Button("Go to the farm", () => { page.CloseMenu(); tools.GoToFarm(); },
+            "Warps you to the front of the farmhouse.");
+        page.Button("Farm kit", () =>
+        {
+            TestSave.GiveFarmKit();
+            Game1.playSound("coin");
+            Game1.addHUDMessage(new HUDMessage("Backpack swapped for the farm kit") { noIcon = true });
+        }, "Empties your backpack and gives you what the farm chores use: a watering can, a hoe, a scythe, a steel pickaxe and a steel axe, 40 Parsnip Seeds, 10 Bean Starters (a trellis crop), 20 Basic Fertilizer and 20 Field Snacks. Also a plain pickaxe and axe: throw the steel ones away to see a field with a boulder or a large stump turned down.");
+        page.Button("Plant a test field", () =>
+        {
+            page.CloseMenu();
+            int built = tools.BuildPlot(TestTools.PlantedPlot);
+            Game1.addHUDMessage(new HUDMessage(built > 0 ? $"A test field, {built} tiles, to your right" : "No ground here that can be dug") { noIcon = true });
+        }, $"Puts a field on the open ground to your right: two rows of thirsty parsnips, a row of ripe ones, ripe blueberries (which grow back) and ripe wheat (which needs the scythe), and two rows of empty soil. Then press {Addons.FarmKey}.");
+        page.Button("Make an overgrown plot", () =>
+        {
+            page.CloseMenu();
+            int built = tools.BuildPlot(TestTools.OvergrownPlot);
+            Game1.addHUDMessage(new HUDMessage(built > 0 ? $"Overgrown ground, {built} tiles, to your right" : "No ground here that can be dug") { noIcon = true });
+        }, $"Puts weeds, stones, twigs, grass, saplings and two trees on the open ground to your right. Mark a field over it (Farming tab), then press {Addons.FarmKey} with seeds in your backpack: it clears the field, digs it, plants and waters.");
+        page.Button("Heal", tools.Heal, "Refill health and energy.");
+        page.Note("Both plots only use ground that can be dug and has nothing on it, so stand somewhere open.");
     }
 
     private static void Combat(IAddonPage page)

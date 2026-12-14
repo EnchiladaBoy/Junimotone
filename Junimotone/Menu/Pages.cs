@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Core;
+using Junimotone.Farming;
 using Junimotone.Mining;
 using Junimotone.People;
 using StardewModdingAPI;
@@ -86,6 +87,7 @@ internal static class Pages
             new("fishing", "Fishing", (b, p) => ItemTab(b, p, "(T)IridiumRod"), Fishing),
             new("combat", "Combat", (b, p) => ItemTab(b, p, "(W)4"), Combat),
             new("mining", "Mining", (b, p) => ItemTab(b, p, "(T)Pickaxe"), Mine),
+            new("farming", "Farming", (b, p) => ItemTab(b, p, "(T)WateringCan"), Farm),
         };
         // The list of where everyone is needs a farm to be loaded.
         if (!titleMode)
@@ -237,6 +239,7 @@ internal static class Pages
             page.Add(new ButtonRow(MinePilot.ActiveHere ? "Stop the descent" : "Start the descent", () =>
             {
                 menu.Close(playSound: false);
+                FarmPilot.Instance?.Stop("Farming stopped");
                 MinePilot.Instance?.Toggle();
             }), $"Goes down the Mines or the Skull Cavern for you, from the floor you're standing on. {Key(c.MineKey)} does the same as this button.\n\nIt walks, breaks rocks, fights, eats and takes ladders by itself. Your own movement keys take over while you hold them. {Key(c.MineKey)}, Esc or opening a menu stops it.\n\nYou need a pickaxe in your backpack, and a weapon if it's to fight. It can still get you knocked out: keep an eye on it.");
         }
@@ -338,17 +341,81 @@ internal static class Pages
             page.Note("Nobody to list yet.");
     }
 
+    private static void Farm(PageBuilder page)
+    {
+        ModConfig c = Assist.Config;
+        FarmingSettings f = c.Farming;
+        AssistMenu menu = page.Menu;
+        void Changed() => Assist.Changed();
+
+        page.Header("Farm chores");
+        if (!page.Menu.IsTitleMode)
+        {
+            page.Add(new ButtonRow(FarmPilot.ActiveHere ? "Stop farming" : "Start farming", () =>
+            {
+                menu.Close(playSound: false);
+                MinePilot.Instance?.Stop("Mine descent stopped");
+                FarmPilot.Instance?.Toggle();
+            }), $"Does the chores where you're standing: the farm, the greenhouse, the island farm. {Key(c.FarmKey)} does the same as this button.\n\nIt makes one trip over the field, and at each place it stands it picks what's ripe, clears, digs, plants and waters, with your own tools and seeds. Your own movement keys take over while you hold them. {Key(c.FarmKey)}, Esc or opening a menu stops it.");
+            int marked = FieldMarker.Instance?.Here.Count ?? 0;
+            page.Add(new ButtonRow("Mark a field", () =>
+            {
+                menu.Close(playSound: false);
+                FarmPilot.Instance?.Stop("Farming stopped");
+                FieldMarker.Instance?.Begin();
+            }), "Closes this menu and lets you mark where to farm: drag a rectangle over the ground to add a field, press the action button (right-click) on a field to remove it, Esc when you're done. With a controller, hold the tool button and walk from one corner to the other.\n\nClearing and digging only ever happen inside a field you've marked, so nothing you've built or set aside is touched. Soil that's already tilled is watered, picked and replanted wherever it is.\n\nFields are saved with your save file." + (marked == 0 ? "" : marked == 1 ? "\n\n1 field is marked here." : $"\n\n{marked} fields are marked here."));
+            page.Add(new ButtonRow("Forget the fields here", () =>
+            {
+                FieldMarker.Instance?.ForgetHere();
+                Game1.playSound("trashcan");
+            }), "Unmarks every field in the place you're standing in. Nothing on the ground changes.");
+        }
+
+        page.Header("What to do");
+        page.Add(new CheckboxRow("Pick what's ripe", () => f.Harvest, v => { f.Harvest = v; Changed(); }),
+            "Every ripe crop, by hand or with the scythe for the ones that need it (wheat, for one), and dead crops are cleared away. It stops picking when the backpack has no room, so nothing is dropped.");
+        page.Add(new CheckboxRow("Leave flowers", () => f.LeaveFlowers, v => { f.LeaveFlowers = v; Changed(); }, () => f.Harvest),
+            "Ripe flowers stay standing, for the bees.");
+        page.Add(new CheckboxRow("Clear the fields", () => f.Clear, v => { f.Clear = v; Changed(); }),
+            "Inside a field you've marked: weeds, stones, twigs, grass, saplings, trees and their stumps, large stumps, logs and boulders, with whichever of your tools breaks each.\n\nIt's all of a field or none of it: if something in the field needs a tool you don't carry (a boulder needs a steel pickaxe, a large stump a copper axe), that field isn't started on, and the closing message says what's in the way.\n\nNever touched: anything you placed (chests, machines, sprinklers, scarecrows, fences, paths), buildings, fruit trees and trees with a tapper.");
+        page.Add(new CheckboxRow("Dig new ground", () => f.Till, v => { f.Till = v; Changed(); }, () => f.Plant),
+            "Inside a field you've marked, and only when there are more seeds than soil to put them in: it digs just as many tiles as the seeds left over need. Where a sprinkler reaches comes first, then next to the soil that's there, row by row.");
+        page.Add(new CheckboxRow("Plant", () => f.Plant, v => { f.Plant = v; Changed(); }),
+            "Seeds from your backpack go into empty tilled soil, one kind after another. Seeds the game won't plant here this season stay in the backpack. Trellis crops, which can't be walked through, go on every other row so each can still be reached.\n\nOnly the kinds of seed you're carrying when you start are planted: mixed seeds that weeds drop on the way are left for you.");
+        page.Add(new CheckboxRow("Fertilize first", () => f.Fertilize, v => { f.Fertilize = v; Changed(); }, () => f.Plant),
+            "If you carry fertilizer, it goes down before the seed.");
+        page.Add(new CheckboxRow("Water", () => f.Water, v => { f.Water = v; Changed(); }),
+            "Every crop and garden pot that needs it, skipping what sprinklers or rain have done. When the can is empty it walks to the nearest water and fills it.");
+        page.Add(new CheckboxRow("Show the fields while it works", () => f.ShowFields, v => { f.ShowFields = v; Changed(); }),
+            "Draws the outlines of the fields you've marked while the chores are being done.");
+
+        page.Header("When to stop");
+        page.Add(new CheckboxRow("Eat when energy is low", () => f.EatFood, v => { f.EatFood = v; Changed(); }),
+            "Watering, digging and chopping cost energy. With this on it eats from your backpack when energy runs low: the cheapest food that helps, first.");
+        page.Add(new SliderRow("Dearest food to eat", 0, 2000, 25, () => f.FoodPriceCap, v => { f.FoodPriceCap = v; Changed(); }, v => $"{v}g", () => f.EatFood),
+            "Food that sells for more than this is never eaten. Default 300g.");
+        page.Add(new SliderRow("Eat below energy", 5, 150, 5, () => f.EatEnergy, v => { f.EatEnergy = v; Changed(); }, v => v.ToString(), () => f.EatFood),
+            "Default 30.");
+        page.Add(new SliderRow("Stop below energy", 0, 100, 5, () => f.StopEnergy, v => { f.StopEnergy = v; Changed(); }, v => v.ToString()),
+            "With nothing left to eat and energy under this, it stops. Default 15.");
+        page.Add(new SliderRow("Stop by", 12, 26, 1, () => f.StopByTime <= 0 ? 26 : Math.Clamp(f.StopByTime / 100, 12, 25), v => { f.StopByTime = v >= 26 ? 0 : v * 100; Changed(); }, ClockLabel),
+            "It stops when the clock gets to this time. Default midnight.");
+        page.Note("It also stops if you're hurt, if you leave, and when there's nothing left to do.");
+    }
+
     private static void Controls(PageBuilder page)
     {
         ModConfig c = Assist.Config;
         page.Header("Controls");
-        page.Add(new KeybindRow("Open this menu", page.SlotWidth, () => c.MenuKey, v => { c.MenuKey = v; Assist.Changed(); }, b => Bound(b, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey)),
+        page.Add(new KeybindRow("Open this menu", page.SlotWidth, () => c.MenuKey, v => { c.MenuKey = v; Assist.Changed(); }, b => Bound(b, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)),
             "Works in game and on the title screen.");
-        page.Add(new KeybindRow("Auto-fishing on/off", page.SlotWidth, () => c.FishingToggleKey, v => { c.FishingToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.CombatToggleKey, c.MineKey, c.PeopleKey)));
-        page.Add(new KeybindRow("Combat assist on/off", page.SlotWidth, () => c.CombatToggleKey, v => { c.CombatToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.MineKey, c.PeopleKey)));
-        page.Add(new KeybindRow("Mine descent start/stop", page.SlotWidth, () => c.MineKey, v => { c.MineKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.PeopleKey)),
+        page.Add(new KeybindRow("Auto-fishing on/off", page.SlotWidth, () => c.FishingToggleKey, v => { c.FishingToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)));
+        page.Add(new KeybindRow("Combat assist on/off", page.SlotWidth, () => c.CombatToggleKey, v => { c.CombatToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)));
+        page.Add(new KeybindRow("Mine descent start/stop", page.SlotWidth, () => c.MineKey, v => { c.MineKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.PeopleKey, c.FarmKey)),
             "Starts a descent from the mine floor you're on, or stops the one that's running.");
-        page.Add(new KeybindRow("Where is everyone", page.SlotWidth, () => c.PeopleKey, v => { c.PeopleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey)),
+        page.Add(new KeybindRow("Farm chores start/stop", page.SlotWidth, () => c.FarmKey, v => { c.FarmKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey)),
+            "Starts the farm chores where you're standing, or stops them.");
+        page.Add(new KeybindRow("Where is everyone", page.SlotWidth, () => c.PeopleKey, v => { c.PeopleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.FarmKey)),
             "Opens this menu on the People tab.");
         page.Note("Click Set, then press any key or controller button. Esc cancels. Key combinations (like Shift + F) can be set in config.json.");
     }

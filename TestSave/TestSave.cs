@@ -102,6 +102,27 @@ internal static class TestSave
         }, keepOld: false);
     }
 
+    /// <summary>Empty the backpack and hand out what the farm chores use.</summary>
+    public static void GiveFarmKit()
+    {
+        if (!IsActive)
+            return;
+        Fill(new List<Item>
+        {
+            Create("(T)WateringCan"),
+            Create("(T)Hoe"),
+            Create("(W)47"),            // Scythe
+            Create("(T)SteelPickaxe"),  // breaks boulders
+            Create("(T)SteelAxe"),      // breaks large stumps and logs
+            Create("(O)472", 40),       // Parsnip Seeds
+            Create("(O)473", 10),       // Bean Starter (a trellis crop)
+            Create("(O)368", 20),       // Basic Fertilizer
+            Create("(O)403", 20),       // Field Snack
+            Create("(T)Pickaxe"),       // plain tools, to see a field turned down
+            Create("(T)Axe"),
+        }, keepOld: false);
+    }
+
     /// <summary>Toolbar: what you test with. Then tackle and bait.</summary>
     private static List<Item> TestGear()
     {

@@ -3,6 +3,7 @@ using System.IO;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Junimotone.Combat;
+using Junimotone.Farming;
 using Junimotone.Fishing;
 using Junimotone.Menu;
 using Junimotone.Mining;
@@ -19,6 +20,8 @@ internal sealed class ModEntry : Mod
 {
     private ModConfig config = null!;
     private MinePilot minePilot = null!;
+    private FarmPilot farmPilot = null!;
+    private FieldMarker fieldMarker = null!;
 
     /// <summary>The tick a key-binding row took a button (so that press doesn't also trigger a hotkey).</summary>
     private int bindingTick = -1;
@@ -68,7 +71,15 @@ internal sealed class ModEntry : Mod
         minePilot = new MinePilot(() => config, Monitor);
         helper.Events.GameLoop.UpdateTicking += (_, _) => minePilot.Update();
         if (!PilotInput.Available)
-            Monitor.Log("This game version has no slot for held movement keys, so the mine descent is disabled. The rest still works.", LogLevel.Warn);
+            Monitor.Log("This game version has no slot for held movement keys, so the mine descent and the farm chores are disabled. The rest still works.", LogLevel.Warn);
+
+        // Farm chores, and the fields the player marks for them.
+        farmPilot = new FarmPilot(() => config, Monitor);
+        fieldMarker = new FieldMarker(helper, () => config);
+        helper.Events.GameLoop.UpdateTicking += (_, _) => farmPilot.Update();
+        helper.Events.Input.ButtonReleased += (_, e) => fieldMarker.OnButtonReleased(e);
+        helper.Events.Display.RenderedWorld += (_, e) => fieldMarker.DrawWorld(e.SpriteBatch);
+        helper.Events.Display.RenderedHud += (_, e) => fieldMarker.DrawHud(e.SpriteBatch);
 
         new CombatAssist(() => config, Monitor).Register(helper.Events);
         FishingLoop.Init(() => config, Monitor);
@@ -84,7 +95,7 @@ internal sealed class ModEntry : Mod
 
         Monitor.Log($"Settings menu: {config.MenuKey} (in game or on the title screen).", LogLevel.Info);
         // A Mac laptop's top row is brightness, volume and the like unless fn is held.
-        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey))
+        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey, config.FarmKey))
             Monitor.Log("On a Mac laptop's keyboard, hold fn while you press the F keys (unless they're set to act as standard function keys in System Settings > Keyboard).", LogLevel.Info);
 
         helper.Events.Input.ButtonsChanged += OnButtonsChanged;
@@ -92,7 +103,7 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
         helper.Events.GameLoop.SaveLoaded += (_, _) => People.Whereabouts.Remember();
         helper.Events.GameLoop.DayStarted += (_, _) => People.Whereabouts.Remember();
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); People.Whereabouts.Reset(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
         helper.Events.Display.RenderedActiveMenu += OnRenderedActiveMenu;
     }
 
@@ -101,6 +112,10 @@ internal sealed class ModEntry : Mod
     *********/
     private void OnButtonPressed(object? sender, ButtonPressedEventArgs e)
     {
+        // Marking fields: the clicks and Esc are the marker's.
+        if (fieldMarker.OnButtonPressed(e))
+            return;
+
         // A key-binding row is waiting: it gets the button, and the game doesn't.
         AssistMenu? menu = AssistMenu.Current;
         if (menu is not null && menu.IsListening && menu.TryReceiveBinding(e.Button))
@@ -154,7 +169,22 @@ internal sealed class ModEntry : Mod
             Announce(config.CombatAssist ? "Combat assist on" : "Combat assist off");
         }
         if (config.MineKey.JustPressed() && (menu is null || MinePilot.ActiveHere))
-            minePilot.Toggle();
+        {
+            // One of the two at a time: they'd fight over the movement keys.
+            if (FarmPilot.ActiveHere)
+                farmPilot.Stop("Farming stopped");
+            else
+                minePilot.Toggle();
+        }
+        if (config.FarmKey.JustPressed() && (menu is null || FarmPilot.ActiveHere))
+        {
+            if (fieldMarker.Marking)
+                fieldMarker.End();
+            else if (MinePilot.ActiveHere)
+                minePilot.Stop("Mine descent stopped");
+            else
+                farmPilot.Toggle();
+        }
     }
 
     /// <summary>Whether any of these key bindings has one of the F keys in it.</summary>

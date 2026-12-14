@@ -593,6 +593,23 @@ def banner():
     return c
 
 
+WATERING_CAN = [
+    '.......oooooo...',
+    '......o......o..',
+    'oo...oooooooo.o.',
+    'oho..obBbbbbbo.o',
+    '.oho.obBbbbbbo.o',
+    '..ohoobBbbbbbdoo',
+    '...ohhbBbbbbbdo.',
+    '....oobBbbbbddo.',
+    '.....obBbbbbddo.',
+    '.....obbbbbdddo.',
+    '.....obbbbddddo.',
+    '......oooooooo..',
+]
+CAN_PAL = {'o': '#1b3566', 'b': '#7fb9d6', 'B': '#e3f4fb', 'd': '#4a86a8', 'h': '#a9d6ea'}
+
+
 def tile(content, size=28):
     """A square slot, like a pocket in a backpack, with something in the middle."""
     c = Canvas(size, size)
@@ -717,6 +734,7 @@ def main():
         'fishing': sprite(FISH, FISH_PAL),
         'combat': sprite(SWORD, SWORD_PAL),
         'mines': sprite(PICKAXE, PICKAXE_PAL),
+        'farming': sprite(WATERING_CAN, CAN_PAL),
         'people': sprite(BIG_HEART, HEART_PAL),
         'coop': pair(),
         'auto': sprite(KEY, KEY_PAL),

@@ -350,7 +350,7 @@ internal sealed class MineScanner
     }
 
     /// <summary>Whether the farmer can stand on a bare tile, by the game's own collision test (other characters aside).</summary>
-    private static bool IsOpenGround(GameLocation location, Farmer player, int x, int y)
+    internal static bool IsOpenGround(GameLocation location, Farmer player, int x, int y)
     {
         var tile = new Rectangle(x * 64 + 1, y * 64 + 1, 62, 62);
         return !location.isCollidingPosition(tile, Game1.viewport, isFarmer: true, 0, glider: false, player, pathfinding: true, projectile: false, ignoreCharacterRequirement: false, skipCollisionEffects: true)
@@ -359,6 +359,6 @@ internal sealed class MineScanner
     }
 
     /// <summary>A tile on the Buildings layer blocks the way unless the map marks it as passable.</summary>
-    private static bool IsWalkableBuilding(GameLocation location, int x, int y) =>
+    internal static bool IsWalkableBuilding(GameLocation location, int x, int y) =>
         location.doesTileHaveProperty(x, y, "Passable", "Buildings") is not null;
 }

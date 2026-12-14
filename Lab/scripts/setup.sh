@@ -74,5 +74,17 @@ cp -r $S/lab/smapi-linux/Mods/ConsoleCommands Mods/
 # the stamp is changed so the ARM runtime will load them.
 case "$(uname -m)" in aarch64|arm64) python3 "$HERE/retarget.py" . ;; esac
 
+# Co-op only: the game packs what it sends with LZ4, which it reaches through a library the install only has
+# for its own system. With a C compiler and the LZ4 headers here, build the few lines that pass those calls
+# on to this system's LZ4 (without them, single-player scenarios still run).
+if command -v cc >/dev/null 2>&1 && cc -shared -fPIC -O2 -o liblwjgl_lz4.so "$HERE/lz4shim.c" -llz4 2>/dev/null; then
+  # A second copy of the game with no Junimotone in it, to host the farm a farmhand scenario joins.
+  rm -rf $S/lab/host
+  cp -a $S/lab/game $S/lab/host
+  mkdir -p $S/lab/host/Mods/JunimotoneLabHost $S/lab/home-host
+else
+  echo "no C compiler or LZ4 headers: co-op (farmhand) scenarios won't run here"
+fi
+
 for f in "$HERE"/*.sh "$HERE"/*.py; do ln -sf "$f" $S/lab/$(basename "$f"); done
 echo "lab ready in $S/lab (game files: $(du -sh --exclude=Content $S/lab/game | cut -f1))"

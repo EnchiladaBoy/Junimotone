@@ -157,6 +157,15 @@ internal sealed class ModConfig
     public MiningSettings Mining { get; set; } = new();
 
     /*********
+    ** Farming
+    *********/
+    /// <summary>Key that starts and stops farm chores.</summary>
+    public KeybindList FarmKey { get; set; } = KeybindList.ForSingle(SButton.F10);
+
+    /// <summary>What farm chores do and when they stop.</summary>
+    public FarmingSettings Farming { get; set; } = new();
+
+    /*********
     ** Where everyone is
     *********/
     /// <summary>The order of the list of where everyone is.</summary>
@@ -216,6 +225,12 @@ internal sealed class ModConfig
         changed |= Clamp(Mining.EatEnergy, 5, 150, v => Mining.EatEnergy = v);
         changed |= Clamp(Mining.LeaveEnergy, 0, 100, v => Mining.LeaveEnergy = v);
         changed |= Clamp(Mining.LeaveByTime, 0, 2550, v => Mining.LeaveByTime = v);
+        Farming ??= new FarmingSettings();
+        changed |= Clamp(Farming.FoodPriceCap, 0, 2000, v => Farming.FoodPriceCap = v);
+        changed |= Clamp(Farming.EatEnergy, 5, 150, v => Farming.EatEnergy = v);
+        changed |= Clamp(Farming.StopEnergy, 0, 100, v => Farming.StopEnergy = v);
+        changed |= Clamp(Farming.StopByTime, 0, 2550, v => Farming.StopByTime = v);
+        FarmKey ??= KeybindList.ForSingle(SButton.F10);
         MenuKey ??= KeybindList.ForSingle(SButton.F7);
         PeopleKey ??= KeybindList.ForSingle(SButton.F6);
         MineKey ??= KeybindList.ForSingle(SButton.F5);
@@ -333,4 +348,47 @@ internal sealed class MiningSettings
 
     /// <summary>Leave when the backpack has no empty slot (otherwise keep going down without collecting).</summary>
     public bool LeaveWhenFull { get; set; } = true;
+}
+
+/// <summary>Settings for farm chores.</summary>
+internal sealed class FarmingSettings
+{
+    /// <summary>Clear what stands in the way inside the fields you've marked (weeds, rocks, trees, stumps: whatever your tools can break).</summary>
+    public bool Clear { get; set; } = true;
+
+    /// <summary>Hoe new ground inside the fields you've marked, as much as the seeds left over need.</summary>
+    public bool Till { get; set; } = true;
+
+    /// <summary>Plant the seeds in the backpack in empty tilled soil.</summary>
+    public bool Plant { get; set; } = true;
+
+    /// <summary>Water crops that need it.</summary>
+    public bool Water { get; set; } = true;
+
+    /// <summary>Pick ripe crops.</summary>
+    public bool Harvest { get; set; } = true;
+
+    /// <summary>Put fertilizer from the backpack down before planting.</summary>
+    public bool Fertilize { get; set; } = true;
+
+    /// <summary>Leave ripe flowers standing (for the bees).</summary>
+    public bool LeaveFlowers { get; set; }
+
+    /// <summary>Show the marked fields' outlines while the chores are being done.</summary>
+    public bool ShowFields { get; set; } = true;
+
+    /// <summary>Eat food from the backpack when energy runs low.</summary>
+    public bool EatFood { get; set; } = true;
+
+    /// <summary>Never eat food that sells for more than this.</summary>
+    public int FoodPriceCap { get; set; } = 300;
+
+    /// <summary>Eat when energy is under this.</summary>
+    public int EatEnergy { get; set; } = 30;
+
+    /// <summary>Stop when energy is under this and there's nothing to eat.</summary>
+    public int StopEnergy { get; set; } = 15;
+
+    /// <summary>Stop once the clock reaches this (2400 = midnight; 0 = never).</summary>
+    public int StopByTime { get; set; } = 2400;
 }

@@ -1,0 +1,1378 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Junimotone.Combat;
+using Junimotone.Core;
+using Junimotone.Mining;
+using StardewModdingAPI;
+using StardewModdingAPI.Utilities;
+using StardewValley;
+using StardewValley.GameData.Crops;
+using StardewValley.Menus;
+using StardewValley.TerrainFeatures;
+using StardewValley.Tools;
+
+namespace Junimotone.Farming;
+
+/// <summary>
+/// Does the farm's chores by itself: picks what's ripe, clears and hoes the fields the player has marked,
+/// plants the seeds in the backpack, and waters. It makes one trip (<see cref="FieldPlan"/>): at each place
+/// it stands it does everything due on the tiles in reach, then walks on.
+/// <para>
+/// It only presses buttons. Walking is the game's own held movement keys (<see cref="PilotInput"/>); a tool
+/// is swung with <c>Farmer.BeginUsingTool</c>, a crop picked with the action button
+/// (<c>Game1.tryToCheckAt</c>), and a seed or fertilizer put down with <c>Utility.tryToPlaceItem</c>, the
+/// call a click with it in hand makes. It never sets a crop's state, the farmer's energy or an item count.
+/// </para>
+/// </summary>
+internal sealed class FarmPilot
+{
+    /*********
+    ** Tuning
+    *********/
+    /// <summary>After the player touches the movement keys, leave everything to them for this long (ticks).</summary>
+    private const int YieldTicks = 60;
+
+    /// <summary>How often the place is read again when nothing has been done (ticks).</summary>
+    private const int ScanEvery = 30;
+
+    /// <summary>Holding movement keys this long without moving means the way is blocked (ticks).</summary>
+    private const int StuckTicks = 40;
+
+    /// <summary>This many tries at one thing with nothing to show for it, and it's left.</summary>
+    private const int Tries = 3;
+
+    /// <summary>How long a tree that's coming down is waited for (ticks).</summary>
+    private const int FallWait = 300;
+
+    /// <summary>How many times the field is gone over again for what the last trip uncovered (a cleared tile to hoe, say).</summary>
+    private const int MaxRounds = 6;
+
+    /// <summary>
+    /// What a job drops is fetched at the end if it's lying within this many tiles of where the job was done
+    /// (a felled tree throws its wood out from four tiles to one side).
+    /// </summary>
+    private const int DropReach = 9;
+
+    /// <summary>How long it stands on something lying on the ground before leaving it there (ticks).</summary>
+    private const int DropWait = 90;
+
+    /// <summary>How long it shuffles clear of a tile a trellis seed is going on before counting the try as failed (ticks).</summary>
+    private const int ClearOfTile = 40;
+
+    /// <summary>How long one of the game's message boxes stays up before it's clicked away (ticks).</summary>
+    private const int MessageWait = 90;
+
+    /// <summary>After a descent-style stop, keep trying this long to turn the toolbar back (ticks).</summary>
+    private const int RestoreWait = 180;
+
+    private enum Job { None, Wait, Refill, Pick, Reap, ClearDead, Clear, Hoe, Fertilize, Plant, Water }
+
+    /// <summary>What was done, for the closing message and for testing.</summary>
+    public sealed class Tally
+    {
+        public int Watered, Harvested, Planted, Fertilized, Tilled, Cleared, Refills, FoodEaten;
+        public int Stuck, RowTurns, OutOfReach, GaveUp, Rounds, Stops, PlannedWalk;
+
+        /// <summary>Why it ended, and what it said on the way.</summary>
+        public string Ended = "";
+        public readonly List<string> Notes = new();
+    }
+
+    private sealed class Run
+    {
+        public bool Active;
+        public readonly PilotInput Input = new();
+        public readonly FarmScanner Scanner = new();
+        public readonly MineRoute Route = new();
+        public readonly List<(int X, int Y)> Path = new();
+        public int PathIndex;
+        public GameLocation? Place;
+        public string PlaceName = "";
+
+        public FieldPlan? Plan;
+        public int StationIndex;
+        public int ActedThisRound;
+
+        /// <summary>
+        /// The marked fields that are being cleared and dug. A field with something in it that the player's
+        /// tools can't break is left out whole: it's all of a field or none of it.
+        /// </summary>
+        public readonly List<TileRect> Fields = new();
+
+        /// <summary>The bare ground chosen to be hoed, and which seed goes on which tile.</summary>
+        public readonly HashSet<Point> TillSet = new();
+        public Dictionary<(int X, int Y), string> Seeds = new();
+
+        /// <summary>The kinds of seed in the backpack at the start: what's picked up on the way (mixed seeds from weeds) isn't planted.</summary>
+        public readonly HashSet<string> SeedKinds = new();
+
+        /// <summary>Where jobs were done, and so where what they dropped may be lying.</summary>
+        public readonly HashSet<Point> Touched = new();
+        public readonly HashSet<Point> DropsLeft = new();
+        public Point? Fetching;
+        public int FetchSince, ShuffleSince;
+
+        /// <summary>What was tried without getting anywhere, and what's been given up on.</summary>
+        public readonly Dictionary<(Point, Job), int> Tried = new();
+        public readonly HashSet<(Point, Job)> Failed = new();
+        public readonly HashSet<Point> Unreached = new();
+
+        /// <summary>The last thing done, to see on the next free tick whether it worked.</summary>
+        public Job LastJob;
+        public Point LastTile;
+        public object? LastThing;
+        public float LastHealth;
+        public int LastWater;
+        public readonly List<Point> LastRipe = new();
+
+        public bool Refilling, NoWater;
+        public Point RefillStand, RefillAt;
+
+        public int YieldUntil, LastScan = int.MinValue / 2, StuckSince, WaitSince, Health, MessageSince;
+        public Vector2 StuckFrom;
+        public bool Dirty = true;
+        public int StuckAtStation;
+
+        public int RowsTurned, TurnsAtStart, RestoreUntil;
+        public readonly HandRules Hands = new();
+        public readonly List<Food> Foods = new();
+        public int FoodsListedAt = int.MinValue / 2;
+
+        /// <summary>Things said once: what was left and why, what's missing.</summary>
+        public readonly HashSet<string> Said = new();
+
+        public Tally Tally = new();
+        public readonly Func<int, int, bool> Solid;
+
+        public Run()
+        {
+            MineGrid grid = Scanner.Grid;
+            Solid = (x, y) => !grid.IsOpen(x, y);
+        }
+    }
+
+    private readonly Func<ModConfig> getConfig;
+    private readonly IMonitor monitor;
+    private readonly PerScreen<Run> runs = new(() => new Run());
+    private bool loggedError;
+
+    public FarmPilot(Func<ModConfig> getConfig, IMonitor monitor)
+    {
+        this.getConfig = getConfig;
+        this.monitor = monitor;
+        Instance = this;
+    }
+
+    /// <summary>Set by test tools to hear what the pilot decides, one line each. Unset in normal play.</summary>
+    internal static Action<string>? Log { get; set; }
+
+    public static FarmPilot? Instance { get; private set; }
+
+    /// <summary>Whether farm chores are running on this screen.</summary>
+    public static bool ActiveHere => Instance is not null && Instance.runs.Value.Active;
+
+    /// <summary>What has happened on this screen's chores (the last ones, if none are running).</summary>
+    public Tally Report => runs.Value.Tally;
+
+    /*********
+    ** Starting and stopping
+    *********/
+    public void Toggle()
+    {
+        if (runs.Value.Active)
+            Finish(runs.Value, "Farming stopped", done: false);
+        else
+            Start();
+    }
+
+    /// <summary>Start the chores here. Returns false, with a message on screen, if it can't.</summary>
+    public bool Start()
+    {
+        Run run = runs.Value;
+        if (run.Active)
+            return true;
+        if (!Context.IsWorldReady || Game1.currentLocation is not { } place)
+            return false;
+        if (MinePilot.ActiveHere)
+            return Refuse("Stop the mine descent first");
+        if (place is StardewValley.Locations.MineShaft || place is StardewValley.Locations.VolcanoDungeon)
+            return Refuse("There's nothing to farm down here");
+        if (!PilotInput.Available || run.Input.SlotTaken)
+            return Refuse("This version of the game doesn't let the mod walk for you");
+
+        run.Active = true;
+        run.Place = place;
+        run.PlaceName = FieldMarker.NameOf(place);
+        run.Plan = null;
+        run.StationIndex = 0;
+        run.ActedThisRound = 0;
+        run.TillSet.Clear();
+        run.Seeds.Clear();
+        run.Tried.Clear();
+        run.Failed.Clear();
+        run.Unreached.Clear();
+        run.LastJob = Job.None;
+        run.Refilling = false;
+        run.NoWater = false;
+        run.YieldUntil = 0;
+        run.MessageSince = 0;
+        run.LastScan = int.MinValue / 2;
+        run.StuckSince = 0;
+        run.WaitSince = 0;
+        run.StuckAtStation = 0;
+        run.Health = Game1.player.health;
+        run.Dirty = true;
+        run.Path.Clear();
+        if (run.RestoreUntil == 0)
+            run.RowsTurned = 0;
+        run.RestoreUntil = 0;
+        run.TurnsAtStart = MineActions.Turns;
+        run.Hands.Reset();
+        run.FoodsListedAt = int.MinValue / 2;
+        run.Said.Clear();
+        run.Touched.Clear();
+        run.DropsLeft.Clear();
+        run.Fetching = null;
+        run.ShuffleSince = 0;
+        run.Fields.Clear();
+        run.SeedKinds.Clear();
+        foreach (Item? item in Game1.player.Items)
+        {
+            if (item is StardewValley.Object { bigCraftable.Value: false } seed && seed.Category == StardewValley.Object.SeedsCategory)
+                run.SeedKinds.Add(seed.ItemId);
+        }
+        run.Scanner.Reset();
+        run.Tally = new Tally();
+        run.Input.PlayerSteering = false;
+        run.Input.Install();
+
+        Say($"Farming started. {Key()} stops it");
+        return true;
+    }
+
+    /// <summary>Stop this screen's chores, if they're running.</summary>
+    public void Stop(string message)
+    {
+        if (runs.Value.Active)
+            Finish(runs.Value, message, done: false);
+    }
+
+    /// <summary>Stop every screen's chores without a word (back at the title screen).</summary>
+    public void Reset()
+    {
+        foreach (var pair in runs.GetActiveValues())
+        {
+            pair.Value.Active = false;
+            pair.Value.RestoreUntil = 0;
+            pair.Value.Input.Remove();
+        }
+    }
+
+    private static bool Refuse(string message)
+    {
+        Game1.addHUDMessage(new HUDMessage(message) { noIcon = true });
+        return false;
+    }
+
+    private void Finish(Run run, string message, bool done)
+    {
+        run.Active = false;
+        run.Input.Remove();
+        run.RestoreUntil = Context.IsWorldReady && !MineActions.RestoreRows(Game1.player, ref run.RowsTurned) ? Game1.ticks + RestoreWait : 0;
+        Tally t = run.Tally;
+        t.RowTurns = MineActions.Turns - run.TurnsAtStart;
+        t.OutOfReach = run.Unreached.Count;
+
+        // What it did.
+        var did = new List<string>();
+        void Count(int n, string what)
+        {
+            if (n > 0)
+                did.Add($"{n} {what}");
+        }
+        Count(t.Harvested, "harvested");
+        Count(t.Cleared, "cleared");
+        Count(t.Tilled, "tilled");
+        Count(t.Planted, "planted");
+        Count(t.Watered, "watered");
+        string summary = did.Count > 0 ? $"{message}: {string.Join(", ", did)}" : done ? $"{message}: nothing needed doing" : message;
+
+        // What it left, and why.
+        if (done && run.Place is not null)
+        {
+            var kept = new Dictionary<string, int>();
+            foreach (string name in run.Scanner.Kept.Values)
+                kept[name] = kept.GetValueOrDefault(name) + 1;
+            if (kept.Count > 0)
+                t.Notes.Add("left alone in the fields: " + string.Join(", ", kept.Select(pair => pair.Value > 1 ? $"{pair.Value} x {pair.Key}" : pair.Key)));
+        }
+        if (t.OutOfReach > 0)
+            t.Notes.Add(t.OutOfReach == 1 ? "1 tile couldn't be reached" : $"{t.OutOfReach} tiles couldn't be reached");
+        if (done && run.Place is not null && getConfig().Farming.Plant && run.Fields.Count > 0)
+        {
+            int left = SeedsHeld(run, Game1.player, run.Place).Sum(seed => seed.Count);
+            if (left > 0)
+                t.Notes.Add(left == 1 ? "1 seed left over: no more ground for it in the fields" : $"{left} seeds left over: no more ground for them in the fields");
+        }
+
+        t.Ended = summary;
+        Say(summary);
+        foreach (string note in t.Notes)
+            Say(note);
+    }
+
+    private void Say(string message)
+    {
+        Game1.addHUDMessage(new HUDMessage(message) { noIcon = true });
+        monitor.Log(message, LogLevel.Info);
+    }
+
+    private string Key()
+    {
+        var keys = getConfig().FarmKey;
+        return keys.IsBound ? keys.ToString() : "The Farming tab";
+    }
+
+    /*********
+    ** Each tick
+    *********/
+    /// <summary>Once a tick, before the game reads its input.</summary>
+    public void Update()
+    {
+        Run run = runs.Value;
+        if (!run.Active)
+        {
+            if (run.RestoreUntil != 0)
+            {
+                if (!Context.IsWorldReady || Game1.ticks > run.RestoreUntil || MineActions.RestoreRows(Game1.player, ref run.RowsTurned))
+                    run.RestoreUntil = 0;
+            }
+            return;
+        }
+        try
+        {
+            Step(run);
+        }
+        catch (Exception ex)
+        {
+            Finish(run, "Farming stopped: something went wrong", done: false);
+            if (!loggedError)
+            {
+                loggedError = true;
+                monitor.Log($"The farm chores hit an error and stopped. Please report this.\n{ex}", LogLevel.Error);
+            }
+        }
+    }
+
+    private void Step(Run run)
+    {
+        Farmer player = Game1.player;
+        FarmingSettings settings = getConfig().Farming;
+        int tick = Game1.ticks;
+
+        if (!ReferenceEquals(Game1.currentLocation, run.Place))
+        {
+            Idle(run);
+            if (!Game1.eventUp && (Game1.locationRequest is not null || Game1.fadeToBlack))
+                return;
+            Finish(run, "Farming stopped: you left", done: false);
+            return;
+        }
+        GameLocation place = run.Place!;
+
+        // The game's own boxes. A message (the work turns things up: a first geode, a lost book, and the
+        // game holds each one up and says so) is clicked away after a moment. A question is the player's.
+        if (Game1.activeClickableMenu is DialogueBox box)
+        {
+            Idle(run);
+            if (box.isQuestion)
+            {
+                Finish(run, "Farming stopped: the game is asking you something", done: false);
+                return;
+            }
+            if (run.MessageSince == 0)
+            {
+                run.MessageSince = tick;
+                Log?.Invoke($"the game says: {box.getCurrentString()}");
+            }
+            if (tick - run.MessageSince > MessageWait && !box.transitioning)
+                box.receiveLeftClick(0, 0);
+            return;
+        }
+        run.MessageSince = 0;
+        if (Game1.activeClickableMenu is not null)
+        {
+            Log?.Invoke($"a menu opened: {Game1.activeClickableMenu.GetType().Name}");
+            Finish(run, "Farming stopped: a menu opened", done: false);
+            return;
+        }
+        if (Game1.fadeToBlack || Game1.globalFade || Game1.locationRequest is not null || Game1.eventUp || Game1.dialogueUp || Game1.IsChatting)
+        {
+            Idle(run);
+            return;
+        }
+
+        // While Esc is down the game drops whatever is holding keys for the player. Take that as "stop".
+        if (!run.Input.Installed)
+        {
+            Finish(run, "Farming stopped", done: false);
+            return;
+        }
+
+        // A field is no place to be hurt: whatever did it needs the player's attention.
+        if (player.health < run.Health)
+        {
+            Finish(run, "Farming stopped: you were hurt", done: false);
+            return;
+        }
+        run.Health = player.health;
+
+        // The player's hands on the keys win.
+        if (run.Input.PlayerSteering)
+        {
+            run.Input.PlayerSteering = false;
+            run.YieldUntil = tick + YieldTicks;
+        }
+        if (tick < run.YieldUntil)
+        {
+            Idle(run);
+            run.Path.Clear();
+            run.Dirty = true;
+            return;
+        }
+
+        // An upgraded hoe or can charges while the tool button is held and acts when it's let go: let go at
+        // once, so it acts on the one tile it was aimed at.
+        if (player.UsingTool && player.canReleaseTool && player.CurrentTool is Hoe or WateringCan)
+            run.Input.ReleaseTool = true;
+
+        bool busy = player.UsingTool || player.isEating || !player.CanMove || player.freezePause > 0;
+        if (player.UsingTool && player.CurrentTool is Tool inUse)
+            run.Hands.Used(inUse);
+
+        // Energy and the clock.
+        if (tick - run.FoodsListedAt >= 30)
+        {
+            MineActions.ListFood(player, run.Foods);
+            run.FoodsListedAt = tick;
+        }
+        var limits = new ChoreLimits { EatFood = settings.EatFood, EatEnergy = settings.EatEnergy, StopEnergy = settings.StopEnergy, StopByTime = settings.StopByTime };
+        bool food = settings.EatFood && MineActions.MayEat(player, place) && DescentRules.PickFood(run.Foods, forHealth: false, forEnergy: true, settings.FoodPriceCap) >= 0;
+        switch (ChoreRules.Judge(player.Stamina, Game1.timeOfDay, food, limits, out LeaveReason reason))
+        {
+            case Verdict.Eat:
+                Idle(run);
+                if (!busy)
+                    Eat(run, player, settings);
+                return;
+
+            case Verdict.Leave:
+                Idle(run);
+                Finish(run, reason == LeaveReason.Late ? "Farming stopped: it's getting late" : "Farming stopped: energy is low and there's nothing to eat", done: false);
+                return;
+        }
+        if (busy)
+        {
+            Idle(run);
+            return;
+        }
+
+        // Look at the place, and see what the last thing done came to.
+        IReadOnlyList<TileRect> fields = FieldMarker.Instance?.Marks.In(run.PlaceName) ?? Array.Empty<TileRect>();
+        if (run.Dirty || tick - run.LastScan >= ScanEvery)
+        {
+            run.Scanner.Scan(place, player, fields, tick);
+            Point at = player.TilePoint;
+            run.Route.Build(run.Scanner.Grid, at.X, at.Y);
+            run.LastScan = tick;
+            run.Dirty = false;
+        }
+        CheckLast(run, player);
+
+        if (run.Refilling)
+        {
+            Refill(run, player, tick);
+            return;
+        }
+
+        if (run.Plan is null)
+        {
+            if (run.Tally.Rounds >= MaxRounds || !MakePlan(run, place, player, settings, fields))
+            {
+                // Nothing more to do but fetch what the work dropped: scythed crops, and wood, stone and fibre.
+                if (Fetch(run, player, tick))
+                    return;
+                Idle(run);
+                Finish(run, "Farming done", done: true);
+                return;
+            }
+        }
+        Work(run, place, player, settings, tick);
+    }
+
+    /// <summary>Hold no movement keys (the pilot stays in the game's input slot, to notice the player steering).</summary>
+    private static void Idle(Run run)
+    {
+        run.Input.MoveX = 0;
+        run.Input.MoveY = 0;
+        run.StuckSince = 0;
+    }
+
+    /*********
+    ** Planning
+    *********/
+    private static Tool? ToolOf(Farmer player, FarmTool kind) =>
+        FarmScanner.FindTool(player, kind) is int slot and >= 0 ? player.Items[slot] as Tool : null;
+
+    /// <summary>Whether the player's tools can break something, and with which.</summary>
+    private static Tool? Breaker(Farmer player, Obstacle obstacle)
+    {
+        Tool? tool = ToolOf(player, obstacle.Tool);
+        if (tool is not null && tool.UpgradeLevel >= obstacle.NeedLevel)
+            return tool;
+        if (!obstacle.AnyTool)
+            return null;
+        // Weeds: the scythe costs no energy, but anything with an edge will do.
+        return ToolOf(player, FarmTool.Axe) ?? ToolOf(player, FarmTool.Pickaxe) ?? ToolOf(player, FarmTool.Hoe);
+    }
+
+    private static string LevelName(int level) => level switch
+    {
+        1 => "copper",
+        2 => "steel",
+        3 => "gold",
+        4 => "iridium",
+        _ => "",
+    };
+
+    /// <summary>The seeds in the backpack that the game would plant here today, in backpack order.</summary>
+    private static List<SeedStock> SeedsHeld(Run run, Farmer player, GameLocation place)
+    {
+        var stock = new List<SeedStock>();
+        foreach (Item? item in player.Items)
+        {
+            if (item is not StardewValley.Object seed || seed.bigCraftable.Value || seed.Category != StardewValley.Object.SeedsCategory || seed.isSapling() || !run.SeedKinds.Contains(seed.ItemId))
+                continue;
+            string cropId = Crop.ResolveSeedId(seed.ItemId, place);
+            if (!Crop.TryGetData(cropId, out CropData? data) || data.Seasons.Count == 0)
+                continue;   // (a tree's seed, say)
+            // (The game's own test, from HoeDirt.canPlantThisSeedHere.)
+            if (place.IsOutdoors && !place.SeedsIgnoreSeasonsHere() && !data.Seasons.Contains(place.GetSeason()))
+                continue;
+            int at = stock.FindIndex(s => s.Id == seed.ItemId);
+            if (at >= 0)
+                stock[at] = stock[at] with { Count = stock[at].Count + seed.Stack };
+            else
+                stock.Add(new SeedStock(seed.ItemId, seed.Stack, data.IsRaised));
+        }
+        return stock;
+    }
+
+    private static Item? FindItem(Farmer player, string itemId)
+    {
+        foreach (Item? item in player.Items)
+        {
+            if (item is StardewValley.Object && item.ItemId == itemId && item.Stack > 0)
+                return item;
+        }
+        return null;
+    }
+
+    private static StardewValley.Object? FertilizerHeld(Farmer player)
+    {
+        foreach (Item? item in player.Items)
+        {
+            if (item is StardewValley.Object { bigCraftable.Value: false } fertilizer && fertilizer.Category == StardewValley.Object.fertilizerCategory)
+                return fertilizer;
+        }
+        return null;
+    }
+
+    /// <summary>Whether a ripe crop is one to pick, with the settings and tools as they are.</summary>
+    private static bool WillPick(Plot plot, FarmingSettings settings, Farmer player) =>
+        plot.Ripe && settings.Harvest && !(plot.Flower && settings.LeaveFlowers) && (!plot.ByScythe || ToolOf(player, FarmTool.Scythe) is not null);
+
+    /// <summary>Work out the trip: what's to do, where to stand for it, in what order. False if there's nothing to do.</summary>
+    private bool MakePlan(Run run, GameLocation place, Farmer player, FarmingSettings settings, IReadOnlyList<TileRect> fields)
+    {
+        FarmScanner scan = run.Scanner;
+        MineRoute route = run.Route;
+        Point at = player.TilePoint;
+        if (run.Tally.Rounds > 0 && run.ActedThisRound == 0)
+            return false;   // the last trip changed nothing: going round again won't either
+        run.Tally.Rounds++;
+        run.ActedThisRound = 0;
+
+        Tool? can = ToolOf(player, FarmTool.Can), hoe = ToolOf(player, FarmTool.Hoe), scythe = ToolOf(player, FarmTool.Scythe);
+        List<SeedStock> stock = settings.Plant ? SeedsHeld(run, player, place) : new List<SeedStock>();
+        int seeds = stock.Sum(s => s.Count);
+        bool trellis = stock.Any(s => s.Raised);
+
+        // Soil that's empty, or will be once what's on it is picked or cleared.
+        var toPlant = new HashSet<Point>();
+        var work = new List<WorkTile>();
+        foreach (Plot plot in scan.Plots.Values)
+        {
+            bool wanted = false, beside = false;
+            bool empties = false;
+            if (plot.Dead)
+            {
+                if (settings.Harvest && scythe is not null && !run.Failed.Contains((plot.Tile, Job.ClearDead)))
+                {
+                    wanted = beside = true;
+                    empties = true;
+                }
+            }
+            else if (plot.Ripe && plot.ByScythe && scythe is null && settings.Harvest && !(plot.Flower && settings.LeaveFlowers))
+                Note(run, "some ripe crops were left: they need a scythe, and there's none in the backpack");
+            else if (WillPick(plot, settings, player) && !run.Failed.Contains((plot.Tile, plot.ByScythe ? Job.Reap : Job.Pick)))
+            {
+                wanted = true;
+                beside |= plot.ByScythe;
+                empties = !plot.Regrows;
+            }
+            if (!plot.InPot && (!plot.HasCrop || empties) && seeds > 0)
+                toPlant.Add(plot.Tile);
+            if (plot.NeedsWater && settings.Water && can is not null && !run.NoWater && !run.Failed.Contains((plot.Tile, Job.Water)))
+                wanted = true;
+            if (wanted)
+                work.Add(new WorkTile(plot.Tile.X, plot.Tile.Y, beside));
+        }
+
+        // The fields to clear and dig: all of a field, or none of it. One with something standing in it
+        // that the tools in the backpack can't break isn't started on.
+        run.Fields.Clear();
+        foreach (TileRect field in fields)
+        {
+            Obstacle? stopper = null;
+            if (settings.Clear)
+            {
+                foreach (Obstacle obstacle in scan.Obstacles.Values)
+                {
+                    if (obstacle.Overlaps(field) && Breaker(player, obstacle) is null)
+                    {
+                        stopper = obstacle;
+                        break;
+                    }
+                }
+            }
+            if (stopper is null)
+            {
+                run.Fields.Add(field);
+                continue;
+            }
+            Tool? weak = ToolOf(player, stopper.Tool);
+            string tool = stopper.Tool.ToString().ToLowerInvariant();
+            string need = weak is null ? $"there's no {tool} in the backpack" : $"it needs a {LevelName(stopper.NeedLevel)} {tool}";
+            Note(run, $"the field at {field.X},{field.Y} wasn't cleared or dug: it has a {stopper.Name} in it, and {need}");
+        }
+
+        // What stands in the way in those fields.
+        if (settings.Clear)
+        {
+            foreach (Obstacle obstacle in scan.Obstacles.Values)
+            {
+                if (run.Failed.Contains((obstacle.Tile, Job.Clear)))
+                    continue;
+                bool inField = false;
+                foreach (TileRect field in run.Fields)
+                    inField |= obstacle.Overlaps(field);
+                if (inField)
+                    work.Add(new WorkTile(obstacle.Tile.X, obstacle.Tile.Y, FromBeside: true));
+            }
+        }
+
+        // New ground, for the seeds that are left over: only in the marked fields.
+        run.TillSet.Clear();
+        int leftOver = seeds - toPlant.Count;
+        if (settings.Till && settings.Plant && leftOver > 0)
+        {
+            if (hoe is null)
+                Note(run, "no hoe in the backpack: no new ground was dug");
+            else if (fields.Count == 0)
+                Note(run, "seeds left over: mark a field (Farming tab) to have new ground dug for them");
+            else if (run.Fields.Count > 0)
+            {
+                bool CanTill(int x, int y)
+                {
+                    var tile = new Point(x, y);
+                    if (run.Failed.Contains((tile, Job.Hoe)))
+                        return false;
+                    if (scan.Bare.Contains(tile))
+                        return true;
+                    // (Or it will be bare once what's on it has been cleared: a single-tile thing on diggable ground.)
+                    return settings.Clear && scan.Obstacles.TryGetValue(tile, out Obstacle? obstacle) && obstacle.Thing is not ResourceClump and not LargeTerrainFeature
+                        && Breaker(player, obstacle) is not null && !run.Failed.Contains((tile, Job.Clear)) && FarmScanner.Diggable(place, x, y);
+                }
+                foreach ((int x, int y) in TillPlan.Choose(run.Fields, CanTill, (x, y) => scan.Plots.TryGetValue(new Point(x, y), out Plot? plot) && !plot.InPot,
+                             (x, y) => scan.Sprinkled.Contains(new Point(x, y)), leftOver, at.X, at.Y))
+                {
+                    var tile = new Point(x, y);
+                    run.TillSet.Add(tile);
+                    toPlant.Add(tile);
+                    work.Add(new WorkTile(x, y, FromBeside: true));
+                }
+            }
+        }
+
+        // Soil that only needs a seed. (A trellis crop mustn't be planted underfoot: it shuts the farmer in.)
+        foreach (Point tile in toPlant)
+            work.Add(new WorkTile(tile.X, tile.Y, FromBeside: trellis));
+
+        FieldPlan plan = FieldPlan.Make(work, (x, y) => scan.Grid.IsOpen(x, y) && route.CanReach(x, y), at.X, at.Y);
+        foreach ((int x, int y) in plan.OutOfReach)
+            run.Unreached.Add(new Point(x, y));
+        if (plan.Stations.Count == 0)
+            return false;
+
+        // Which seed goes where, along the trip.
+        var inOrder = new List<(int X, int Y)>();
+        var listed = new HashSet<(int X, int Y)>();
+        foreach (Station station in plan.Stations)
+        {
+            foreach ((int X, int Y) tile in station.Tiles)
+            {
+                if (toPlant.Contains(new Point(tile.X, tile.Y)) && listed.Add(tile))
+                    inOrder.Add(tile);
+            }
+        }
+        run.Seeds = PlantPlan.Assign(inOrder, stock, (_, _, _) => true, (x, y) => !scan.Grid.IsOpen(x, y) && !listed.Contains((x, y)));
+
+        run.Plan = plan;
+        run.StationIndex = 0;
+        run.StuckAtStation = 0;
+        run.Path.Clear();
+        run.Tally.Stops += plan.Stations.Count;
+        run.Tally.PlannedWalk += (int)plan.Walk;
+        Log?.Invoke($"round {run.Tally.Rounds}: {work.Count} tiles of work from {plan.Stations.Count} spots, {plan.Walk:0} tiles of walking; {run.TillSet.Count} to dig, {run.Seeds.Count} to plant, {plan.OutOfReach.Count} out of reach");
+        return true;
+    }
+
+    private void Note(Run run, string note)
+    {
+        if (run.Said.Add(note))
+            run.Tally.Notes.Add(note);
+    }
+
+    /*********
+    ** Working
+    *********/
+    /// <summary>What's due on a tile right now, and what to do it with.</summary>
+    /// <param name="from">The tile the farmer stands on, or will: a hoe, an axe or a scythe can't be used on that one.</param>
+    private Job Pending(Run run, Point tile, Point from, Farmer player, FarmingSettings settings, out Item? with)
+    {
+        with = null;
+        FarmScanner scan = run.Scanner;
+        bool underfoot = tile == from;
+        bool Open(Job job) => !run.Failed.Contains((tile, job));
+
+        if (scan.Plots.TryGetValue(tile, out Plot? plot))
+        {
+            Tool? scythe = ToolOf(player, FarmTool.Scythe);
+            if (plot.Dead)
+            {
+                if (settings.Harvest && scythe is not null && !underfoot && Open(Job.ClearDead))
+                {
+                    with = scythe;
+                    return Job.ClearDead;
+                }
+                return Job.None;
+            }
+            if (plot.Ripe && settings.Harvest && !(plot.Flower && settings.LeaveFlowers))
+            {
+                if (plot.Yields.Length > 0 && !player.couldInventoryAcceptThisItem(plot.Yields, 1))
+                    Note(run, "the backpack is full: some crops were left");
+                else if (plot.ByScythe)
+                {
+                    if (scythe is not null && !underfoot && Open(Job.Reap))
+                    {
+                        with = scythe;
+                        return Job.Reap;
+                    }
+                }
+                else if (Open(Job.Pick))
+                    return Job.Pick;
+            }
+            if (!plot.HasCrop && !plot.InPot && settings.Plant && run.Seeds.TryGetValue((tile.X, tile.Y), out string? seedId) && FindItem(player, seedId) is { } seed)
+            {
+                if (!(underfoot && IsRaised(seed, run.Place!)))
+                {
+                    if (settings.Fertilize && Open(Job.Fertilize) && !plot.Dirt.HasFertilizer() && FertilizerHeld(player) is { } fertilizer && plot.Dirt.CanApplyFertilizer(fertilizer.QualifiedItemId))
+                    {
+                        with = fertilizer;
+                        return Job.Fertilize;
+                    }
+                    if (Open(Job.Plant))
+                    {
+                        with = seed;
+                        return Job.Plant;
+                    }
+                }
+            }
+            if (plot.NeedsWater && settings.Water && !run.NoWater && Open(Job.Water) && ToolOf(player, FarmTool.Can) is WateringCan can)
+            {
+                with = can;
+                return can.WaterLeft > 0 || can.IsBottomless ? Job.Water : Job.Refill;
+            }
+            return Job.None;
+        }
+
+        if (scan.Obstacles.TryGetValue(tile, out Obstacle? obstacle))
+        {
+            bool inField = false;
+            foreach (TileRect field in run.Fields)
+                inField |= obstacle.Overlaps(field);
+            if (!settings.Clear || !inField || !Open(Job.Clear))
+                return Job.None;
+            if (obstacle.Falling)
+                return Job.Wait;
+            if (underfoot || Breaker(player, obstacle) is not { } breaker)
+                return Job.None;
+            with = breaker;
+            return Job.Clear;
+        }
+
+        if (run.TillSet.Contains(tile) && settings.Till && scan.Bare.Contains(tile) && !underfoot && Open(Job.Hoe) && ToolOf(player, FarmTool.Hoe) is { } hoe)
+        {
+            with = hoe;
+            return Job.Hoe;
+        }
+        return Job.None;
+    }
+
+    private void Work(Run run, GameLocation place, Farmer player, FarmingSettings settings, int tick)
+    {
+        FieldPlan plan = run.Plan!;
+        if (run.StationIndex >= plan.Stations.Count)
+        {
+            // The trip is over. Look again: clearing and picking leave new things to do.
+            run.Plan = null;
+            run.Dirty = true;
+            Idle(run);
+            return;
+        }
+        Station station = plan.Stations[run.StationIndex];
+        Point at = player.TilePoint;
+
+        if (at.X != station.X || at.Y != station.Y)
+        {
+            // Is there anything left to do there at all? (The last stop may have done it on the way.)
+            bool any = false;
+            var standing = new Point(station.X, station.Y);
+            foreach ((int X, int Y) tile in station.Tiles)
+                any |= Pending(run, new Point(tile.X, tile.Y), standing, player, settings, out _) != Job.None;
+            if (!any)
+            {
+                NextStation(run);
+                return;
+            }
+            WalkTo(run, player, station.X, station.Y, tick, () =>
+            {
+                foreach ((int X, int Y) tile in station.Tiles)
+                    run.Unreached.Add(new Point(tile.X, tile.Y));
+                NextStation(run);
+            });
+            return;
+        }
+
+        Idle(run);
+        if (!MineActions.CanAct(player))
+            return;
+        // One kind of job at a time over the tiles in reach (all the digging, then all the planting, then
+        // all the watering), so the tool in hand changes as seldom as it can.
+        bool waiting = false;
+        Job next = Job.None;
+        Point nextTile = default;
+        Item? nextWith = null;
+        foreach ((int X, int Y) spot in station.Tiles)
+        {
+            var tile = new Point(spot.X, spot.Y);
+            Job job = Pending(run, tile, at, player, settings, out Item? with);
+            if (job == Job.None)
+                continue;
+            if (job == Job.Wait)
+            {
+                waiting = true;
+                continue;
+            }
+            if (next == Job.None || Order(job) < Order(next))
+            {
+                next = job;
+                nextTile = tile;
+                nextWith = with;
+            }
+        }
+        if (next == Job.Refill)
+        {
+            if (BeginRefill(run, place))
+                return;
+            run.Dirty = true;   // no water to be had: the tiles here have nothing more due
+            return;
+        }
+        if (next != Job.None)
+        {
+            // The game won't put a trellis seed on a tile the farmer is partly standing on: shuffle clear of it first.
+            if (next == Job.Plant && IsRaised(nextWith!, place) && Utility.doesRectangleIntersectTile(player.GetBoundingBox(), nextTile.X, nextTile.Y))
+            {
+                if (run.ShuffleSince == 0)
+                    run.ShuffleSince = tick;
+                if (tick - run.ShuffleSince < ClearOfTile)
+                {
+                    run.Input.MoveX = Math.Sign(at.X - nextTile.X);
+                    run.Input.MoveY = Math.Sign(at.Y - nextTile.Y);
+                    return;
+                }
+            }
+            run.ShuffleSince = 0;
+            Do(run, place, player, next, nextTile, nextWith);
+            return;
+        }
+        if (waiting)
+        {
+            if (run.WaitSince == 0)
+                run.WaitSince = tick;
+            if (tick - run.WaitSince < FallWait)
+            {
+                run.Dirty = true;
+                return;
+            }
+        }
+        NextStation(run);
+    }
+
+    /// <summary>Where a job comes in the order things are done at one stop. (Filling the can comes when watering would.)</summary>
+    private static int Order(Job job) => job == Job.Refill ? (int)Job.Water : (int)job;
+
+    private static bool IsRaised(Item seed, GameLocation place) =>
+        Crop.TryGetData(Crop.ResolveSeedId(seed.ItemId, place), out CropData? data) && data.IsRaised;
+
+    private static void NextStation(Run run)
+    {
+        run.ShuffleSince = 0;
+        run.StationIndex++;
+        run.StuckAtStation = 0;
+        run.WaitSince = 0;
+        run.Path.Clear();
+    }
+
+    /// <summary>Press the button for a job, and note what to look for afterwards.</summary>
+    private void Do(Run run, GameLocation place, Farmer player, Job job, Point tile, Item? with)
+    {
+        if (with is not null && !TakeInHand(run, player, with, HandUse.Work))
+            return;
+
+        run.LastJob = job;
+        run.LastTile = tile;
+        run.LastThing = null;
+        run.LastRipe.Clear();
+        run.Touched.Add(tile);
+        run.ActedThisRound++;
+        run.Dirty = true;
+        switch (job)
+        {
+            case Job.Pick:
+            case Job.Reap:
+                // (A scythe's swing takes in the tiles beside the one it's aimed at.)
+                foreach (Plot plot in run.Scanner.Plots.Values)
+                {
+                    if (plot.Ripe && FieldPlan.Steps(plot.Tile.X, plot.Tile.Y, tile.X, tile.Y) <= (job == Job.Reap ? 1 : 0))
+                        run.LastRipe.Add(plot.Tile);
+                }
+                if (job == Job.Pick)
+                    MineActions.Check(player, tile);
+                else
+                {
+                    run.Hands.Used(with!);
+                    MineActions.Swing(player, tile);
+                }
+                break;
+
+            case Job.Clear:
+                if (run.Scanner.Obstacles.TryGetValue(tile, out Obstacle? obstacle))
+                {
+                    run.LastThing = obstacle.Thing;
+                    run.LastHealth = obstacle.Health?.Invoke() ?? 0f;
+                }
+                run.Hands.Used(with!);
+                MineActions.Swing(player, tile);
+                break;
+
+            case Job.ClearDead:
+            case Job.Hoe:
+                run.Hands.Used(with!);
+                MineActions.Swing(player, tile);
+                break;
+
+            case Job.Water:
+                run.LastWater = ((WateringCan)with!).WaterLeft;
+                run.Hands.Used(with!);
+                MineActions.Swing(player, tile);
+                break;
+
+            case Job.Fertilize:
+            case Job.Plant:
+                player.Halt();
+                Utility.tryToPlaceItem(place, (StardewValley.Object)with!, tile.X * 64 + 32, tile.Y * 64 + 32);
+                break;
+        }
+    }
+
+    /// <summary>The first free tick after doing something: did it work?</summary>
+    private void CheckLast(Run run, Farmer player)
+    {
+        Job job = run.LastJob;
+        if (job == Job.None)
+            return;
+        run.LastJob = Job.None;
+        FarmScanner scan = run.Scanner;
+        Point tile = run.LastTile;
+        scan.Plots.TryGetValue(tile, out Plot? plot);
+        Tally t = run.Tally;
+        bool worked;
+        switch (job)
+        {
+            case Job.Pick:
+            case Job.Reap:
+                int picked = 0;
+                foreach (Point ripe in run.LastRipe)
+                {
+                    if (!scan.Plots.TryGetValue(ripe, out Plot? was) || !was.Ripe)
+                        picked++;
+                }
+                t.Harvested += picked;
+                worked = plot is null || !plot.Ripe;
+                break;
+
+            case Job.ClearDead:
+                worked = plot is null || !plot.HasCrop;
+                break;
+
+            case Job.Clear:
+                if (!scan.Obstacles.TryGetValue(tile, out Obstacle? obstacle) || !ReferenceEquals(obstacle.Thing, run.LastThing))
+                {
+                    t.Cleared++;
+                    worked = true;
+                }
+                else
+                {
+                    // Still there: a tree takes many swings, and comes down before its stump goes.
+                    float health = obstacle.Health?.Invoke() ?? run.LastHealth;
+                    worked = obstacle.Falling || health != run.LastHealth;
+                }
+                break;
+
+            case Job.Hoe:
+                worked = plot is not null;
+                if (worked)
+                    t.Tilled++;
+                break;
+
+            case Job.Fertilize:
+                worked = plot is not null && plot.Dirt.HasFertilizer();
+                if (worked)
+                    t.Fertilized++;
+                break;
+
+            case Job.Plant:
+                worked = plot is not null && plot.HasCrop;
+                if (worked)
+                    t.Planted++;
+                break;
+
+            case Job.Water:
+                worked = plot is not null && !plot.NeedsWater;
+                if (worked)
+                    t.Watered++;
+                break;
+
+            case Job.Refill:
+                worked = ToolOf(player, FarmTool.Can) is WateringCan can && can.WaterLeft > run.LastWater;
+                if (worked)
+                {
+                    t.Refills++;
+                    run.Refilling = false;
+                    run.Path.Clear();
+                }
+                break;
+
+            default:
+                worked = true;
+                break;
+        }
+
+        var key = (tile, job);
+        if (worked)
+        {
+            run.Tried.Remove(key);
+            return;
+        }
+        int tried = run.Tried.GetValueOrDefault(key) + 1;
+        run.Tried[key] = tried;
+        Log?.Invoke($"{job} at {tile} came to nothing (try {tried})");
+        if (tried < Tries)
+            return;
+        run.Failed.Add(key);
+        t.GaveUp++;
+        if (job == Job.Refill)
+        {
+            run.Refilling = false;
+            run.NoWater = true;
+            run.Path.Clear();
+            Note(run, "the watering can couldn't be filled: the rest wasn't watered");
+        }
+    }
+
+    /*********
+    ** Fetching what was dropped
+    *********/
+    /// <summary>
+    /// Walk to the nearest thing lying on the ground near where a job was done, and stand there until it's
+    /// picked up. Returns false when there's nothing (more) to fetch.
+    /// </summary>
+    private bool Fetch(Run run, Farmer player, int tick)
+    {
+        Point at = player.TilePoint;
+        Point? target = null;
+        Point stand = default;
+        float best = float.PositiveInfinity;
+        foreach (Vector2 drop in run.Scanner.Drops)
+        {
+            var tile = new Point((int)(drop.X / 64f), (int)(drop.Y / 64f));
+            if (run.DropsLeft.Contains(tile))
+                continue;
+            bool near = false;
+            foreach (Point touched in run.Touched)
+            {
+                if (FieldPlan.Steps(touched.X, touched.Y, tile.X, tile.Y) <= DropReach)
+                {
+                    near = true;
+                    break;
+                }
+            }
+            if (!near)
+                continue;
+            // Stand on it, or (it may have landed on something) next to it: it jumps the last tile by itself.
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = tile.X + dx, y = tile.Y + dy;
+                    if (!run.Scanner.Grid.IsOpen(x, y) || !run.Route.CanReach(x, y))
+                        continue;
+                    float cost = run.Route.CostTo(x, y) + (dx == 0 && dy == 0 ? 0f : 0.75f);
+                    if (cost < best)
+                    {
+                        best = cost;
+                        target = tile;
+                        stand = new Point(x, y);
+                    }
+                }
+            }
+        }
+        if (target is not Point goal)
+        {
+            run.Fetching = null;
+            return false;
+        }
+        if (run.Fetching != goal)
+        {
+            Log?.Invoke($"fetching what's lying at {goal}, from {stand}");
+            run.Fetching = goal;
+            run.FetchSince = 0;
+            run.Path.Clear();
+            run.StuckAtStation = 0;
+        }
+        run.Dirty = true;
+        if (at != stand)
+        {
+            run.FetchSince = 0;
+            WalkTo(run, player, stand.X, stand.Y, tick, () =>
+            {
+                Log?.Invoke($"couldn't get to what's lying at {goal}");
+                run.DropsLeft.Add(goal);
+            });
+            return true;
+        }
+        // In reach of it. (It jumps into the backpack by itself; if it hasn't after a while, it won't.)
+        Idle(run);
+        if (run.FetchSince == 0)
+            run.FetchSince = tick;
+        else if (tick - run.FetchSince > DropWait)
+        {
+            Log?.Invoke($"what's lying at {goal} isn't coming");
+            run.DropsLeft.Add(goal);
+        }
+        return true;
+    }
+
+    /*********
+    ** Water
+    *********/
+    /// <summary>The can is empty: find the nearest water that can be walked up to. False if there's none.</summary>
+    private bool BeginRefill(Run run, GameLocation place)
+    {
+        float best = float.PositiveInfinity;
+        foreach (Point water in run.Scanner.Water(place))
+        {
+            for (int d = 0; d < 4; d++)
+            {
+                int x = water.X + (d == 1 ? 1 : d == 3 ? -1 : 0), y = water.Y + (d == 0 ? -1 : d == 2 ? 1 : 0);
+                if (!run.Scanner.Grid.IsOpen(x, y) || !run.Route.CanReach(x, y))
+                    continue;
+                float cost = run.Route.CostTo(x, y);
+                if (cost < best)
+                {
+                    best = cost;
+                    run.RefillStand = new Point(x, y);
+                    run.RefillAt = water;
+                }
+            }
+        }
+        if (float.IsInfinity(best))
+        {
+            run.NoWater = true;
+            Note(run, "no water in reach to fill the can: the rest wasn't watered");
+            Log?.Invoke("no water in reach");
+            return false;
+        }
+        run.Refilling = true;
+        run.Path.Clear();
+        Log?.Invoke($"the can is empty: to the water at {run.RefillAt}, standing at {run.RefillStand} ({best:0} tiles away)");
+        return true;
+    }
+
+    private void Refill(Run run, Farmer player, int tick)
+    {
+        Point at = player.TilePoint;
+        if (at != run.RefillStand)
+        {
+            WalkTo(run, player, run.RefillStand.X, run.RefillStand.Y, tick, () =>
+            {
+                run.Refilling = false;
+                run.NoWater = true;
+                Note(run, "the water couldn't be got to: the rest wasn't watered");
+            });
+            return;
+        }
+        Idle(run);
+        if (!MineActions.CanAct(player) || ToolOf(player, FarmTool.Can) is not WateringCan can)
+            return;
+        if (!TakeInHand(run, player, can, HandUse.Work))
+            return;
+        run.LastJob = Job.Refill;
+        run.LastTile = run.RefillAt;
+        run.LastWater = can.WaterLeft;
+        run.Hands.Used(can);
+        run.Dirty = true;
+        MineActions.Swing(player, run.RefillAt);
+    }
+
+    /*********
+    ** Walking, hands and food
+    *********/
+    /// <summary>Walk toward a tile. <paramref name="cantGetThere"/> runs when there's no way, or the way keeps being blocked.</summary>
+    private void WalkTo(Run run, Farmer player, int x, int y, int tick, Action cantGetThere)
+    {
+        if (run.Path.Count == 0 || run.Path[^1] != (x, y))
+        {
+            run.PathIndex = 0;
+            if (!run.Scanner.Grid.IsOpen(x, y) || !run.Route.PathTo(x, y, run.Path))
+            {
+                run.Path.Clear();
+                Idle(run);
+                cantGetThere();
+                return;
+            }
+        }
+        Box me = MonsterTracker.ToBox(player.GetBoundingBox());
+        (int X, int Y) keys = Walk.Follow(me, run.Path, ref run.PathIndex, run.Path.Count - 1, run.Solid, out bool offRoute);
+        if (offRoute)
+        {
+            run.Path.Clear();
+            run.Dirty = true;
+            Idle(run);
+            return;
+        }
+
+        run.Input.MoveX = keys.X;
+        run.Input.MoveY = keys.Y;
+        if (keys == (0, 0))
+        {
+            run.StuckSince = 0;
+            return;
+        }
+        if (run.StuckSince == 0 || Vector2.Distance(player.Position, run.StuckFrom) > 6f)
+        {
+            run.StuckSince = tick;
+            run.StuckFrom = player.Position;
+            return;
+        }
+        if (tick - run.StuckSince < StuckTicks)
+            return;
+
+        // Walking into something the map didn't show. Keep off the tile ahead for a while and plan again.
+        run.Tally.Stuck++;
+        Point at = player.TilePoint;
+        Log?.Invoke($"stuck at {at} holding {keys}");
+        run.Scanner.Avoid(new Point(at.X + keys.X, at.Y + keys.Y), tick + 300);
+        if (keys.X != 0 && keys.Y != 0)
+        {
+            run.Scanner.Avoid(new Point(at.X + keys.X, at.Y), tick + 300);
+            run.Scanner.Avoid(new Point(at.X, at.Y + keys.Y), tick + 300);
+        }
+        run.StuckSince = 0;
+        run.Path.Clear();
+        run.Dirty = true;
+        if (++run.StuckAtStation >= 4)
+        {
+            Idle(run);
+            cantGetThere();
+        }
+    }
+
+    /// <summary>
+    /// Take an item in hand for a purpose. Returns true once it's in hand. An item on another row of the
+    /// backpack needs the toolbar turned, which <see cref="HandRules"/> has to allow.
+    /// </summary>
+    private bool TakeInHand(Run run, Farmer player, Item item, HandUse use)
+    {
+        if (ReferenceEquals(player.CurrentItem, item))
+            return true;
+        int tick = Game1.ticks;
+        if (MineActions.OnAnotherRow(player, item) && !run.Hands.MayTurn(item, use, tick))
+            return false;
+        int turns = MineActions.Turns;
+        bool held = MineActions.Hold(player, item, ref run.RowsTurned);
+        if (MineActions.Turns != turns)
+        {
+            run.Hands.Turned(item, use, tick);
+            run.FoodsListedAt = int.MinValue / 2;
+            Log?.Invoke($"toolbar turned for the {item.Name} ({use})");
+        }
+        return held;
+    }
+
+    private void Eat(Run run, Farmer player, FarmingSettings settings)
+    {
+        int pick = DescentRules.PickFood(run.Foods, forHealth: false, forEnergy: true, settings.FoodPriceCap);
+        if (pick < 0)
+            return;
+        Item? food = player.Items[run.Foods[pick].Slot];
+        if (food is not StardewValley.Object { Edibility: > 0 })
+        {
+            run.FoodsListedAt = int.MinValue / 2;
+            return;
+        }
+        if (!MineActions.CanAct(player) || !TakeInHand(run, player, food, HandUse.Meal))
+            return;
+        if (MineActions.EatHeld(player))
+        {
+            run.Hands.Used(food);
+            run.Tally.FoodEaten++;
+            Log?.Invoke($"ate {food.Name} at energy {player.Stamina:0}");
+        }
+        run.FoodsListedAt = int.MinValue / 2;
+    }
+}

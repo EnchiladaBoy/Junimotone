@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using StardewModdingAPI.Utilities;
 using StardewValley;
 using StardewValley.Monsters;
+using StardewValley.TerrainFeatures;
 
 namespace JunimotoneTestSave;
 
@@ -170,6 +171,95 @@ internal sealed class TestTools
             return 0;
         return Game1.currentLocation.characters.RemoveWhere(npc => npc is Monster);
     }
+
+    public void GoToFarm()
+    {
+        if (!TestSave.IsActive)
+            return;
+        // In front of the farmhouse door.
+        Point door = Game1.getFarm().GetMainFarmHouseEntry();
+        Game1.warpFarmer("Farm", door.X, door.Y + 2, 2);
+    }
+
+    /// <summary>
+    /// Build a test plot on the open ground to the right of the farmer, from a little map (one letter a
+    /// tile). Only ground that can be dug and has nothing on it is used. Returns how many tiles were filled.
+    /// </summary>
+    public int BuildPlot(IReadOnlyList<string> rows)
+    {
+        if (!TestSave.IsActive || Game1.currentLocation is not { } place)
+            return 0;
+        Point at = Game1.player.TilePoint;
+        int built = 0;
+        for (int y = 0; y < rows.Count; y++)
+        {
+            for (int x = 0; x < rows[y].Length; x++)
+            {
+                var tile = new Vector2(at.X + 2 + x, at.Y - rows.Count / 2 + y);
+                if (rows[y][x] == '.' || place.doesTileHaveProperty((int)tile.X, (int)tile.Y, "Diggable", "Back") is null
+                    || place.objects.ContainsKey(tile) || place.terrainFeatures.ContainsKey(tile) || place.IsTileOccupiedBy(tile))
+                    continue;
+                HoeDirt Soil(bool watered)
+                {
+                    var dirt = new HoeDirt(watered ? HoeDirt.watered : HoeDirt.dry, place);
+                    place.terrainFeatures[tile] = dirt;
+                    return dirt;
+                }
+                void Plant(string seed, bool ripe, bool watered)
+                {
+                    var crop = new Crop(seed, (int)tile.X, (int)tile.Y, place);
+                    if (ripe)
+                        crop.growCompletely();
+                    Soil(watered).crop = crop;
+                }
+                void Put(string id)
+                {
+                    var thing = ItemRegistry.Create<StardewValley.Object>(id);
+                    thing.TileLocation = tile;
+                    place.objects[tile] = thing;
+                }
+                switch (rows[y][x])
+                {
+                    case 'e': Soil(false); break;
+                    case 'u': Plant("472", ripe: false, watered: false); break;
+                    case 'R': Plant("472", ripe: true, watered: true); break;
+                    case 'G': Plant("481", ripe: true, watered: true); break;
+                    case 'S': Plant("483", ripe: true, watered: true); break;
+                    case 'x': Put("(O)784"); break;
+                    case 's': Put("(O)343"); break;
+                    case 't': Put("(O)294"); break;
+                    case 'g': place.terrainFeatures[tile] = new Grass(Grass.springGrass, 4); break;
+                    case 'p': place.terrainFeatures[tile] = new Tree("1", 1); break;
+                    case 'Y': place.terrainFeatures[tile] = new Tree("1", Tree.treeStage); break;
+                    default: continue;
+                }
+                built++;
+            }
+        }
+        return built;
+    }
+
+    /// <summary>Ground gone wild: weeds, stones, twigs, grass, saplings and two trees. For marking a field over and clearing.</summary>
+    public static readonly string[] OvergrownPlot =
+    {
+        "xs.tgx.sxt",
+        ".xgs.tx.gs",
+        "tx.Yx.sgx.",
+        "sg.x.tpx.s",
+        "x.tsg.xYt.",
+        "gxs.xt.sxg",
+    };
+
+    /// <summary>A planted field: thirsty parsnips, ripe ones, ripe blueberries (which grow back), ripe wheat (which needs the scythe) and empty soil.</summary>
+    public static readonly string[] PlantedPlot =
+    {
+        "uuuuuuuuuu",
+        "uuuuuuuuuu",
+        "RRRRRRRRRR",
+        "GGGGGSSSSS",
+        "eeeeeeeeee",
+        "eeeeeeeeee",
+    };
 
     public void Heal()
     {

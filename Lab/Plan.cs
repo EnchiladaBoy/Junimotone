@@ -75,6 +75,58 @@ internal sealed class Scenario
     /// </summary>
     public string Kind { get; set; } = "fight";
 
+    /// <summary>
+    /// Farming: the ground to build, one string per row and one character per tile (see <c>Lab/Farming.cs</c>
+    /// for the letters: <c>.</c> bare ground, <c>e</c> empty soil, <c>u</c> a thirsty crop, <c>R</c> a ripe one...).
+    /// </summary>
+    public List<string> Plot { get; set; } = new();
+
+    /// <summary>Farming: the fields to mark, each "x,y,width,height" counted from the plot's top-left tile.</summary>
+    public List<string> Fields { get; set; } = new();
+
+    /// <summary>
+    /// Farming: mark the fields the way the player does instead, in marking mode: "drag:x1,y1,x2,y2" (the
+    /// tool button down on one tile and up on another) and "remove:x,y" (the action button on a tile), in
+    /// order, counted from the plot's top-left tile.
+    /// </summary>
+    public List<string> Mark { get; set; } = new();
+
+    /// <summary>Farming: the tools in the backpack, by name, with an upgrade level if not the basic one ("can,hoe,scythe,pickaxe2,axe1").</summary>
+    public string Tools { get; set; } = "can,hoe,scythe,pickaxe,axe";
+
+    /// <summary>Farming: what else is in the backpack, as "id*count" separated by commas (seeds, fertilizer, food).</summary>
+    public string Give { get; set; } = "";
+
+    /// <summary>Farming: how much water is in the can at the start (-1 = full).</summary>
+    public int CanWater { get; set; } = -1;
+
+    /// <summary>Farming: put a fence round the plot and the farmer, so nothing outside it (water, for one) can be walked to.</summary>
+    public bool Fence { get; set; }
+
+    /// <summary>Farming: how many tiles of ground are cleared all round the plot (2, or more for trees, which lay their wood out to one side).</summary>
+    public int Margin { get; set; } = 2;
+
+    /// <summary>Farming: build the plot on ground that can't be dug (to see that it's never hoed).</summary>
+    public bool Undiggable { get; set; }
+
+    /// <summary>Farming: where ("Farm" or "Greenhouse").</summary>
+    public string Place { get; set; } = "Farm";
+
+    /// <summary>Farming: fill every empty backpack slot, so nothing more can be picked up.</summary>
+    public bool FullPack { get; set; }
+
+    /// <summary>Farming: the farmer's energy at the start (0 = full).</summary>
+    public int Energy { get; set; }
+
+    /// <summary>
+    /// Farming: things that happen on the way, as "what@tick" separated by commas: <c>steer@120:90</c> (the
+    /// player holds a movement key for 90 ticks), <c>menu@120</c> (a menu opens), <c>stop@120</c> (the
+    /// farming key is pressed again), <c>hurt@120</c> (the farmer loses health), <c>esc@120</c> (the game
+    /// drops the mod's held keys, as it does while Esc is down), <c>message@120</c> (one of the game's
+    /// message boxes comes up), <c>question@120</c> (the game asks something).
+    /// </summary>
+    public string Act { get; set; } = "";
+
     /// <summary>Fishing: qualified item ID of the rod to hold.</summary>
     public string Rod { get; set; } = "(T)IridiumRod";
 
