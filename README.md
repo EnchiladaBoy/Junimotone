@@ -937,6 +937,9 @@ bash Tests/Installer.Tests.sh
 # The artwork in assets/ (banner, logo, icons, badges): drawn by a script, pixel by pixel. Python 3, no packages.
 python3 art/make.py
 
+# Publish a release from what's in dist/ (after the two Release builds above, with the commit pushed)
+./publish-release.sh            # or --draft to look it over on GitHub first; --notes <file> for its description
+
 # Fishing simulator
 dotnet run --project Simulator -c Release -- --trials 100                 # full table
 dotnet run --project Simulator -c Release -- --detail "Lv 10 iridium"     # by difficulty
@@ -947,6 +950,14 @@ dotnet run --project Simulator -c Release -- --landing --min-difficulty 60 # cat
 dotnet run --project Simulator -c Release -- --catch-oracle "Lv 0 bamboo rod" --trials 8  # is a catch possible at all?
 dotnet run --project Simulator -c Release -- --bench                      # time per frame
 ```
+
+**Releases.** GitHub's own machines can't build the mod: it's built against the game's files, which they
+don't have and which don't belong in a public repository. So a release is built on a computer with the
+game, and `publish-release.sh` sends the four zips from `dist/` to GitHub on a short-lived branch,
+`release-assets/v<version>`. The Release workflow (`.github/workflows/release.yml`) checks them (the
+version matches the mod's, the commit they sit on is on `main`, the Mac installer's scripts are still
+marked as programs), makes the release with its tag on the commit they were built from, and deletes the
+branch. Nothing is built or signed on GitHub. A release that's already public is never replaced.
 
 **Combat lab.** `Lab/` is a second, developer-only SMAPI mod; it is not part of the install. It runs
 scripted fights in the real game with Junimotone playing: it reads a plan (a JSON list of fights:

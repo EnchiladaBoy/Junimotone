@@ -1,0 +1,137 @@
+# Turns a set of release zips into a GitHub release.
+#
+# The mod is built against the game's own files, which GitHub's machines don't have and which don't belong
+# in a public repository. So the zips are built on a computer that has the game (dotnet build -c Release
+# puts them in dist/), and publish-release.sh sends them here: one commit on top of the commit they were
+# built from, adding nothing but a "release" folder, on a branch called release-assets/v<version>.
+#
+# This workflow checks what arrived, makes the release (its tag goes on the commit the zips were built
+# from, not on the one that carries them), and removes the branch again. Nothing is built or signed here.
+name: Release
+
+on:
+  push:
+    branches:
+      - 'release-assets/v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check what was sent
+        id: check
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          [[ "$BRANCH" =~ ^release-assets/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] ||
+            fail "The branch has to be called release-assets/v<version>, like release-assets/v1.10.0. This one is $BRANCH."
+          version="${BASH_REMATCH[1]}"
+          tag="v$version"
+          source=$(git rev-parse 'HEAD^')
+
+          # The commit adds the release folder and touches nothing else.
+          if git diff --name-only 'HEAD^' HEAD | grep -v '^release/' | grep -q .; then
+            fail "The commit on $BRANCH changes more than the release folder."
+          fi
+          # What it sits on is part of main.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$source" --jq .status)
+          if [ "$status" != identical ] && [ "$status" != behind ]; then
+            fail "The zips were built from $source, which isn't on main (it is \"$status\" compared with main)."
+          fi
+          # The version is the one the mod itself says.
+          manifest=$(sed -n -E 's/.*"Version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' Junimotone/manifest.json | head -n 1)
+          [ "$manifest" = "$version" ] || fail "The branch says $version but Junimotone/manifest.json says $manifest."
+
+          # The four downloads the README describes.
+          mod="release/Junimotone $version.zip"
+          windows="release/Junimotone $version installer.zip"
+          mac="release/Junimotone $version macOS installer.zip"
+          addon="release/JunimotoneTestSave $version.zip"
+          for file in "$mod" "$windows" "$mac" "$addon"; do
+            [ -f "$file" ] || fail "Missing: $file"
+          done
+          others=$(find release -type f ! -name '*.zip' ! -name notes.md ! -name DRAFT)
+          [ -z "$others" ] || fail "The release folder has something that doesn't belong in it: $others"
+          # The mod inside the zips is this version too.
+          inside=$(unzip -p "$mod" 'Junimotone/manifest.json' | sed -n -E 's/.*"Version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)
+          [ "$inside" = "$version" ] || fail "The mod in \"$mod\" is version \"$inside\", not $version."
+          # A double-click on a Mac only runs a script that's marked as a program. A zip made on Windows loses that mark.
+          for script in Install.command Uninstall.command files/setup.sh; do
+            unzip -Z "$mac" | grep -E -- "^-rwx.* Junimotone $version macOS/$script\$" > /dev/null ||
+              fail "In \"$mac\", $script isn't marked as a program. Build the release on a Mac or on Linux."
+          done
+
+          # A tag of this name must not already point somewhere else.
+          tagged=$(git ls-remote --tags origin "refs/tags/$tag" | cut -f1)
+          if [ -n "$tagged" ] && [ "$tagged" != "$source" ]; then
+            fail "The tag $tag already exists, on a different commit ($tagged)."
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "source=$source"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release $tag, built from $source:"
+          ls -l release
+
+      - name: Make the release
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          TAG: ${{ steps.check.outputs.tag }}
+          SOURCE: ${{ steps.check.outputs.source }}
+        run: |
+          set -euo pipefail
+          # A draft from an earlier try is replaced. A release that's already public never is.
+          state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || echo none)
+          if [ "$state" = false ]; then
+            echo "::error::Release $TAG is already published. A published release is never replaced: delete it on GitHub first if that's really what you mean to do."
+            exit 1
+          fi
+          if [ "$state" = true ]; then
+            gh release delete "$TAG" --yes
+          fi
+
+          options=(--target "$SOURCE" --title "Junimotone $VERSION")
+          if [ -f release/notes.md ]; then
+            options+=(--notes-file release/notes.md)
+          else
+            options+=(--generate-notes)
+          fi
+          if [ -f release/DRAFT ]; then
+            options+=(--draft)
+          else
+            options+=(--latest)
+          fi
+          # (GitHub puts dots where a file's name has spaces. The label after # is what the release page shows.)
+          gh release create "$TAG" "${options[@]}" \
+            "release/Junimotone $VERSION installer.zip#Junimotone $VERSION installer.zip (Windows)" \
+            "release/Junimotone $VERSION macOS installer.zip#Junimotone $VERSION macOS installer.zip" \
+            "release/Junimotone $VERSION.zip#Junimotone $VERSION.zip (the mod alone, for the Mods folder)" \
+            "release/JunimotoneTestSave $VERSION.zip#JunimotoneTestSave $VERSION.zip (optional add-on)"
+
+          if [ -f release/DRAFT ]; then
+            echo "A draft of $TAG is waiting on the Releases page. It isn't public until someone presses Publish there." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Published $TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Remove the branch the zips came on
+        if: always()
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
