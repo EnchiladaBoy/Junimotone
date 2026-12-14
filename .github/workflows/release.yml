@@ -1,12 +1,17 @@
-# Turns a set of release zips into a GitHub release.
+# Tests a release, and then makes it.
 #
 # The mod is built against the game's own files, which GitHub's machines don't have and which don't belong
 # in a public repository. So the zips are built on a computer that has the game (dotnet build -c Release
 # puts them in dist/), and publish-release.sh sends them here: one commit on top of the commit they were
 # built from, adding nothing but a "release" folder, on a branch called release-assets/v<version>.
 #
-# This workflow checks what arrived, makes the release (its tag goes on the commit the zips were built
-# from, not on the one that carries them), and removes the branch again. Nothing is built or signed here.
+# Every release goes through the same three steps:
+#   1. Test. Everything that can run without the game, on Linux, macOS and Windows: the unit tests, and
+#      both installers' tests (the Mac one on a real Mac, the Windows one on real Windows as well).
+#   2. Publish, only if every test passed. The zips are checked against the commit they claim to come
+#      from, and the release is made with its tag on that commit (not on the one that carries the zips).
+#   3. Remove the branch the zips came on, whatever happened.
+# Nothing is built or signed here.
 name: Release
 
 on:
@@ -15,16 +20,60 @@ on:
       - 'release-assets/v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: Tests on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+          - name: macOS
+            os: macos-latest
+          - name: Windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+
+      # The logic that has no game in it: casting, the keep-fishing loop, combat, the mine descent's rules.
+      - name: Unit tests
+        run: dotnet test Tests
+
+      # On the Mac this is the bash 3.2 and the BSD tools that players have.
+      - name: Mac installer tests
+        if: runner.os != 'Windows'
+        run: bash Tests/Installer.Tests.sh
+
+      - name: Windows installer tests
+        shell: pwsh
+        run: pwsh -NoProfile -File Tests/Installer.Tests.ps1
+
+      # Windows PowerShell 5.1 is what Install.bat runs on a player's PC.
+      - name: Windows installer tests, on the PowerShell that comes with Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File Tests/Installer.Tests.ps1
+
   publish:
+    name: Publish
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.ref_name }}
@@ -68,9 +117,32 @@ jobs:
           done
           others=$(find release -type f ! -name '*.zip' ! -name notes.md ! -name DRAFT)
           [ -z "$others" ] || fail "The release folder has something that doesn't belong in it: $others"
-          # The mod inside the zips is this version too.
-          inside=$(unzip -p "$mod" 'Junimotone/manifest.json' | sed -n -E 's/.*"Version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)
-          [ "$inside" = "$version" ] || fail "The mod in \"$mod\" is version \"$inside\", not $version."
+
+          # What's in the zips is what this commit has: the installers that were just tested, and the
+          # manifests. (The mod's own code can't be compared: it would have to be built here.)
+          same() {
+            unzip -p "$1" "$2" | cmp -s - "$3" ||
+              fail "In \"$1\", \"$2\" isn't the same as $3 at this commit. Build the release again from this commit."
+          }
+          same "$mod" Junimotone/manifest.json Junimotone/manifest.json
+          same "$addon" JunimotoneTestSave/manifest.json TestSave/manifest.json
+          same "$windows" "Junimotone $version/Install.bat" Installer/Install.bat
+          same "$windows" "Junimotone $version/Uninstall.bat" Installer/Uninstall.bat
+          same "$windows" "Junimotone $version/README.txt" Installer/README.txt
+          same "$windows" "Junimotone $version/files/setup.ps1" Installer/setup.ps1
+          same "$windows" "Junimotone $version/files/Junimotone/manifest.json" Junimotone/manifest.json
+          same "$mac" "Junimotone $version macOS/Install.command" Installer/macOS/Install.command
+          same "$mac" "Junimotone $version macOS/Uninstall.command" Installer/macOS/Uninstall.command
+          same "$mac" "Junimotone $version macOS/README.txt" Installer/macOS/README.txt
+          same "$mac" "Junimotone $version macOS/files/setup.sh" Installer/macOS/setup.sh
+          same "$mac" "Junimotone $version macOS/files/Junimotone/manifest.json" Junimotone/manifest.json
+          # All three carry the same build of the mod.
+          built=$(unzip -p "$mod" Junimotone/Junimotone.dll | sha256sum)
+          [ "$(unzip -p "$windows" "Junimotone $version/files/Junimotone/Junimotone.dll" | sha256sum)" = "$built" ] ||
+            fail "The mod in the Windows installer isn't the one in \"$mod\"."
+          [ "$(unzip -p "$mac" "Junimotone $version macOS/files/Junimotone/Junimotone.dll" | sha256sum)" = "$built" ] ||
+            fail "The mod in the Mac installer isn't the one in \"$mod\"."
+
           # A double-click on a Mac only runs a script that's marked as a program. A zip made on Windows loses that mark.
           for script in Install.command Uninstall.command files/setup.sh; do
             unzip -Z "$mac" | grep -E -- "^-rwx.* Junimotone $version macOS/$script\$" > /dev/null ||
@@ -132,6 +204,16 @@ jobs:
             echo "Published $TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Remove the branch the zips came on
-        if: always()
-        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
+  tidy:
+    name: Remove the branch the zips came on
+    needs: [test, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true

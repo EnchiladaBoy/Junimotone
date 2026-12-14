@@ -4,9 +4,10 @@
 # GitHub's machines can't build the mod (they don't have the game), so it's built here:
 #     dotnet build Junimotone -c Release
 #     dotnet build TestSave -c Release
-# This script then sends the four zips to GitHub on a short-lived branch, release-assets/v<version>, and the
-# Release workflow (.github/workflows/release.yml) checks them, makes the release with its tag on the commit
-# they were built from, and removes the branch again. Nothing here changes your files or your branch.
+# This script then sends the four zips to GitHub on a short-lived branch, release-assets/v<version>. The
+# Release workflow (.github/workflows/release.yml) runs the tests on Linux, macOS and Windows, and if they
+# all pass it checks the zips, makes the release with its tag on the commit they were built from, and
+# removes the branch again. Nothing here changes your files or your branch.
 #
 #   ./publish-release.sh                  publish it
 #   ./publish-release.sh --draft          make a draft, to look over and publish by hand on GitHub
@@ -101,11 +102,10 @@ commit=$(git commit-tree "$tree" -p HEAD -m "Release zips for $tag") || fail "Co
 git push --quiet --force origin "$commit:refs/heads/$branch" || fail "Couldn't send the zips to GitHub."
 
 page=$(git remote get-url origin | sed -E 's#^git@github\.com:#https://github.com/#; s#\.git$##')
+echo "Sent. GitHub now runs the tests on Linux, macOS and Windows, which takes a few minutes."
 if [ "$draft" = 1 ]; then
-    echo "Sent. GitHub is making a draft of $tag now; it takes about half a minute."
-    echo "Then look it over and press Publish: $page/releases"
+    echo "If they all pass it makes a draft of $tag, to look over and publish by hand: $page/releases"
 else
-    echo "Sent. GitHub is publishing $tag now; it takes about half a minute."
-    echo "It will be at: $page/releases/tag/$tag"
+    echo "If they all pass it publishes $tag: $page/releases/tag/$tag"
 fi
-echo "To watch it work: $page/actions"
+echo "If one fails there's no release, and this page says which: $page/actions"

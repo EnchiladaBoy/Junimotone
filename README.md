@@ -954,10 +954,14 @@ dotnet run --project Simulator -c Release -- --bench                      # time
 **Releases.** GitHub's own machines can't build the mod: it's built against the game's files, which they
 don't have and which don't belong in a public repository. So a release is built on a computer with the
 game, and `publish-release.sh` sends the four zips from `dist/` to GitHub on a short-lived branch,
-`release-assets/v<version>`. The Release workflow (`.github/workflows/release.yml`) checks them (the
-version matches the mod's, the commit they sit on is on `main`, the Mac installer's scripts are still
-marked as programs), makes the release with its tag on the commit they were built from, and deletes the
-branch. Nothing is built or signed on GitHub. A release that's already public is never replaced.
+`release-assets/v<version>`. Every release then goes through the Release workflow
+(`.github/workflows/release.yml`), which first runs everything that needs no game on Linux, macOS and
+Windows: the unit tests, the Mac installer's tests (on the Mac, with the bash and tools a Mac comes with)
+and the Windows installer's (on Windows, with both PowerShells). Only if all of that passes does it
+check the zips (the version matches the mod's, the commit they sit on is on `main`, the installers
+inside are the ones just tested, the Mac installer's scripts are still marked as programs) and make the
+release, with its tag on the commit they were built from. The branch is deleted either way. Nothing is
+built or signed on GitHub. A release that's already public is never replaced.
 
 **Combat lab.** `Lab/` is a second, developer-only SMAPI mod; it is not part of the install. It runs
 scripted fights in the real game with Junimotone playing: it reads a plan (a JSON list of fights:
