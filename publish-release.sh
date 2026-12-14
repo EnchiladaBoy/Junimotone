@@ -105,6 +105,8 @@ if [ -z "$(git config user.email)" ]; then
 fi
 commit=$(git commit-tree "$tree" -p HEAD -m "Release zips for $tag") || fail "Couldn't make the commit that carries the zips."
 git push --quiet --force origin "$commit:refs/heads/$branch" || fail "Couldn't send the zips to GitHub."
+# (GitHub deletes that branch when it's done with it. This is git's note here that it exists.)
+git update-ref -d "refs/remotes/origin/$branch" 2> /dev/null
 
 page=$(git remote get-url origin | sed -E 's#^git@github\.com:#https://github.com/#; s#\.git$##')
 echo "Sent. GitHub now runs the tests on Linux, macOS and Windows, which takes a few minutes."
