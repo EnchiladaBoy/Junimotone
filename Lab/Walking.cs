@@ -25,7 +25,7 @@ namespace JunimotoneLab;
 /// <list type="bullet">
 /// <item><c>move@200:Town&lt;Beach</c> the villager is somewhere else all at once; <c>walkto@1:Town&lt;Beach</c> they walk there;</item>
 /// <item><c>steer@120:90</c> the player holds a movement key for 90 ticks; <c>esc@120</c>, <c>menu@120</c>, <c>hurt@120</c>, <c>event@120</c>, <c>stop@120</c>;</item>
-/// <item><c>key@120:F10</c> a real key is pressed; <c>shot@120:name</c> a picture of the screen is taken.</item>
+/// <item><c>key@120:F10</c> a real key is pressed (and <c>tap@120:F10</c> pressed too briefly to be seen); <c>shot@120:name</c> a picture of the screen is taken.</item>
 /// </list>
 /// </summary>
 internal sealed partial class LabEntry
@@ -327,10 +327,16 @@ internal sealed partial class LabEntry
                     walkShotAt = Game1.ticks + 6;
                     break;
                 case "key":
+                case "tap":
+                    // A real key, held for six drawn frames: the game looks at the keyboard once a frame, and at
+                    // the lab's speed a frame is several ticks, so a key held for a few ticks can go down and up
+                    // between two looks and never be seen. ("tap" does exactly that, to show that it's so.)
                     FocusWindow();
+                    // (Up first: a key left down by a run that was cut short would make this press no press at all.)
+                    Tool($"keyup {arg}");
                     Tool($"keydown {arg}");
                     walkKey = arg;
-                    walkKeyUp = Game1.ticks + 6;
+                    walkKeyUp = Game1.ticks + (parts[0] == "tap" ? 2 : 6 * Math.Max(1, speed));
                     break;
                 default:
                     throw new InvalidOperationException($"The lab doesn't know how to '{parts[0]}'");
@@ -459,6 +465,12 @@ internal sealed partial class LabEntry
         Farmer player = Game1.player;
         walkSettleUntil = 0;
         note ??= walkNote;
+        // A key that's still held is let go before anything else is run.
+        if (walkKeyUp != 0)
+        {
+            Tool($"keyup {walkKey}");
+            walkKeyUp = 0;
+        }
         AccessTools.Property(WalkPilotType, "Log")?.SetValue(null, null);
         if (Game1.activeClickableMenu is DialogueBox box && walkBox.Length == 0)
             walkBox = box.getCurrentString() ?? "";
