@@ -62,8 +62,9 @@ the same buttons you would press, at the right moments:
       backpack, and waters, filling the can when it runs dry. Mark a field by dragging over the ground and
       it also clears that field (weeds, stones, trees, stumps and boulders, if your tools can break them)
       and digs as much new ground as your seeds need. It never clears or digs outside a field you've
-      marked, and never touches anything you placed. This and the mine descent are the only parts of the
-      mod that walk for you.
+      marked, and never touches anything you placed. <b>Clear an area</b> does only the clearing: mark a
+      rectangle and it clears it there and then. This and the mine descent are the only parts of the mod
+      that walk for you.
     </td>
   </tr>
   <tr>
@@ -105,9 +106,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.11.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.11.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.11.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.12.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.12.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.12.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -176,7 +177,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.11.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.12.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -184,7 +185,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.11.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.12.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -224,7 +225,7 @@ saves. The keys and every setting are the same.
 | Fishing (rod) | Auto-fishing (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
 | Combat (sword) | Combat assist (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: lock range and lock angle. |
 | Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): whether to go straight down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
-| Farming (watering can) | Start/stop button, Mark a field, and everything in [Farm chores](#farm-chores): which jobs to do, flowers, fertilizer, and the eating and stopping rules. |
+| Farming (watering can) | Start/stop button, Mark a field, Clear an area, and everything in [Farm chores](#farm-chores): which jobs to do, flowers, fertilizer, and the eating and stopping rules. |
 | People (heart) | In game only. See [Where everyone is](#where-everyone-is). |
 | Controls (gamepad) | The six keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
@@ -530,19 +531,62 @@ Clearing and digging change the ground for good, so they only ever happen **insi
 marked**. Everything else (watering, picking, and planting in soil that's already tilled) happens
 wherever the soil is, so the chores are useful before you mark anything.
 
-F7 > Farming > **Mark a field** closes the menu and puts you in marking mode:
+F7 > Farming > **Mark a field** closes the menu and puts you in marking mode. A rectangle is marked in
+any of three ways, and it follows the pointer while you do it:
 
-- **Drag** over the ground (hold the tool button, the left mouse button, from one corner to the other) to
-  add a field. Mark as many as you like, in any place with soil.
-- Press the **action button** (right-click) on a field to remove it.
-- **Esc** when you're done. F10 also ends it.
-- With a controller there's no pointer on the ground, so the farmer is the pointer: hold the tool button
-  and walk from one corner to the other; the action button removes the field you're standing in; B ends.
+- **Drag** over the ground: hold the left mouse button from one corner to the other.
+- **Click two corners:** click one corner, let go, move, and click the opposite one. Nothing has to be
+  held down, which is the easy way on a trackpad.
+- **Hold Control and slide** the pointer from one corner to the other, with no click at all.
+
+Mark as many fields as you like, in any place with soil. **Right-click** a field (two fingers on a
+trackpad) to remove it. With a controller there's no pointer on the ground, so the farmer is the
+pointer: hold the tool button and walk from one corner to the other, and the action button removes the
+field you're standing in.
+
+A bar at the top of the screen says all that while you mark, and has buttons to click for what comes
+next, each with its key written on it:
+
+| Button | |
+|---|---|
+| **Start farming** (F10) | Ends marking and starts the chores. |
+| **Done** (Esc) | Ends marking. |
+| **Clear it now** | For the field you've chosen (click a field to choose it; one you've just marked is chosen already): clears that field once, and nothing else. See below. |
+| **Remove** | Unmarks the chosen field. |
+| **Take the corner back** (Esc) | While one corner is set and the other isn't. |
 
 While you mark, the fields are tinted: green where the ground can be farmed, red where it can't (ground
 the hoe can't dig, and buildings). The fields are kept in your own farmer's data, so they're saved with
 the save file, and in co-op each player has their own. **Forget the fields here** unmarks every field
 in the place you're standing in. "Show the fields while it works" draws their outlines during the chores.
+
+**1.12.0 fixes marking, which didn't work in 1.11.0.** Every click made a field of one tile, so a field
+could only be marked a tile at a time. The cause: the mod keeps the click from the game (so the farmer
+doesn't swing a tool at every field), and SMAPI reports a button that's kept from the game as let go on
+the very next tick, while it's still held down. So each drag ended on the tile it began on. 1.12.0 asks
+SMAPI the question that does follow the real button (whether it's still being kept from the game).
+The lab had only ever called the marking steps directly, never through a real button, so it passed
+there; it has a real pointer now (see [How it was tested](#how-it-was-tested)). In 1.11.0 F10 during
+marking also only ended marking; it now starts the chores. One-tile fields left over from 1.11.0 are
+swallowed by any field marked over them, and "Forget the fields here" removes them all.
+
+### Clearing an area
+
+F7 > Farming > **Clear an area** is for when you only want ground cleared. Mark a rectangle the same
+three ways, and it clears it there and then, once:
+
+- It takes out what the field clearing does (weeds, stones, twigs, grass, saplings, trees and their
+  stumps, large stumps, large logs, boulders), and fetches what they drop.
+- **That's all it does.** Nothing is dug, planted, watered or picked, anywhere. Crops and tilled soil
+  inside the area are left exactly as they are.
+- **What your tools can't break is left, and the rest is cleared**, unlike a field, which is all or
+  nothing. The closing message lists what was left with the tool each thing needs: "left: 2 boulders
+  (need a steel pickaxe), 1 large stump (needs a copper axe)".
+- Nothing you placed, no building, fruit tree or tapped tree is touched, as ever.
+- The area isn't kept. (To clear a field you've marked without farming it, choose it in marking mode and
+  click **Clear it now**.)
+
+It stops for the same things the chores do, and says "Clearing ..." where they say "Farming ...".
 
 ### What each job does
 
@@ -601,17 +645,19 @@ and F5 during the chores stops the chores.
 Three layers, each for a different question.
 
 **The planning by itself** (`Tests/`, run by `dotnet test Tests`, and so on Linux, macOS and Windows
-before every release): 56 unit tests for the marked fields (adding, overlapping, removing, saving and
-reading back, damaged save text), the standing spots and their order (every tile in reach of a spot,
-no spot on a wall, never a longer walk than going to the nearest spot each time, the best possible on
-small fields), which tiles to dig (never outside a field, never more than the seeds, sprinkler reach
-first), which seed goes where (trellis rows), and the eat-or-stop rule.
+before every release): 79 unit tests for the marked fields (adding, overlapping, removing, saving and
+reading back, damaged save text), how a field is marked (a drag in any direction, two clicks, a click
+that chooses a field, taking a corner back), the standing spots and their order (every tile in reach
+of a spot, no spot on a wall, never a longer walk than going to the nearest spot each time, the best
+possible on small fields), which tiles to dig (never outside a field, never more than the seeds,
+sprinkler reach first), which seed goes where (trellis rows), the eat-or-stop rule, and the sentence
+that says what a clearing left.
 
 **Every job in the real game** (`Lab/scripts/farm-suite.sh`): the lab, which is the real game run
 without a screen, builds a patch of ground from a little map, hands over tools and seeds, marks fields
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
-that, not against the mod's own count. 59 cases, 216 checks, all passing on the Mac build
+that, not against the mod's own count. 86 cases, 300 checks, all passing on the Mac build
 of the game:
 
 | | Cases | What's checked |
@@ -624,6 +670,9 @@ of the game:
 | Harvest | 10 | Every ripe crop in the backpack and none on the ground. Blueberries picked and the plants left. Wheat scythed and picked up. Wheat with no scythe: left, and it says so. A full backpack: nothing picked, nothing dropped. Flowers left, and picked. Dead crops cut away. Picked and planted again in one go. Harvest switched off. |
 | Everything | 2 | An overgrown 8 by 5 field with a tree in it ends cleared, dug, planted and watered: 40 hoe swings, 40 seeds, no wasted watering, about 73 seconds of game time and 26 to 30 tiles walked (it varies with where the tree's wood lands), where going tile by tile, one job at a time, would be 235. A ripe 6 by 4 field ends picked, fertilized, planted again and wet, walking 7 tiles where tile by tile would be 72. |
 | Safety | 11 | It eats when energy is low and finishes. With nothing to eat it stops, and energy never goes more than one swing under the limit. Eating switched off. The set time. While the movement keys are held it walks nowhere and uses no tool, and afterwards finishes. The farming key, Esc, a menu and being hurt each stop it within a tenth of a second. One of the game's message boxes is clicked away and the work finished; a question from the game stops it. |
+| Clear an area | 8 | Weeds, stones, twigs, grass and a tree in the area gone and their drops picked up, while the crops in it stay dry and unpicked, nothing is dug or planted with seeds in the backpack, and debris right beside the area is untouched. A boulder and a large stump with plain tools: the rest is cleared, both are left, and the message names each with the tool it needs. A chest, sprinkler, fruit tree and the rest untouched. A field marked elsewhere is not farmed. The farming key and Esc stop it. Marking the area starts it, and the area is not kept as a field. Clear it now, on a chosen field. |
+| Marking | 8 | What each thing a player does comes to: two clicks mark a field, one click marks nothing, Esc takes a corner back, the bar's buttons follow what is chosen (and with one corner set there is only "Take the corner back"), Done, Start farming, and the farming key while marking. |
+| Mouse | 11 | **A real pointer and real keys** on the lab's display (below): a drag in both directions, two clicks, Control held while the pointer slides, a right-click, clicks on Remove, Start farming and Done, the F10 and Esc keys, and Clear an area with a drag. |
 | Layouts | 5 | Tools, seeds and food on three different rows of the backpack (and the toolbar is back on its row afterwards). Crops walled off: left, and counted. Two patches with ten tiles between them. The greenhouse, where seeds out of season outdoors are planted. A gold hoe and can: one tile a swing. |
 
 The suite found six faults while it was being written, all fixed before this version: a trellis seed
@@ -637,14 +686,26 @@ until the tool button is let go, and the chores never let go, so with a copper o
 have stood still for ever. The case added for it fails on the build without the fix (no swing in two
 minutes) and passes with it.
 
-**What the lab can't do** is hold a mouse or look at a screen. The lab drives marking mode through the
-same steps the mouse buttons trigger, and the overlay is drawn while it does, but the dragging itself,
-how the tint looks, and the Farming tab are for the [checklist](#in-game-test-checklist) below.
+**A real mouse.** Up to 1.11.0 the lab tested marking by calling the mod's steps directly, and that is
+how a marking mode that worked for nobody passed every check. The lab's display is a virtual one, and
+`xdotool` can move its pointer and press its buttons and keys, so the Mouse cases above send genuine
+input through everything a player's goes through: the window system, the game's reading of it, SMAPI,
+then the mod. Run against the published 1.11.0, a real drag over five by three tiles gave one field of
+one tile, where the button went down, and three clicks gave three one-tile fields: what players got.
+On 1.12.0 the same drag gives the five by three field. (The pointer has to be moved the way a hand
+moves it, by so much from where it is. Putting it somewhere outright isn't reported to a window that
+has a button held, and the first try at this did that.) The lab can also take pictures of its screen
+now, which is how the bar was checked for sitting clear of the clock and the area to clear for showing
+up against the farm's dirt.
 
-**As a farmhand.** Thirteen of the cases (one field, marking mode, watering with a refill, picking by
+**What the lab still can't do** is be a Mac. The trackpad, the two-finger click and how it all feels are
+for the [checklist](#in-game-test-checklist) below.
+
+**As a farmhand.** Twenty of the cases (one field, marking mode, watering with a refill, picking by
 hand and by scythe, trellis seeds, felling trees, the overgrown field, eating, the farming key, a message
-box, a gold hoe and can) were run again in a real co-op game, on a farm hosted by a second copy of the
-game with no mods: 56 checks, all passing, twice over. Those look at the farmhand's own game; what the
+box, a gold hoe and can, two clear-only runs, and four with the real mouse: a drag, two clicks, a click
+on Start farming, and Clear an area) were run again in a real co-op game, on a farm hosted by a second
+copy of the game with no mods: 86 checks, all passing. Those look at the farmhand's own game; what the
 host sees wasn't checked, though every change is made by the same button presses a farmhand makes by
 hand. One of the farmhand runs is where the message boxes were found: a broken stone dropped the
 farmer's first geode, the game said "You found a 'Geode'!", and the chores took that box for a menu and
@@ -689,7 +750,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.11.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.12.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1184,7 +1245,10 @@ and then touches nothing, and counts the bites, the fish landed and lost, the Pe
 chests taken. And it farms (`"Kind": "farming"`): it builds a patch of ground from a little map of
 letters, marks fields, hands over tools and seeds, presses the farming key, and writes down the ground
 afterwards, the backpack, and how often each tool was really used. `Lab/scripts/farmsuite.py` holds the
-cases and their checks, and `farm-suite.sh` runs them all; see [Farm chores](#how-it-was-tested).
+cases and their checks, and `farm-suite.sh` runs them all; see [Farm chores](#how-it-was-tested). A
+scenario's `Mouse` steps (`Lab/Mouse.cs`) are made with a real pointer and real keys, by `xdotool` on
+the lab's virtual display, and `shot:name` among them takes a picture of the screen with ImageMagick's
+`import`; both come from the system's packages (`apt-get install xdotool imagemagick`).
 
 **Two-copy lab.** `LabHost/` is a third developer-only mod for the other side of a co-op game. It goes in
 a second copy of the game that has no Junimotone: it starts a co-op farm with one cabin, opens it to
@@ -1291,8 +1355,12 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | D12 | Mining tab: On each floor = Clear it out first, then F5 on a floor with ore | "Mine descent started, clearing each floor". It breaks every ore, gem and geode node and every barrel it can reach, picks up what they drop, and only then takes the ladder; plain rocks are left unless they're in the way |
 | D13 | The same in the Skull Cavern, on a floor with a hole in sight | It clears the floor first and jumps afterwards |
 | G1 | Test save: Farming tests > Go to the farm, Farm kit, Plant a test field, then F10 | "Farming started" in the corner; it picks the parsnips, blueberries and wheat, plants parsnips in the empty soil and where the parsnips and wheat were, and waters everything; "Farming done: ..." with the counts |
-| G2 | F7 > Farming > Mark a field, then drag over open ground | The menu closes and a line at the top says how; the rectangle follows the mouse in yellow and stays as a white outline, tinted green (red on ground that can't be dug and on buildings) |
-| G3 | Still marking: right-click the field; drag another; Esc | The first is gone; "1 field marked here"; you can walk around the whole time |
+| G2 | F7 > Farming > Mark a field, then drag over open ground (on a trackpad: press, slide, let go) | The menu closes and a bar at the top says how; the rectangle follows the pointer in yellow, and when you let go it stays, tinted green (red on ground that can't be dug and on buildings), with a gold outline because it's the chosen one |
+| G2a | Still marking: click one corner, let go, move, click the opposite corner | The rectangle follows the pointer between the clicks, with nothing held; the second click marks the field. Esc between the clicks takes the corner back |
+| G2b | Still marking: hold Control and slide the pointer, then let go of Control | The same field, with nothing clicked |
+| G2c | Click a field, then click Remove on the bar; click another, then Clear it now | The first is unmarked; the second is cleared (and only cleared), with "Clearing started" and "Clearing done: ..." |
+| G3 | Still marking: right-click a field (two fingers on a trackpad); then F10 | The field is gone; F10 ends marking and starts the chores |
+| G3a | F7 > Farming > Clear an area, then drag over ground with weeds, stones and a tree, and crops | The rectangle is red; when you let go it starts at once: the debris and the tree go, the wood, stone and fibre end up in the backpack, and the crops are neither watered nor picked. With a boulder in the area and a plain pickaxe, the boulder is left and the message says it needs a steel pickaxe |
 | G4 | Farming tests > Make an overgrown plot, mark a field over it, F10 with the farm kit | It cuts the weeds and grass, breaks the stones and twigs, fells both trees and takes out their stumps, then digs, plants and waters inside the field and nowhere else; the wood, stone and fibre end up in the backpack |
 | G5 | The same with a boulder in the field (or a tree and no axe in the backpack) | Nothing in that field is touched, and a message says what's in the way and what it needs |
 | G6 | Put a chest, a sprinkler and a path in a field, F10 with seeds | It works around them and lists them as left alone |
@@ -1302,7 +1370,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | G10 | Empty the watering can first (water something else), far from water | It walks to the nearest pond, fills the can and walks back |
 | G11 | A copper or better watering can and hoe | One tile a swing, with no pause to charge |
 | G12 | Save, quit to the title, load the save, F7 > Farming > Mark a field | The fields you marked are still there |
-| G13 | Controller: Mark a field, hold the tool button and walk | The field grows from where you pressed to where you stand; A removes the field you stand in; B ends |
+| G13 | Controller: Mark a field, hold the tool button and walk, then let go | The field grows from where you pressed to where you stand, and is marked when you let go; A removes the field you stand in; B ends |
 | G14 | The greenhouse, with crops and seeds, F10 | It waters, picks and plants there, whatever the season |
 | G15 | Co-op as a farmhand, on the host's farm | G1 and G4 behave the same; the host sees the crops and the cleared ground |
 | P1 | In game: press F6 | The menu opens on the People tab: other players first, then villagers with their place; unmet ones are "???" |

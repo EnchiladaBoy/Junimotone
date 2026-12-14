@@ -1,7 +1,7 @@
 {
   "Name": "Junimotone",
   "Author": "EnchiladaBoy",
-  "Version": "1.11.0",
+  "Version": "1.12.0",
   "Description": "Assisted play: auto-fishing that casts, hooks, reels and casts again like a player, combat help (auto-block, auto-attack, melee and slingshot aim), an automatic mine descent (F5) and a list of where everyone is (F6). It presses the game's own buttons for you. F7 opens the settings.",
   "UniqueID": "EnchiladaBoy.Junimotone",
   "EntryDll": "Junimotone.dll",

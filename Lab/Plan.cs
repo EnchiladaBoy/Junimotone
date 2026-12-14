@@ -85,11 +85,31 @@ internal sealed class Scenario
     public List<string> Fields { get; set; } = new();
 
     /// <summary>
-    /// Farming: mark the fields the way the player does instead, in marking mode: "drag:x1,y1,x2,y2" (the
-    /// tool button down on one tile and up on another) and "remove:x,y" (the action button on a tile), in
-    /// order, counted from the plot's top-left tile.
+    /// Farming: mark the fields the way the player does instead, in marking mode, by calling what the mod
+    /// does for each thing a player does (no real button is pressed: see <see cref="Mouse"/> for that):
+    /// "drag:x1,y1,x2,y2" (held on one tile, let go on another), "click:x,y", "remove:x,y" (the action
+    /// button on a tile), "bar:Label" (a button on the bar), "cancel" (Esc), "key" (the farming key), in
+    /// order, with tiles counted from the plot's top-left one.
     /// </summary>
     public List<string> Mark { get; set; } = new();
+
+    /// <summary>Farming: the marking steps mark an area to clear once (Farming tab > Clear an area), not fields.</summary>
+    public bool ClearMode { get; set; }
+
+    /// <summary>Farming: start a clear-only run on this area ("x,y,width,height" from the plot's top-left tile) in place of the chores.</summary>
+    public string Clear { get; set; } = "";
+
+    /// <summary>
+    /// Farming: mark with a real mouse and keyboard, on the lab's display (see <c>Lab/Mouse.cs</c> for the
+    /// steps: "drag:x1,y1,x2,y2", "click:x,y", "rclick:x,y", "ctrl:x1,y1,x2,y2", "button:Label", "key:F10").
+    /// </summary>
+    public List<string> Mouse { get; set; } = new();
+
+    /// <summary>Farming: move the real pointer by putting it there outright, not by moving it as a hand does.</summary>
+    public bool Warp { get; set; }
+
+    /// <summary>Farming: don't start the chores after marking; just write down what was marked.</summary>
+    public bool NoStart { get; set; }
 
     /// <summary>Farming: the tools in the backpack, by name, with an upgrade level if not the basic one ("can,hoe,scythe,pickaxe2,axe1").</summary>
     public string Tools { get; set; } = "can,hoe,scythe,pickaxe,axe";

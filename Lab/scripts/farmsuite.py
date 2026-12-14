@@ -256,6 +256,51 @@ def one_trip_beats_tile_by_tile(r):
         return f"walked {r['walked']} tiles; tile by tile would be {plain}"
 
 
+def marks_are(*fields):
+    """The fields as the mod had them when marking ended (read back from the save data)."""
+    def check(r):
+        if sorted(r['marksRead']) != sorted(fields):
+            return f"fields: {r['marksRead']}, expected {sorted(fields)}"
+    return check
+
+
+def marks_after(*fields):
+    """The fields as the mod has them when everything is over."""
+    def check(r):
+        if sorted(r['marksAfter']) != sorted(fields):
+            return f"fields afterwards: {r['marksAfter']}, expected {sorted(fields)}"
+    return check
+
+
+def started_itself(r):
+    """Marking started the work (a button on the bar, the key, an area to clear): the lab didn't have to."""
+    if not r['startedByMouse']:
+        return f"marking didn't start it; the steps: {r['mouse'] or r['bar']}"
+
+
+def not_started(r):
+    if r['startedByMouse'] or r['ticks'] > 5:
+        return f"it started working ({r['ticks']} ticks): {r['ended']}"
+
+
+def marking_over(r):
+    if r['stillMarking']:
+        return 'marking mode was still on'
+
+
+def marking_on(r):
+    if not r['stillMarking']:
+        return 'marking mode had ended'
+
+
+def bar_had(*seen):
+    """What the lab wrote down about the bar's buttons, in order."""
+    def check(r):
+        if r['bar'] != list(seen):
+            return f"the bar: {r['bar']}"
+    return check
+
+
 # ---------------------------------------------------------------- the cases
 BASIC = 'can,hoe,scythe,pickaxe,axe'
 
@@ -618,6 +663,156 @@ case('Layouts', 'an upgraded hoe and can still work one tile at a time', ['....'
     ('9 waterings: one a tile, none wasted', lambda r: None if r['waterings'] == 9 and not r['wasted'] else f"{r['waterings']} waterings, {r['wasted']} wasted"),
 ])
 
+
+# --- Clear an area: once, straight away, and nothing else
+cleared = stopped('Clearing done')
+PATCH = ['xs.tg..xs',
+         '.xuuR.e.t',
+         'tg.Yx..g.',
+         'sx.......']
+case('Clear an area', 'debris goes, crops and soil stay', PATCH, Clear='0,0,6,4', Give=f'{PARSNIP}*10,{SNACK}*5', Margin=7, Ticks=20000, checks=[
+    ('it finishes, and calls it clearing', cleared),
+    ('the weeds, stones, twigs, grass and the tree in the area are gone', none_left(DEBRIS, '0,0,6,4')),
+    ('nothing outside the area is touched, debris right beside it included', unchanged_outside('0,0,6,4')),
+    ('the crops in the area are still there, the ripe one unpicked', still_there('cR')),
+    ('no crop is watered', count_is('waterings', lambda r: r['waterings'], 0)),
+    ('nothing is dug', tilled_count(0)),
+    ('nothing is planted, with seeds in the backpack and empty soil beside the area', planted_count(0)),
+    ('the hoe is never used', no_tool_use('hoeUses')),
+    ('no seed is used', pack(PARSNIP, 0)),
+    ('what it broke is picked up', nothing_dropped),
+    ('the area is not kept as a field', marks_after()),
+])
+case('Clear an area', "what the tools can't break is left and listed", ['xsx.B..x', 'x.x....x', 'M..t....', '........'], Clear='0,0,8,4', checks=[
+    ('it finishes', cleared),
+    ('the weeds, stones and twig are gone', none_left('xst')),
+    ('the boulder and the large stump are still there', still_there('BM')),
+    ('it says the boulder needs a steel pickaxe', said('1 boulder (needs a steel pickaxe)')),
+    ('it says the stump needs a copper axe', said('1 large stump (needs a copper axe)')),
+])
+case('Clear an area', 'things the player placed are never touched', ['xCxfx', 'xPxKx', 'xAxUx', 'x.Z.x'], Clear='0,0,5,4', checks=[
+    ('it finishes', cleared),
+    ('the chest, fence, path, sprinkler, scarecrow, fruit tree and tapped tree are as they were', still_there(KEPT)),
+    ('the weeds around them are gone', none_left('x')),
+    ('it says what it left alone', said('left alone in the area')),
+])
+case('Clear an area', 'a field marked elsewhere is not farmed', ['xsx...uu', 'x.x...uu'], fields=['3,0,2,2'], Clear='0,0,3,2', Give=f'{PARSNIP}*6', checks=[
+    ('it finishes', cleared),
+    ('the area is cleared', none_left(DEBRIS, '0,0,3,2')),
+    ('the field is not dug or planted, with seeds in the backpack', unchanged_in('3,0,2,2')),
+    ('the crops outside are not watered', count_is('waterings', lambda r: r['waterings'], 0)),
+    ('the field is still marked, and the area is not', marks_after('3,0,2,2')),
+])
+for what, act in [('the farming key', 'stop'), ('Esc', 'esc')]:
+    case('Clear an area', f'{what} stops it', ['Y.Y.Y.Y.Y', '.........'], Clear='0,0,9,2', Act=f'{act}@150', checks=[
+        ('it stops, and calls it clearing', stopped('Clearing stopped')),
+        ('within a tenth of a second', count_is('ticks', lambda r: r['ticks'], lambda t: t <= 156)),
+        ('trees are left standing', count_is('trees left', lambda r: len(cells(r['after'], 'Yy')), lambda n: n > 0)),
+    ])
+case('Clear an area', 'from the Farming tab: marking the area starts it', ['xsxt....', 'x.xs....', 'tsx.....'], fields=['5,0,3,3'], ClearMode=True, Mark=['drag:3,2,0,0'], checks=[
+    ('marking the area started the clearing', started_itself),
+    ('it finishes', cleared),
+    ('the area is cleared', none_left(DEBRIS)),
+    ('the area is not kept: only the field that was there is marked', marks_after('5,0,3,3')),
+])
+case('Clear an area', 'Clear it now, on a field chosen on the bar', ['xsxt....', 'x.xs....', 'tsx.....'], Give=f'{PARSNIP}*12', Mark=['drag:0,0,3,2', 'bar:Clear it now'], checks=[
+    ('the button started the clearing', started_itself),
+    ('it finishes', cleared),
+    ('the field is cleared', none_left(DEBRIS)),
+    ('but not dug or planted, with seeds in the backpack', tilled_count(0)),
+    ('and it is still a field', marks_after('0,0,4,3')),
+])
+
+# --- Marking: what each thing a player does comes to (the mod's own steps; the real mouse comes after)
+BARE = ['........'] * 4
+case('Marking', 'two clicks mark a field', BARE, Mark=['click:0,0', 'click:4,2'], NoStart=True, checks=[
+    ('the field is the rectangle between the two clicks', marks_are('0,0,5,3')),
+    ('nothing starts by itself', not_started),
+])
+case('Marking', 'one click marks nothing', BARE, Mark=['click:3,1'], NoStart=True, checks=[
+    ('no field (1.11.0 made a field of one tile out of every click)', marks_are()),
+    ('marking mode is still on, waiting for the other corner', marking_on),
+])
+case('Marking', 'with one corner set, the bar offers only to take it back', BARE, NoStart=True,
+     Mark=['drag:5,0,7,1', 'click:0,0', 'buttons:Take the corner back|Start farming|Done|Clear it now|Remove', 'bar:Take the corner back', 'buttons:Take the corner back|Start farming|Done'], checks=[
+    ('one button while the corner waits; the usual ones once it is taken back',
+     bar_had('Take the corner back: yes', 'Start farming: no', 'Done: no', 'Clear it now: no', 'Remove: no', 'Take the corner back: no', 'Start farming: yes', 'Done: yes')),
+    ('the field marked before is untouched, and the corner made none', marks_are('5,0,3,2')),
+    ('marking mode is still on', marking_on),
+])
+case('Marking', 'Esc takes a corner back', BARE, Mark=['click:0,0', 'cancel', 'click:4,2', 'click:6,3'], NoStart=True, checks=[
+    ('the field is from the two clicks after it', marks_are('4,2,3,2')),
+    ('marking mode is still on: the first Esc only took the corner back', marking_on),
+])
+case('Marking', "the bar's buttons follow what is chosen", BARE, NoStart=True,
+     Mark=['buttons:Start farming|Done|Clear it now|Remove', 'drag:0,0,4,2', 'buttons:Clear it now|Remove', 'drag:6,0,7,1', 'click:1,1', 'bar:Remove', 'buttons:Clear it now|Remove'], checks=[
+    ('Start farming and Done are always there; Clear it now and Remove only with a field chosen',
+     bar_had('Start farming: yes', 'Done: yes', 'Clear it now: no', 'Remove: no', 'Clear it now: yes', 'Remove: yes', 'Clear it now: no', 'Remove: no')),
+    ('Remove took out the field that was clicked on, and left the other', marks_are('6,0,2,2')),
+])
+case('Marking', 'Done ends marking and starts nothing', BARE, Mark=['drag:0,0,4,2', 'bar:Done'], NoStart=True, Give=f'{PARSNIP}*15', checks=[
+    ('marking mode is over', marking_over),
+    ('the field is kept', marks_are('0,0,5,3')),
+    ('nothing starts', not_started),
+])
+case('Marking', 'Start farming on the bar starts the chores', BARE, Mark=['drag:0,0,4,2', 'bar:Start farming'], Give=f'{PARSNIP}*15', checks=[
+    ('the button started the chores', started_itself),
+    ('it finishes', done),
+    ('the field is planted', all_planted('0,0,5,3')),
+])
+case('Marking', 'the farming key while marking starts the chores', BARE, Mark=['drag:0,0,4,2', 'key'], Give=f'{PARSNIP}*15', checks=[
+    ('the key started the chores (in 1.11.0 it only ended marking)', started_itself),
+    ('it finishes', done),
+    ('the field is planted', all_planted('0,0,5,3')),
+])
+
+# --- Mouse: a real pointer and real keys, on the lab's display
+case('Mouse', 'a real drag marks the whole rectangle', BARE, Mouse=['drag:0,0,4,2'], NoStart=True, checks=[
+    ('the field is the rectangle dragged over (1.11.0: one tile, where the button went down)', marks_are('0,0,5,3')),
+    ('nothing starts by itself', not_started),
+])
+case('Mouse', 'a real drag, from the bottom right to the top left', BARE, Mouse=['drag:6,3,2,1'], NoStart=True, checks=[
+    ('the same rectangle whichever way it is dragged', marks_are('2,1,5,3')),
+])
+case('Mouse', 'two real clicks mark a field', BARE, Mouse=['click:0,0', 'click:4,2'], NoStart=True, checks=[
+    ('the field is the rectangle between the two clicks', marks_are('0,0,5,3')),
+])
+case('Mouse', 'Control held while the pointer slides, nothing clicked', BARE, Mouse=['ctrl:1,0,5,3'], NoStart=True, checks=[
+    ('the field is the rectangle slid over', marks_are('1,0,5,4')),
+])
+case('Mouse', 'a real right-click removes a field', BARE, fields=['0,0,3,2', '5,1,2,2'], Mouse=['rclick:1,1'], NoStart=True, checks=[
+    ('the field that was clicked is gone, the other is left', marks_are('5,1,2,2')),
+])
+case('Mouse', 'a real click on a field, then on Remove', BARE, fields=['0,0,3,2', '5,1,2,2'], Mouse=['click:6,2', 'button:Remove'], NoStart=True, checks=[
+    ('the field that was chosen is gone, the other is left', marks_are('0,0,3,2')),
+    ('the click on the button marked nothing on the ground behind the bar', marking_on),
+])
+case('Mouse', 'a real click on Start farming', BARE, Mouse=['drag:0,0,4,2', 'button:Start farming'], Give=f'{PARSNIP}*15', checks=[
+    ('the click started the chores', started_itself),
+    ('it finishes', done),
+    ('the field that was dragged out is planted', all_planted('0,0,5,3')),
+    ('and only that field', unchanged_outside('0,0,5,3')),
+])
+case('Mouse', 'a real click on Done', BARE, Mouse=['drag:0,0,4,2', 'button:Done'], NoStart=True, checks=[
+    ('marking mode is over', marking_over),
+    ('the field is kept', marks_are('0,0,5,3')),
+    ('nothing starts', not_started),
+])
+case('Mouse', 'the real farming key while marking', BARE, Mouse=['drag:0,0,4,2', 'key:F10'], Give=f'{PARSNIP}*15', checks=[
+    ('the key started the chores', started_itself),
+    ('it finishes', done),
+    ('the field is planted', all_planted('0,0,5,3')),
+])
+case('Mouse', 'the real Esc key', BARE, Mouse=['click:0,0', 'key:Escape', 'drag:2,1,4,2', 'key:Escape'], NoStart=True, checks=[
+    ('the first Esc took the corner back, the second ended marking', marking_over),
+    ('the field is the one dragged out afterwards', marks_are('2,1,3,2')),
+])
+case('Mouse', 'Clear an area with a real drag', ['xsxt....', 'x.xs....', 'tsx.....'], ClearMode=True, Mouse=['drag:0,0,3,2'], checks=[
+    ('letting go started the clearing', started_itself),
+    ('it finishes', cleared),
+    ('the area is cleared', none_left(DEBRIS)),
+    ('nothing is kept as a field', marks_after()),
+])
 
 # ---------------------------------------------------------------- plan, check, list
 def label(c):

@@ -1,11 +1,11 @@
 {
   "Name": "Junimotone Test Save",
   "Author": "EnchiladaBoy",
-  "Version": "1.11.0",
+  "Version": "1.12.0",
   "Description": "Optional add-on for Junimotone: a throwaway test farm with a test pond, a fighting meadow, every rod and weapon, and tools to choose the fish and spawn monsters. Adds a Test save tab to Junimotone's menu (F7). Your real farms are never changed.",
   "UniqueID": "EnchiladaBoy.JunimotoneTestSave",
   "EntryDll": "JunimotoneTestSave.dll",
   "MinimumApiVersion": "4.0.0",
   "UpdateKeys": [],
-  "Dependencies": [ { "UniqueID": "EnchiladaBoy.Junimotone", "MinimumVersion": "1.11.0" } ]
+  "Dependencies": [ { "UniqueID": "EnchiladaBoy.Junimotone", "MinimumVersion": "1.12.0" } ]
 }

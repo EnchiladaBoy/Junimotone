@@ -363,7 +363,14 @@ internal static class Pages
                 menu.Close(playSound: false);
                 FarmPilot.Instance?.Stop("Farming stopped");
                 FieldMarker.Instance?.Begin();
-            }), "Closes this menu and lets you mark where to farm: drag a rectangle over the ground to add a field, press the action button (right-click) on a field to remove it, Esc when you're done. With a controller, hold the tool button and walk from one corner to the other.\n\nClearing and digging only ever happen inside a field you've marked, so nothing you've built or set aside is touched. Soil that's already tilled is watered, picked and replanted wherever it is.\n\nFields are saved with your save file." + (marked == 0 ? "" : marked == 1 ? "\n\n1 field is marked here." : $"\n\n{marked} fields are marked here."));
+            }), $"Closes this menu and lets you mark where to farm. Drag over the ground to add a field, or click one corner and then the opposite one, or hold Control and slide the pointer without clicking at all. Right-click a field to remove it. A bar at the top of the screen says how, and has buttons for what comes next: Start farming ({Key(c.FarmKey)} does the same), Done (Esc), and, for a field you've clicked on, Clear it now and Remove. With a controller, hold the tool button and walk from one corner to the other.\n\nClearing and digging only ever happen inside a field you've marked, so nothing you've built or set aside is touched. Soil that's already tilled is watered, picked and replanted wherever it is.\n\nFields are saved with your save file." + (marked == 0 ? "" : marked == 1 ? "\n\n1 field is marked here." : $"\n\n{marked} fields are marked here."));
+            page.Add(new ButtonRow("Clear an area", () =>
+            {
+                menu.Close(playSound: false);
+                MinePilot.Instance?.Stop("Mine descent stopped");
+                FarmPilot.Instance?.Stop("Farming stopped");
+                FieldMarker.Instance?.BeginClearing();
+            }), "Closes this menu and lets you mark an area to clear, once: drag over it, or click two of its corners, and it starts clearing straight away. A bar at the top of the screen says how, and has a Cancel button.\n\nIt takes out weeds, stones, twigs, grass, saplings, trees and their stumps, large stumps, logs and boulders, and fetches what they drop. That's all it does: nothing is dug, planted, watered or picked, and crops and soil in the area are left as they are.\n\nWhat your tools can't break is left, and the message at the end lists it with the tool each thing needs. Nothing you placed, no building, fruit tree or tapped tree is touched. The area isn't kept as a field.");
             page.Add(new ButtonRow("Forget the fields here", () =>
             {
                 FieldMarker.Instance?.ForgetHere();

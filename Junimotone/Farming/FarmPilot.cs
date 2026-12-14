@@ -101,6 +101,17 @@ internal sealed class FarmPilot
         /// </summary>
         public readonly List<TileRect> Fields = new();
 
+        /// <summary>
+        /// Set when this run only clears one area, once: nothing is dug, planted, watered or picked, the
+        /// marked fields are beside the point, and what the tools can't break is left and listed rather
+        /// than turning the whole area down.
+        /// </summary>
+        public TileRect? ClearOnly;
+        public TileRect[] ClearArea = Array.Empty<TileRect>();
+
+        /// <summary>What a clear-only run couldn't break, by kind and the tool it needs.</summary>
+        public readonly Dictionary<(string Name, FarmTool Tool, int Level), HashSet<Point>> Left = new();
+
         /// <summary>The bare ground chosen to be hoed, and which seed goes on which tile.</summary>
         public readonly HashSet<Point> TillSet = new();
         public Dictionary<(int X, int Y), string> Seeds = new();
@@ -173,6 +184,9 @@ internal sealed class FarmPilot
     /// <summary>Whether farm chores are running on this screen.</summary>
     public static bool ActiveHere => Instance is not null && Instance.runs.Value.Active;
 
+    /// <summary>The area being cleared on this screen, if what's running is a clear-only run.</summary>
+    public static TileRect? ClearingHere => Instance is not null && Instance.runs.Value.Active ? Instance.runs.Value.ClearOnly : null;
+
     /// <summary>What has happened on this screen's chores (the last ones, if none are running).</summary>
     public Tally Report => runs.Value.Tally;
 
@@ -188,7 +202,15 @@ internal sealed class FarmPilot
     }
 
     /// <summary>Start the chores here. Returns false, with a message on screen, if it can't.</summary>
-    public bool Start()
+    public bool Start() => Begin(null);
+
+    /// <summary>
+    /// Clear one area, once, and do nothing else: everything in it the player's tools can break is taken
+    /// out and what drops is fetched. Returns false, with a message on screen, if it can't start.
+    /// </summary>
+    public bool StartClearing(TileRect area) => Begin(area);
+
+    private bool Begin(TileRect? clearOnly)
     {
         Run run = runs.Value;
         if (run.Active)
@@ -237,6 +259,9 @@ internal sealed class FarmPilot
         run.Fetching = null;
         run.ShuffleSince = 0;
         run.Fields.Clear();
+        run.ClearOnly = clearOnly;
+        run.ClearArea = clearOnly is TileRect only ? new[] { only } : Array.Empty<TileRect>();
+        run.Left.Clear();
         run.SeedKinds.Clear();
         foreach (Item? item in Game1.player.Items)
         {
@@ -248,7 +273,7 @@ internal sealed class FarmPilot
         run.Input.PlayerSteering = false;
         run.Input.Install();
 
-        Say($"Farming started. {Key()} stops it");
+        Say($"{(clearOnly is null ? "Farming" : "Clearing")} started. {Key()} stops it");
         return true;
     }
 
@@ -281,6 +306,9 @@ internal sealed class FarmPilot
         run.Active = false;
         run.Input.Remove();
         run.RestoreUntil = Context.IsWorldReady && !MineActions.RestoreRows(Game1.player, ref run.RowsTurned) ? Game1.ticks + RestoreWait : 0;
+        bool clearing = run.ClearOnly is not null;
+        if (clearing && message.StartsWith("Farming", StringComparison.Ordinal))
+            message = "Clearing" + message.Substring("Farming".Length);
         Tally t = run.Tally;
         t.RowTurns = MineActions.Turns - run.TurnsAtStart;
         t.OutOfReach = run.Unreached.Count;
@@ -306,11 +334,18 @@ internal sealed class FarmPilot
             foreach (string name in run.Scanner.Kept.Values)
                 kept[name] = kept.GetValueOrDefault(name) + 1;
             if (kept.Count > 0)
-                t.Notes.Add("left alone in the fields: " + string.Join(", ", kept.Select(pair => pair.Value > 1 ? $"{pair.Value} x {pair.Key}" : pair.Key)));
+                t.Notes.Add($"left alone in the {(clearing ? "area" : "fields")}: " + string.Join(", ", kept.Select(pair => pair.Value > 1 ? $"{pair.Value} x {pair.Key}" : pair.Key)));
+        }
+        if (run.Left.Count > 0)
+        {
+            var left = new List<LeftItem>();
+            foreach (KeyValuePair<(string Name, FarmTool Tool, int Level), HashSet<Point>> pair in run.Left)
+                left.Add(new LeftItem(pair.Key.Name, pair.Value.Count, pair.Key.Tool.ToString().ToLowerInvariant(), LevelName(pair.Key.Level)));
+            t.Notes.Add(LeftBehind.Describe(left));
         }
         if (t.OutOfReach > 0)
             t.Notes.Add(t.OutOfReach == 1 ? "1 tile couldn't be reached" : $"{t.OutOfReach} tiles couldn't be reached");
-        if (done && run.Place is not null && getConfig().Farming.Plant && run.Fields.Count > 0)
+        if (done && !clearing && run.Place is not null && getConfig().Farming.Plant && run.Fields.Count > 0)
         {
             int left = SeedsHeld(run, Game1.player, run.Place).Sum(seed => seed.Count);
             if (left > 0)
@@ -480,7 +515,7 @@ internal sealed class FarmPilot
         }
 
         // Look at the place, and see what the last thing done came to.
-        IReadOnlyList<TileRect> fields = FieldMarker.Instance?.Marks.In(run.PlaceName) ?? Array.Empty<TileRect>();
+        IReadOnlyList<TileRect> fields = run.ClearOnly is not null ? run.ClearArea : FieldMarker.Instance?.Marks.In(run.PlaceName) ?? Array.Empty<TileRect>();
         if (run.Dirty || tick - run.LastScan >= ScanEvery)
         {
             run.Scanner.Scan(place, player, fields, tick);
@@ -606,14 +641,17 @@ internal sealed class FarmPilot
         run.ActedThisRound = 0;
 
         Tool? can = ToolOf(player, FarmTool.Can), hoe = ToolOf(player, FarmTool.Hoe), scythe = ToolOf(player, FarmTool.Scythe);
-        List<SeedStock> stock = settings.Plant ? SeedsHeld(run, player, place) : new List<SeedStock>();
+        bool clearing = run.ClearOnly is not null;
+        bool clear = settings.Clear || clearing;
+        List<SeedStock> stock = settings.Plant && !clearing ? SeedsHeld(run, player, place) : new List<SeedStock>();
         int seeds = stock.Sum(s => s.Count);
         bool trellis = stock.Any(s => s.Raised);
 
         // Soil that's empty, or will be once what's on it is picked or cleared.
         var toPlant = new HashSet<Point>();
         var work = new List<WorkTile>();
-        foreach (Plot plot in scan.Plots.Values)
+        // (A clear-only run leaves every crop and all the soil as they are.)
+        foreach (Plot plot in clearing ? Enumerable.Empty<Plot>() : scan.Plots.Values)
         {
             bool wanted = false, beside = false;
             bool empties = false;
@@ -644,7 +682,22 @@ internal sealed class FarmPilot
         // The fields to clear and dig: all of a field, or none of it. One with something standing in it
         // that the tools in the backpack can't break isn't started on.
         run.Fields.Clear();
-        foreach (TileRect field in fields)
+        if (clearing)
+        {
+            // One area, cleared once: what can't be broken is left and listed, and the rest is cleared.
+            run.Fields.Add(run.ClearOnly!.Value);
+            run.Left.Clear();
+            foreach (Obstacle obstacle in scan.Obstacles.Values)
+            {
+                if (!obstacle.Overlaps(run.ClearOnly.Value) || Breaker(player, obstacle) is not null)
+                    continue;
+                var kind = (obstacle.Name, obstacle.Tool, obstacle.NeedLevel);
+                if (!run.Left.TryGetValue(kind, out HashSet<Point>? tiles))
+                    run.Left[kind] = tiles = new HashSet<Point>();
+                tiles.Add(obstacle.Tile);
+            }
+        }
+        foreach (TileRect field in clearing ? Array.Empty<TileRect>() : fields)
         {
             Obstacle? stopper = null;
             if (settings.Clear)
@@ -670,11 +723,11 @@ internal sealed class FarmPilot
         }
 
         // What stands in the way in those fields.
-        if (settings.Clear)
+        if (clear)
         {
             foreach (Obstacle obstacle in scan.Obstacles.Values)
             {
-                if (run.Failed.Contains((obstacle.Tile, Job.Clear)))
+                if (run.Failed.Contains((obstacle.Tile, Job.Clear)) || Breaker(player, obstacle) is null)
                     continue;
                 bool inField = false;
                 foreach (TileRect field in run.Fields)
@@ -770,6 +823,8 @@ internal sealed class FarmPilot
 
         if (scan.Plots.TryGetValue(tile, out Plot? plot))
         {
+            if (run.ClearOnly is not null)
+                return Job.None;
             Tool? scythe = ToolOf(player, FarmTool.Scythe);
             if (plot.Dead)
             {
@@ -824,7 +879,7 @@ internal sealed class FarmPilot
             bool inField = false;
             foreach (TileRect field in run.Fields)
                 inField |= obstacle.Overlaps(field);
-            if (!settings.Clear || !inField || !Open(Job.Clear))
+            if (!(settings.Clear || run.ClearOnly is not null) || !inField || !Open(Job.Clear))
                 return Job.None;
             if (obstacle.Falling)
                 return Job.Wait;

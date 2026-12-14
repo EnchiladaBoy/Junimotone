@@ -23,6 +23,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ $VERBOSE = 1 ] && case "$NAME" in v*) ;; *) NAME=v$NAME ;; esac
+# The Mouse cases press real buttons on the lab's display.
+command -v xdotool >/dev/null 2>&1 || echo "No xdotool here, so the Mouse cases (a real pointer and real keys) will fail: apt-get install xdotool"
 PLAN=$(python3 "$HERE/farmsuite.py" plan --speed "$SPEED" "${ONLY[@]}" "${JOIN[@]}" "$NAME") || exit 2
 rm -f "$S/lab/out/$NAME.jsonl" "$S/lab/out/$NAME.trace"
 if [ ${#JOIN[@]} -gt 0 ]; then

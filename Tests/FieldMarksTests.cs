@@ -138,4 +138,28 @@ public class FieldMarksTests
         Assert.Equal(new[] { new TileRect(1, 2, 3, 4), new TileRect(5, 6, 7, 8) }, marks.In("Farm"));
         Assert.Equal(new[] { new TileRect(9, 9, 2, 2) }, marks.In("Greenhouse"));
     }
+
+    [Fact]
+    public void One_field_can_be_unmarked_by_name_leaving_one_that_overlaps_it()
+    {
+        var marks = new FieldMarks();
+        var first = new TileRect(0, 0, 6, 4);
+        var second = new TileRect(4, 2, 6, 4);
+        marks.Add("Farm", first);
+        marks.Add("Farm", second);
+
+        // Under a tile they share, the newest is the one found, and the one a right-click removes.
+        Assert.Equal(second, marks.At("Farm", 5, 3));
+        Assert.Equal(first, marks.At("Farm", 1, 1));
+        Assert.Null(marks.At("Farm", 20, 20));
+        Assert.Null(marks.At("Greenhouse", 1, 1));
+
+        // Removing the older one by name leaves the newer.
+        Assert.True(marks.Remove("Farm", first));
+        Assert.Equal(new[] { second }, marks.In("Farm"));
+        Assert.False(marks.Remove("Farm", first));
+        Assert.False(marks.Remove("Greenhouse", second));
+        Assert.True(marks.Remove("Farm", second));
+        Assert.True(marks.IsEmpty);
+    }
 }

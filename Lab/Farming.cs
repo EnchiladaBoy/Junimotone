@@ -52,7 +52,8 @@ internal sealed partial class LabEntry
     private float farmSteerMoved;
     private int farmSteerUses;
     private readonly Dictionary<string, bool[,]> farmGround = new();
-    private bool farmMarking;
+    private bool farmMarking, farmStillMarking, farmStartedByMouse, farmRan;
+    private readonly List<string> farmBarSeen = new();
     private int farmMarkUntil;
     private string farmMarksSaved = "";
     private List<string> farmMarksRead = new();
@@ -198,30 +199,6 @@ internal sealed partial class LabEntry
         AccessTools.Method(marker.GetType(), "Save")!.Invoke(marker, null);
 
         // Or marked the way the player marks them: marking mode on, the tool button down on one tile and up on another.
-        if (scenario.Mark.Count > 0)
-        {
-            farmMarking = (bool)AccessTools.Method(marker.GetType(), "Begin")!.Invoke(marker, null)!;
-            foreach (string step in scenario.Mark)
-            {
-                string[] parts = step.Split(':');
-                int[] n = parts[1].Split(',').Select(int.Parse).ToArray();
-                if (parts[0] == "drag")
-                {
-                    AccessTools.Method(marker.GetType(), "DragStart")!.Invoke(marker, new object[] { new Point(farmOrigin.X + n[0], farmOrigin.Y + n[1]) });
-                    AccessTools.Method(marker.GetType(), "DragEnd")!.Invoke(marker, new object[] { new Point(farmOrigin.X + n[2], farmOrigin.Y + n[3]) });
-                }
-                else if (parts[0] == "remove")
-                    AccessTools.Method(marker.GetType(), "RemoveAt")!.Invoke(marker, new object[] { new Point(farmOrigin.X + n[0], farmOrigin.Y + n[1]) });
-                else
-                    throw new InvalidOperationException($"The lab doesn't know how to '{parts[0]}' a field");
-            }
-            // Leave a drag half done, so the overlay with a field being drawn is on screen for the next frames.
-            AccessTools.Method(marker.GetType(), "DragStart")!.Invoke(marker, new object[] { new Point(farmOrigin.X, farmOrigin.Y) });
-        }
-
-        if (scenario.Mark.Count == 0)
-            ReadMarksBack(marker);
-
         // The backpack.
         if (player.UsingTool)
             player.completelyStopAnimatingOrDoingAction();
@@ -268,6 +245,7 @@ internal sealed partial class LabEntry
         Game1.timeOfDay = scenario.StartTime;
         Game1.gameTimeInterval = 0;
 
+        farmRan = farmStartedByMouse = farmStillMarking = false;
         farmBefore = Snap(place, out _, out _);
         farmPackBefore = PackCounts(player);
         farmLog.Clear();
@@ -283,8 +261,63 @@ internal sealed partial class LabEntry
         FarmWatch.Reset();
 
         AccessTools.Property(FarmPilotType, "Log")?.SetValue(null, scenario.Verbose ? new Action<string>(line => farmLog.Add($"t{Game1.ticks - scenarioStart} {line}")) : null);
-        phase = Phase.Running;
+        // The marking comes last, with everything else in place: it can start the work by itself.
+        scenarioStart = Game1.ticks;
+        string begin = scenario.ClearMode ? "BeginClearing" : "Begin";
+        farmBarSeen.Clear();
         if (scenario.Mark.Count > 0)
+        {
+            farmMarking = (bool)AccessTools.Method(marker.GetType(), begin, Type.EmptyTypes)!.Invoke(marker, null)!;
+            Point At(string[] n, int i) => new(farmOrigin.X + int.Parse(n[i]), farmOrigin.Y + int.Parse(n[i + 1]));
+            foreach (string step in scenario.Mark)
+            {
+                string[] parts = step.Split(':', 2);
+                string[] n = parts.Length > 1 ? parts[1].Split(',') : Array.Empty<string>();
+                switch (parts[0])
+                {
+                    case "drag":
+                        AccessTools.Method(marker.GetType(), "HoldStart")!.Invoke(marker, new object[] { At(n, 0) });
+                        AccessTools.Method(marker.GetType(), "HoldEnd")!.Invoke(marker, new object[] { At(n, 2), true });
+                        break;
+                    case "click":
+                        AccessTools.Method(marker.GetType(), "Click")!.Invoke(marker, new object[] { At(n, 0) });
+                        break;
+                    case "remove":
+                        AccessTools.Method(marker.GetType(), "RemoveAt")!.Invoke(marker, new object[] { At(n, 0) });
+                        break;
+                    case "bar":
+                        if (!(bool)AccessTools.Method(marker.GetType(), "PressBar")!.Invoke(marker, new object[] { parts[1] })!)
+                            farmBarSeen.Add($"no button '{parts[1]}'");
+                        break;
+                    case "cancel":
+                        AccessTools.Method(marker.GetType(), "Cancel")!.Invoke(marker, null);
+                        break;
+                    case "key":
+                        AccessTools.Method(marker.GetType(), "FinishAndStart")!.Invoke(marker, null);
+                        break;
+                    case "buttons":
+                        // Write down which of these buttons the bar has just now.
+                        foreach (string label in parts[1].Split('|'))
+                            farmBarSeen.Add($"{label}: {(AccessTools.Method(marker.GetType(), "ButtonCentre")!.Invoke(marker, new object[] { label }) is null ? "no" : "yes")}");
+                        break;
+                    default:
+                        throw new InvalidOperationException($"The lab doesn't know how to '{parts[0]}' a field");
+                }
+            }
+        }
+
+        // Or with a real mouse: marking mode on, and the pointer's steps queued for the ticks to come.
+        if (scenario.Mouse.Count > 0)
+        {
+            farmMarking = (bool)AccessTools.Method(marker.GetType(), begin, Type.EmptyTypes)!.Invoke(marker, null)!;
+            BeginMouse(scenario.Mouse);
+        }
+
+        if (scenario.Mark.Count == 0 && scenario.Mouse.Count == 0)
+            ReadMarksBack(marker);
+
+        phase = Phase.Running;
+        if (scenario.Mark.Count > 0 || scenario.Mouse.Count > 0)
         {
             // Stay in marking mode for a few drawn frames (the overlay is part of what's being tried), then press the key.
             farmMarkUntil = Game1.ticks + 150;
@@ -311,9 +344,35 @@ internal sealed partial class LabEntry
     {
         farmMarkUntil = 0;
         scenarioStart = Game1.ticks;
-        bool started = (bool)AccessTools.Method(FarmPilotType, "Start")!.Invoke(FarmPilotNow, null)!;
+        farmRan = true;
+        // (Marking may have started it already: the bar's Start farming, the farming key, an area to clear.)
+        if (FarmActive)
+            return;
+        bool started;
+        if (scenario.Clear.Length > 0)
+        {
+            int[] n = scenario.Clear.Split(',').Select(int.Parse).ToArray();
+            object area = Activator.CreateInstance(AccessTools.TypeByName("Junimotone.Core.TileRect"), farmOrigin.X + n[0], farmOrigin.Y + n[1], n[2], n[3])!;
+            started = (bool)AccessTools.Method(FarmPilotType, "StartClearing")!.Invoke(FarmPilotNow, new[] { area })!;
+        }
+        else
+            started = (bool)AccessTools.Method(FarmPilotType, "Start", Type.EmptyTypes)!.Invoke(FarmPilotNow, null)!;
         if (!started)
             FinishFarming("didn't start");
+    }
+
+    /// <summary>The fields marked where the farmer is, as the mod has them now, counted from the plot's top-left tile.</summary>
+    private List<string> MarksNow()
+    {
+        object marker = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
+        Type rect = AccessTools.TypeByName("Junimotone.Core.TileRect");
+        var marks = new List<string>();
+        foreach (object mark in (System.Collections.IEnumerable)AccessTools.Property(marker.GetType(), "Here")!.GetValue(marker)!)
+        {
+            int Part(string name) => (int)AccessTools.Property(rect, name)!.GetValue(mark)!;
+            marks.Add($"{Part("X") - farmOrigin.X},{Part("Y") - farmOrigin.Y},{Part("Width")},{Part("Height")}");
+        }
+        return marks;
     }
 
     private static Item MakeTool(string name)
@@ -564,12 +623,23 @@ internal sealed partial class LabEntry
         Game1.timeOfDay = scenario.StartTime;
         if (farmMarkUntil != 0)
         {
-            if (Game1.ticks < farmMarkUntil)
+            // (Marking can start the work by itself, and short work can be over before the marking steps are.)
+            if (FarmActive)
+                farmStartedByMouse = farmRan = true;
+            if (StepMouse() || Game1.ticks < farmMarkUntil)
                 return;
-            // Done marking: the same thing Esc does in marking mode.
+            // Done marking: the same thing Esc does in marking mode (if a step hasn't ended it already).
             object marker = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
-            AccessTools.Method(marker.GetType(), "End")!.Invoke(marker, null);
+            farmStillMarking = (bool)AccessTools.Property(marker.GetType(), "Marking")!.GetValue(marker)!;
+            AccessTools.Method(marker.GetType(), "End")!.Invoke(marker, new object[] { false });
             ReadMarksBack(marker);
+            if (scenario.NoStart && !FarmActive)
+            {
+                farmMarkUntil = 0;
+                scenarioStart = Game1.ticks;
+                FinishFarming(null);
+                return;
+            }
             StartFarming();
             return;
         }
@@ -667,10 +737,11 @@ internal sealed partial class LabEntry
         note = farmNote;
         GameLocation place = farmPlace!;
 
+        // (What the mod said about a run it never made in this scenario is the last scenario's: leave it out.)
         object tally = AccessTools.Property(FarmPilotType, "Report")!.GetValue(FarmPilotNow)!;
         var said = new Dictionary<string, object?>();
         foreach (FieldInfo field in tally.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
-            said[field.Name] = field.GetValue(tally);
+            said[field.Name] = farmRan ? field.GetValue(tally) : field.FieldType == typeof(string) ? "" : field.FieldType == typeof(int) ? 0 : new List<string>();
 
         List<string> after = Snap(place, out List<string> wet, out Dictionary<string, string> crops);
         Dictionary<string, int> pack = PackCounts(player);
@@ -725,6 +796,11 @@ internal sealed partial class LabEntry
             ["farmerTile"] = new[] { player.TilePoint.X - farmOrigin.X, player.TilePoint.Y - farmOrigin.Y },
             ["marksSaved"] = farmMarksSaved,
             ["markingBegan"] = farmMarking,
+            ["stillMarking"] = farmStillMarking,
+            ["startedByMouse"] = farmStartedByMouse,
+            ["mouse"] = mouseSeen.ToList(),
+            ["bar"] = farmBarSeen.ToList(),
+            ["marksAfter"] = MarksNow(),
             ["marksRead"] = farmMarksRead,
             ["origin"] = new[] { farmOrigin.X, farmOrigin.Y },
         };
@@ -735,7 +811,9 @@ internal sealed partial class LabEntry
         farmLog.Clear();
         Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {said.GetValueOrDefault("Ended")} ({farmStopTick} ticks, {FarmWatch.Waterings} waterings, {FarmWatch.Refills} refills, {FarmWatch.Hoes} hoe swings).", LogLevel.Info);
 
-        // Leave the ground as it was found.
+        // Leave things as they were found: marking mode off, and the ground.
+        object marking = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
+        AccessTools.Method(marking.GetType(), "Forget")!.Invoke(marking, null);
         ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
         player.health = player.maxHealth;
         phase = Phase.Between;

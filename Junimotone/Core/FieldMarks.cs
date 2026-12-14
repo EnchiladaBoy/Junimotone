@@ -80,6 +80,28 @@ public sealed class FieldMarks
         return false;
     }
 
+    /// <summary>Unmark this very field (not another that overlaps it). Returns whether it was there.</summary>
+    public bool Remove(string place, TileRect field)
+    {
+        if (!places.TryGetValue(place, out List<TileRect>? fields) || !fields.Remove(field))
+            return false;
+        if (fields.Count == 0)
+            places.Remove(place);
+        return true;
+    }
+
+    /// <summary>The field under a tile (the newest, if they overlap there), or null.</summary>
+    public TileRect? At(string place, int x, int y)
+    {
+        IReadOnlyList<TileRect> fields = In(place);
+        for (int i = fields.Count - 1; i >= 0; i--)
+        {
+            if (fields[i].Contains(x, y))
+                return fields[i];
+        }
+        return null;
+    }
+
     /// <summary>Unmark every field in a place. Returns whether there were any.</summary>
     public bool Clear(string place) => places.Remove(place);
 

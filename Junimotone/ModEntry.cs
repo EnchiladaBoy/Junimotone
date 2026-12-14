@@ -77,7 +77,7 @@ internal sealed class ModEntry : Mod
         farmPilot = new FarmPilot(() => config, Monitor);
         fieldMarker = new FieldMarker(helper, () => config);
         helper.Events.GameLoop.UpdateTicking += (_, _) => farmPilot.Update();
-        helper.Events.Input.ButtonReleased += (_, e) => fieldMarker.OnButtonReleased(e);
+        helper.Events.GameLoop.UpdateTicked += (_, _) => fieldMarker.Update();
         helper.Events.Display.RenderedWorld += (_, e) => fieldMarker.DrawWorld(e.SpriteBatch);
         helper.Events.Display.RenderedHud += (_, e) => fieldMarker.DrawHud(e.SpriteBatch);
 
@@ -178,8 +178,9 @@ internal sealed class ModEntry : Mod
         }
         if (config.FarmKey.JustPressed() && (menu is null || FarmPilot.ActiveHere))
         {
+            // While marking fields, the farming key is "done, now start".
             if (fieldMarker.Marking)
-                fieldMarker.End();
+                fieldMarker.FinishAndStart();
             else if (MinePilot.ActiveHere)
                 minePilot.Stop("Mine descent stopped");
             else

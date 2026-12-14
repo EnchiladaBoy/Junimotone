@@ -86,5 +86,9 @@ else
   echo "no C compiler or LZ4 headers: co-op (farmhand) scenarios won't run here"
 fi
 
+# The farming suite's Mouse cases move a real pointer on the virtual display, and take pictures of it.
+command -v xdotool >/dev/null 2>&1 || echo "no xdotool: the farming suite's Mouse cases won't run here (apt-get install xdotool)"
+command -v import >/dev/null 2>&1 || echo "no ImageMagick: the lab can't take pictures of its screen here (apt-get install imagemagick)"
+
 for f in "$HERE"/*.sh "$HERE"/*.py; do ln -sf "$f" $S/lab/$(basename "$f"); done
 echo "lab ready in $S/lab (game files: $(du -sh --exclude=Content $S/lab/game | cut -f1))"
