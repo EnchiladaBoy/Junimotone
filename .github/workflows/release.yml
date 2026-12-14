@@ -7,7 +7,8 @@
 #
 # Every release goes through the same three steps:
 #   1. Test. Everything that can run without the game, on Linux, macOS and Windows: the unit tests, and
-#      both installers' tests (the Mac one on a real Mac, the Windows one on real Windows as well).
+#      the installers' tests (the Mac and Linux one on a real Mac and on Linux, the Windows one on real
+#      Windows as well).
 #   2. Publish, only if every test passed. The zips are checked against the commit they claim to come
 #      from, and the release is made with its tag on that commit (not on the one that carries the zips).
 #   3. Remove the branch the zips came on, whatever happened.
@@ -52,8 +53,9 @@ jobs:
       - name: Unit tests
         run: dotnet test Tests
 
-      # On the Mac this is the bash 3.2 and the BSD tools that players have.
-      - name: Mac installer tests
+      # One script installs on a Mac and on Linux, and its tests cover both wherever they run. On the Mac
+      # that's with the bash 3.2 and the BSD tools Mac players have; on Linux, with the GNU ones.
+      - name: Mac and Linux installer tests
         if: runner.os != 'Windows'
         run: bash Tests/Installer.Tests.sh
 
@@ -107,12 +109,13 @@ jobs:
           manifest=$(sed -n -E 's/.*"Version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' Junimotone/manifest.json | head -n 1)
           [ "$manifest" = "$version" ] || fail "The branch says $version but Junimotone/manifest.json says $manifest."
 
-          # The four downloads the README describes.
+          # The five downloads the README describes.
           mod="release/Junimotone $version.zip"
           windows="release/Junimotone $version installer.zip"
           mac="release/Junimotone $version macOS installer.zip"
+          linux="release/Junimotone $version Linux installer.zip"
           addon="release/JunimotoneTestSave $version.zip"
-          for file in "$mod" "$windows" "$mac" "$addon"; do
+          for file in "$mod" "$windows" "$mac" "$linux" "$addon"; do
             [ -f "$file" ] || fail "Missing: $file"
           done
           others=$(find release -type f ! -name '*.zip' ! -name notes.md ! -name DRAFT)
@@ -134,19 +137,30 @@ jobs:
           same "$mac" "Junimotone $version macOS/Install.command" Installer/macOS/Install.command
           same "$mac" "Junimotone $version macOS/Uninstall.command" Installer/macOS/Uninstall.command
           same "$mac" "Junimotone $version macOS/README.txt" Installer/macOS/README.txt
-          same "$mac" "Junimotone $version macOS/files/setup.sh" Installer/macOS/setup.sh
+          same "$mac" "Junimotone $version macOS/files/setup.sh" Installer/unix/setup.sh
           same "$mac" "Junimotone $version macOS/files/Junimotone/manifest.json" Junimotone/manifest.json
-          # All three carry the same build of the mod.
+          same "$linux" "Junimotone $version Linux/Install.sh" Installer/Linux/Install.sh
+          same "$linux" "Junimotone $version Linux/Uninstall.sh" Installer/Linux/Uninstall.sh
+          same "$linux" "Junimotone $version Linux/README.txt" Installer/Linux/README.txt
+          same "$linux" "Junimotone $version Linux/files/setup.sh" Installer/unix/setup.sh
+          same "$linux" "Junimotone $version Linux/files/Junimotone/manifest.json" Junimotone/manifest.json
+          # All four carry the same build of the mod.
           built=$(unzip -p "$mod" Junimotone/Junimotone.dll | sha256sum)
           [ "$(unzip -p "$windows" "Junimotone $version/files/Junimotone/Junimotone.dll" | sha256sum)" = "$built" ] ||
             fail "The mod in the Windows installer isn't the one in \"$mod\"."
           [ "$(unzip -p "$mac" "Junimotone $version macOS/files/Junimotone/Junimotone.dll" | sha256sum)" = "$built" ] ||
             fail "The mod in the Mac installer isn't the one in \"$mod\"."
+          [ "$(unzip -p "$linux" "Junimotone $version Linux/files/Junimotone/Junimotone.dll" | sha256sum)" = "$built" ] ||
+            fail "The mod in the Linux installer isn't the one in \"$mod\"."
 
           # A double-click on a Mac only runs a script that's marked as a program. A zip made on Windows loses that mark.
           for script in Install.command Uninstall.command files/setup.sh; do
             unzip -Z "$mac" | grep -E -- "^-rwx.* Junimotone $version macOS/$script\$" > /dev/null ||
               fail "In \"$mac\", $script isn't marked as a program. Build the release on a Mac or on Linux."
+          done
+          for script in Install.sh Uninstall.sh files/setup.sh; do
+            unzip -Z "$linux" | grep -E -- "^-rwx.* Junimotone $version Linux/$script\$" > /dev/null ||
+              fail "In \"$linux\", $script isn't marked as a program. Build the release on a Mac or on Linux."
           done
 
           # A tag of this name must not already point somewhere else.
@@ -195,6 +209,7 @@ jobs:
           gh release create "$TAG" "${options[@]}" \
             "release/Junimotone $VERSION installer.zip#Junimotone $VERSION installer.zip (Windows)" \
             "release/Junimotone $VERSION macOS installer.zip#Junimotone $VERSION macOS installer.zip" \
+            "release/Junimotone $VERSION Linux installer.zip#Junimotone $VERSION Linux installer.zip" \
             "release/Junimotone $VERSION.zip#Junimotone $VERSION.zip (the mod alone, for the Mods folder)" \
             "release/JunimotoneTestSave $VERSION.zip#JunimotoneTestSave $VERSION.zip (optional add-on)"
 

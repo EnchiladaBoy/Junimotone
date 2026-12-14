@@ -22,7 +22,8 @@
     Release builds also make the installers, each as a folder in ../dist (ready to run) and the same folder zipped.
     Windows: Junimotone <version>/ with Install.bat, Uninstall.bat, README.txt, files/setup.ps1, files/Junimotone/<mod files>.
     Mac: Junimotone <version> macOS/ with Install.command, Uninstall.command, README.txt, files/setup.sh, files/Junimotone/<mod files>.
-    The Mac one is plain shell scripts; nothing here is signed.
+    Linux: Junimotone <version> Linux/ with Install.sh, Uninstall.sh, README.txt, files/setup.sh, files/Junimotone/<mod files>.
+    The Mac and Linux ones are plain shell scripts (and share files/setup.sh); nothing here is signed.
   -->
   <Target Name="PackageInstaller" AfterTargets="AfterBuild" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
@@ -57,16 +58,37 @@
     </ItemGroup>
     <RemoveDir Directories="$(MacInstallerStage);$(DistDir)$(MacInstallerName)" />
     <Copy SourceFiles="@(MacInstallerTopFiles)" DestinationFolder="$(MacInstallerDir)" />
-    <Copy SourceFiles="../Installer/macOS/setup.sh" DestinationFolder="$(MacInstallerDir)files" />
+    <Copy SourceFiles="../Installer/unix/setup.sh" DestinationFolder="$(MacInstallerDir)files" />
     <Copy SourceFiles="@(InstallerModFiles)" DestinationFolder="$(MacInstallerDir)files/$(TargetName)" />
     <!-- A double-click only runs a .command that is marked as a program, and a zip made on Windows can't carry that mark. -->
     <Exec Condition="'$(OS)' != 'Windows_NT'" Command="chmod +x @(MacInstallerScripts->'&quot;%(FullPath)&quot;', ' ')" />
-    <Warning Condition="'$(OS)' == 'Windows_NT'" Text="The Mac installer zip built on Windows doesn't mark Install.command and Uninstall.command as programs, so a double-click on a Mac won't run them. Build the release on a Mac or on Linux for that zip." />
+    <Warning Condition="'$(OS)' == 'Windows_NT'" Text="The Mac and Linux installer zips built on Windows don't mark their scripts as programs, so a double-click on a Mac won't run Install.command. Build the release on a Mac or on Linux for those zips." />
     <ZipDirectory SourceDirectory="$(MacInstallerStage)" DestinationFile="$(DistDir)$(MacInstallerName) installer.zip" Overwrite="true" />
     <ItemGroup>
       <MacInstallerStaged Include="$(MacInstallerDir)**/*" />
     </ItemGroup>
     <Copy SourceFiles="@(MacInstallerStaged)" DestinationFiles="@(MacInstallerStaged->'$(DistDir)$(MacInstallerName)/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Message Importance="high" Text="Mac installer: $(DistDir)$(MacInstallerName) installer.zip" />
+
+    <PropertyGroup>
+      <LinuxInstallerName>Junimotone $(Version) Linux</LinuxInstallerName>
+      <LinuxInstallerStage>$(IntermediateOutputPath)installer-linux/</LinuxInstallerStage>
+      <LinuxInstallerDir>$(LinuxInstallerStage)$(LinuxInstallerName)/</LinuxInstallerDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <LinuxInstallerTopFiles Include="../Installer/Linux/Install.sh;../Installer/Linux/Uninstall.sh;../Installer/Linux/README.txt" />
+      <LinuxInstallerScripts Include="$(LinuxInstallerDir)Install.sh;$(LinuxInstallerDir)Uninstall.sh;$(LinuxInstallerDir)files/setup.sh" />
+    </ItemGroup>
+    <RemoveDir Directories="$(LinuxInstallerStage);$(DistDir)$(LinuxInstallerName)" />
+    <Copy SourceFiles="@(LinuxInstallerTopFiles)" DestinationFolder="$(LinuxInstallerDir)" />
+    <Copy SourceFiles="../Installer/unix/setup.sh" DestinationFolder="$(LinuxInstallerDir)files" />
+    <Copy SourceFiles="@(InstallerModFiles)" DestinationFolder="$(LinuxInstallerDir)files/$(TargetName)" />
+    <Exec Condition="'$(OS)' != 'Windows_NT'" Command="chmod +x @(LinuxInstallerScripts->'&quot;%(FullPath)&quot;', ' ')" />
+    <ZipDirectory SourceDirectory="$(LinuxInstallerStage)" DestinationFile="$(DistDir)$(LinuxInstallerName) installer.zip" Overwrite="true" />
+    <ItemGroup>
+      <LinuxInstallerStaged Include="$(LinuxInstallerDir)**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(LinuxInstallerStaged)" DestinationFiles="@(LinuxInstallerStaged->'$(DistDir)$(LinuxInstallerName)/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Message Importance="high" Text="Linux installer: $(DistDir)$(LinuxInstallerName) installer.zip" />
   </Target>
 </Project>

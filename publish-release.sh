@@ -4,7 +4,7 @@
 # GitHub's machines can't build the mod (they don't have the game), so it's built here:
 #     dotnet build Junimotone -c Release
 #     dotnet build TestSave -c Release
-# This script then sends the four zips to GitHub on a short-lived branch, release-assets/v<version>. The
+# This script then sends the five zips to GitHub on a short-lived branch, release-assets/v<version>. The
 # Release workflow (.github/workflows/release.yml) runs the tests on Linux, macOS and Windows, and if they
 # all pass it checks the zips, makes the release with its tag on the commit they were built from, and
 # removes the branch again. Nothing here changes your files or your branch.
@@ -59,8 +59,9 @@ git merge-base --is-ancestor HEAD origin/main || fail "This commit isn't on GitH
 mod="Junimotone $version.zip"
 windows="Junimotone $version installer.zip"
 mac="Junimotone $version macOS installer.zip"
+linux="Junimotone $version Linux installer.zip"
 addon="JunimotoneTestSave $version.zip"
-for name in "$mod" "$windows" "$mac" "$addon"; do
+for name in "$mod" "$windows" "$mac" "$linux" "$addon"; do
     [ -f "dist/$name" ] || fail "dist/$name isn't there. Build the release first: dotnet build Junimotone -c Release, then dotnet build TestSave -c Release."
 done
 inside=$(unzip -p "dist/$mod" 'Junimotone/manifest.json' | sed -n -E 's/.*"Version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)
@@ -68,6 +69,10 @@ inside=$(unzip -p "dist/$mod" 'Junimotone/manifest.json' | sed -n -E 's/.*"Versi
 for script in Install.command Uninstall.command files/setup.sh; do
     unzip -Z "dist/$mac" | grep -E -- "^-rwx.* Junimotone $version macOS/$script\$" > /dev/null ||
         fail "In dist/$mac, $script isn't marked as a program (was it built on Windows?). Build the release on a Mac or on Linux."
+done
+for script in Install.sh Uninstall.sh files/setup.sh; do
+    unzip -Z "dist/$linux" | grep -E -- "^-rwx.* Junimotone $version Linux/$script\$" > /dev/null ||
+        fail "In dist/$linux, $script isn't marked as a program (was it built on Windows?). Build the release on a Mac or on Linux."
 done
 
 # One commit on top of this one that adds a "release" folder, made without touching the files or the
@@ -81,7 +86,7 @@ add() {
     blob=$(git hash-object -w "$1") || fail "Couldn't read $1."
     git update-index --add --cacheinfo "100644,$blob,release/$2" || fail "Couldn't add $2."
 }
-for name in "$mod" "$windows" "$mac" "$addon"; do
+for name in "$mod" "$windows" "$mac" "$linux" "$addon"; do
     add "dist/$name" "$name"
 done
 [ -z "$notes" ] || add "$notes" notes.md

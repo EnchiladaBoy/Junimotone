@@ -1,16 +1,17 @@
 #!/bin/bash
-# Installs or removes the Junimotone mod on a Mac, and SMAPI (the mod loader) with it. Double-click
-# Install.command or Uninstall.command rather than running this file directly.
+# Installs or removes the Junimotone mod on a Mac or on Linux, and SMAPI (the mod loader) with it.
+# Run Install.command (Mac) or Install.sh (Linux), or their Uninstall twins, rather than this file.
 #
 #   --uninstall          Remove the mod, SMAPI and everything they added, instead of installing.
-#   --game-path <path>   The game, if it isn't found automatically: the "Stardew Valley" folder (or app),
-#                        or the Contents/MacOS folder inside it.
-#   --steam-path <path>  Steam's own folder, if it isn't ~/Library/Application Support/Steam.
+#   --game-path <path>   The game, if it isn't found automatically: the folder with "Stardew Valley.dll"
+#                        in it, or the "Stardew Valley" folder (or app) around that.
+#   --steam-path <path>  Steam's own folder, if it isn't where Steam usually puts itself.
 #   --keep-smapi         When uninstalling, remove only the mod and leave SMAPI installed.
 #   --yes                Don't ask anything; take the default answer to every question.
 #
-# Written for what every Mac has: bash 3.2 and the BSD sed, grep and find. So: no associative arrays, no
-# mapfile, no ${var,,}, no sed -i, no grep -P, no readlink -f, and no "case" inside $( ).
+# Written for what every Mac has, which is also the least a Linux has: bash 3.2 and the BSD sed, grep
+# and find. So: no associative arrays, no mapfile, no ${var,,}, no sed -i, no grep -P, no readlink -f,
+# and no "case" inside $( ).
 
 MOD_NAME='Junimotone'
 MOD_ID='enchiladaboy.junimotone'
@@ -33,6 +34,23 @@ SMAPI_DLL='StardewModdingAPI.dll'
 # What Steam (or the app) starts. SMAPI's installer puts its own here and keeps the game's as the backup.
 LAUNCHER='StardewValley'
 LAUNCHER_BACKUP='StardewValley-original'
+
+# A Mac or Linux: they differ in where the game is, in which of SMAPI's installers to run, and in a few words.
+if [ "$(uname -s)" = Darwin ]; then
+    MAC=1
+    SMAPI_FLAVOUR='macOS'
+    SMAPI_OWN_INSTALLER='install on macOS.command'
+    INSTALL_NAME='Install.command'
+    UNINSTALL_NAME='Uninstall.command'
+    RETURN_KEY='Return'
+else
+    MAC=0
+    SMAPI_FLAVOUR='linux'
+    SMAPI_OWN_INSTALLER='install on Linux.sh'
+    INSTALL_NAME='Install.sh'
+    UNINSTALL_NAME='Uninstall.sh'
+    RETURN_KEY='Enter'
+fi
 
 UNINSTALL=0
 GAME_PATH=''
@@ -150,7 +168,8 @@ remove_empty_folder() {
 ## Finding the game and Steam
 #########
 # Turn what was typed or found into the game's program folder (the one with "Stardew Valley.dll" in it),
-# or print nothing. Accepts that folder, the "Stardew Valley" folder or app around it, or a file in one.
+# or print nothing. Accepts that folder, the folder or app around it (a Mac keeps the program files in
+# Contents/MacOS; GOG on Linux in "game"), or a file in one.
 game_folder_from() {
     local path candidate
     path=$(trim "$1")
@@ -164,7 +183,7 @@ game_folder_from() {
     [ -f "$path" ] && path=$(dirname "$path")
     [ -d "$path" ] || return 1
     path=$(cd "$path" 2>/dev/null && pwd -P) || return 1
-    for candidate in "$path" "$path/Contents/MacOS" "$path/MacOS"; do
+    for candidate in "$path" "$path/Contents/MacOS" "$path/MacOS" "$path/game"; do
         if [ -f "$candidate/$GAME_DLL" ]; then
             printf '%s\n' "$candidate"
             return 0
@@ -173,11 +192,27 @@ game_folder_from() {
     return 1
 }
 
-# Steam's own folder: --steam-path if given, otherwise where Steam puts itself on a Mac.
+# Steam's own folders, one per line: --steam-path if given, otherwise wherever Steam puts itself (on
+# Linux that depends on how Steam was installed: the usual way, as a Flatpak, or as a snap).
 steam_roots() {
-    local root="$HOME/Library/Application Support/Steam"
-    [ -n "$STEAM_PATH" ] && root=$STEAM_PATH
-    [ -d "$root" ] && (cd "$root" && pwd -P)
+    local root real seen=''
+    if [ -n "$STEAM_PATH" ]; then
+        set -- "$STEAM_PATH"
+    elif [ "$MAC" = 1 ]; then
+        set -- "$HOME/Library/Application Support/Steam"
+    else
+        set -- "$HOME/.local/share/Steam" "$HOME/.steam/steam" "$HOME/.steam/root" "$HOME/.steam/debian-installation" \
+            "$HOME/.var/app/com.valvesoftware.Steam/data/Steam" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam" \
+            "$HOME/snap/steam/common/.local/share/Steam"
+    fi
+    for root in "$@"; do
+        [ -d "$root" ] || continue
+        real=$(cd "$root" 2>/dev/null && pwd -P) || continue
+        # (Several of those are the same folder under different names.)
+        if [ "${seen#*"|$real|"}" != "$seen" ]; then continue; fi
+        seen="$seen|$real|"
+        printf '%s\n' "$real"
+    done
 }
 
 # Library folders listed in Steam's libraryfolders.vdf (read from standard input). Handles both the
@@ -202,12 +237,17 @@ find_game_folders() {
         fi
     done <<< "$(steam_roots)"
 
-    # GOG, or a copy kept as an app.
-    candidates="$candidates$DISK_ROOT/Applications/Stardew Valley.app"$'\n'
-    candidates="$candidates$HOME/Applications/Stardew Valley.app"$'\n'
-
-    # Steam libraries on other drives.
-    for library in "$DISK_ROOT"/Volumes/*/SteamLibrary; do
+    # GOG (on a Mac, the game kept as an app), and Steam libraries on other drives.
+    if [ "$MAC" = 1 ]; then
+        candidates="$candidates$DISK_ROOT/Applications/Stardew Valley.app"$'\n'
+        candidates="$candidates$HOME/Applications/Stardew Valley.app"$'\n'
+        set -- "$DISK_ROOT"/Volumes/*/SteamLibrary
+    else
+        candidates="$candidates$HOME/GOG Games/Stardew Valley"$'\n'
+        candidates="$candidates$HOME/Games/Heroic/Stardew Valley"$'\n'
+        set -- "$DISK_ROOT"/mnt/*/SteamLibrary "$DISK_ROOT"/media/*/*/SteamLibrary "$DISK_ROOT"/run/media/*/*/SteamLibrary "$DISK_ROOT"/run/media/*/SteamLibrary
+    fi
+    for library in "$@"; do
         [ -d "$library" ] || continue
         candidates="$candidates$library/steamapps/common/Stardew Valley"$'\n'
     done
@@ -215,7 +255,7 @@ find_game_folders() {
     while IFS= read -r folder; do
         [ -n "$folder" ] || continue
         folder=$(game_folder_from "$folder") || continue
-        # A Mac's disk usually doesn't tell upper case from lower.
+        # (A Mac's disk usually doesn't tell upper case from lower.)
         key=$(lower "$folder")
         if [ "${seen#*"|$key|"}" != "$seen" ]; then continue; fi
         seen="$seen|$key|"
@@ -228,7 +268,7 @@ resolve_game_folder() {
     local found count number
     if [ -n "$GAME_PATH" ]; then
         GAME=$(game_folder_from "$GAME_PATH") ||
-            stop_setup "There's no Stardew Valley in '$GAME_PATH'. Give the \"Stardew Valley\" folder (or app), or the folder inside it that has '$GAME_DLL' in it."
+            stop_setup "There's no Stardew Valley in '$GAME_PATH'. Give the folder that has '$GAME_DLL' in it, or the \"Stardew Valley\" folder (or app) around it."
         return
     fi
 
@@ -265,28 +305,29 @@ resolve_game_folder() {
     show_warning "Couldn't find Stardew Valley automatically."
     show_line 'To see where it is: in Steam, right-click Stardew Valley > Manage > Browse local files.'
     while :; do
-        read_answer 'Drag the Stardew Valley folder (or app) into this window and press Return, or just press Return to cancel'
+        read_answer "Drag the Stardew Valley folder into this window (or type where it is) and press $RETURN_KEY, or just press $RETURN_KEY to cancel"
         [ -z "$ANSWER" ] && stop_setup 'Cancelled. Nothing was changed.' 0
         if GAME=$(game_folder_from "$ANSWER"); then return; fi
         show_warning "That folder doesn't have '$GAME_DLL' in it."
     done
 }
 
-# The game, or SMAPI running the game. (Matched on the program's full name: pgrep cuts names short.)
+# The game, or SMAPI running the game. (Matched on what ps says: pgrep cuts names short on a Mac, and
+# Linux cuts them at fifteen letters for both.)
 game_running() {
     # shellcheck disable=SC2009  # see above: pgrep can't match these names
-    ps -A -o comm= 2>/dev/null | grep -q -E '(^|/)(Stardew Valley|StardewModdingAPI)[[:space:]]*$'
+    ps -A -o comm= 2>/dev/null | grep -q -E '(^|/)(Stardew Valley|StardewModdingAPI|StardewModdingA)[[:space:]]*$'
 }
 
 wait_game_closed() {
     while game_running; do
         [ "$YES" = 1 ] && stop_setup 'Stardew Valley is running. Close it and try again.'
-        read_answer 'Stardew Valley is running. Close the game, then press Return (or type q to cancel)'
+        read_answer "Stardew Valley is running. Close the game, then press $RETURN_KEY (or type q to cancel)"
         [ "$ANSWER" = q ] && stop_setup 'Cancelled. Nothing was changed.' 0
     done
 }
 
-# Where the game keeps saves and logs on a Mac: ~/.config/StardewValley.
+# Where the game keeps saves and logs, on a Mac and on Linux: ~/.config/StardewValley.
 game_data_folder() {
     printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/StardewValley"
 }
@@ -350,7 +391,8 @@ mod_folders() {
 }
 
 # SMAPI's files in the game folder, matched by name so files from newer SMAPI versions are included too.
-# Not steam_appid.txt, which SMAPI's own uninstaller removes: on a Mac the game ships with that file.
+# Not steam_appid.txt, which SMAPI's own uninstaller removes: the game comes with that file (it's in a
+# fresh install on a Mac), and it does no harm where SMAPI was the one to add it.
 smapi_game_paths() {
     local game=$1 item name
     for item in "$game"/StardewModdingAPI* "$game"/smapi-*; do
@@ -378,7 +420,7 @@ install_smapi() {
     show_line
     show_warning "$2"
     if ! confirm 'Download the official SMAPI installer from GitHub and run it now?' y; then
-        show_line 'Get SMAPI from https://smapi.io and run "install on macOS.command".'
+        show_line "Get SMAPI from https://smapi.io and run \"$SMAPI_OWN_INSTALLER\"."
         return 1
     fi
 
@@ -411,8 +453,8 @@ install_smapi() {
         show_line "Downloading $name..."
         curl -fsSL -H 'User-Agent: Junimotone-Installer' -o "$zip" "$url" || { problem="couldn't download $name"; break; }
         unzip -q "$zip" -d "$SMAPI_TEMP" || { problem="couldn't unzip $name"; break; }
-        installer=$(find "$SMAPI_TEMP" -type f -name SMAPI.Installer -path '*/macOS/*' | head -n 1)
-        [ -n "$installer" ] || { problem='the download has no Mac installer in it'; break; }
+        installer=$(find "$SMAPI_TEMP" -type f -name SMAPI.Installer -path "*/$SMAPI_FLAVOUR/*" | head -n 1)
+        [ -n "$installer" ] || { problem='the download has no installer for this kind of computer in it'; break; }
         # What a browser download is marked with, which makes macOS refuse to start it.
         if command -v xattr > /dev/null 2>&1; then xattr -r -d com.apple.quarantine "$SMAPI_TEMP" 2> /dev/null; fi
         chmod +x "$installer"
@@ -433,7 +475,7 @@ install_smapi() {
 
     if [ -n "$problem" ]; then
         show_problem "Couldn't install SMAPI: $problem."
-        show_line 'Install it yourself from https://smapi.io (run "install on macOS.command").'
+        show_line "Install it yourself from https://smapi.io (run \"$SMAPI_OWN_INSTALLER\")."
         return 1
     fi
     show_good "SMAPI is installed. Back to the $MOD_NAME installer."
@@ -444,8 +486,8 @@ install_smapi() {
 #########
 ## Steam launch options
 #########
-# Steam's per-account settings files that have a launch option starting SMAPI. A Mac doesn't need one
-# (SMAPI takes the place of the game's launcher instead), but one may have been set by hand.
+# Steam's per-account settings files that have a launch option starting SMAPI. A Mac or Linux doesn't
+# need one (SMAPI takes the place of the game's launcher instead), but one may have been set by hand.
 find_smapi_launch_configs() {
     local root config
     while IFS= read -r root; do
@@ -462,13 +504,21 @@ find_smapi_launch_configs() {
 show_launch_steps() {
     local game=$1
     if launcher_is_smapi "$game"; then
-        show_line 'To play with mods, start the game the way you always do (Steam, GOG Galaxy or the app).'
-        show_line 'A Terminal window opens next to the game: that is SMAPI. Leave it open while you play.'
+        if [ "$MAC" = 1 ]; then
+            show_line 'To play with mods, start the game the way you always do (Steam, GOG Galaxy or the app).'
+        else
+            show_line 'To play with mods, start the game the way you always do (Steam, or however you start it).'
+        fi
+        show_line 'A terminal window opens next to the game: that is SMAPI. Leave it open while you play.'
     else
         show_line "To play with mods, start the game with $game/StardewModdingAPI"
-        show_line '(double-click it in Finder; a Terminal window opens next to the game).'
+        if [ "$MAC" = 1 ]; then
+            show_line '(double-click it in Finder; a terminal window opens next to the game).'
+        else
+            show_line '(run it from a terminal, or from your file manager if that runs programs).'
+        fi
     fi
-    show_line 'Uninstall.command puts everything back.'
+    show_line "$UNINSTALL_NAME puts everything back."
 }
 
 
@@ -479,7 +529,7 @@ install_mod() {
     local source="$SCRIPT_DIR/$MOD_FOLDER_NAME" version mods game_version smapi_version smapi_ready=1
     local all existing renamed target extra old addon addon_version verb=installed number own
     if [ ! -f "$source/manifest.json" ]; then
-        stop_setup "The mod's files aren't next to the installer ($source). If you opened the zip, unzip it first and run Install.command from the unzipped folder."
+        stop_setup "The mod's files aren't next to the installer ($source). If you opened the zip, unzip it first and run $INSTALL_NAME from the unzipped folder."
     fi
     version=$(manifest_field "$source/manifest.json" Version)
     show_line "$MOD_NAME $version installer"
@@ -569,7 +619,9 @@ install_mod() {
         fi
     done <<< "$(mod_folders "$all" "$ADDON_ID")"
     show_line 'In the game, F8 turns auto-fishing on and off, and F9 does the same for combat assist.'
-    show_line "On a Mac laptop's keyboard, hold fn while you press them (unless you've set the F keys to act as standard function keys)."
+    if [ "$MAC" = 1 ]; then
+        show_line "On a Mac laptop's keyboard, hold fn while you press them (unless you've set the F keys to act as standard function keys)."
+    fi
     show_line
     if [ "$smapi_ready" = 1 ]; then
         show_launch_steps "$GAME"
@@ -699,7 +751,7 @@ uninstall_mod() {
         if [ "$KEEP_SMAPI" = 1 ]; then
             show_line 'SMAPI was left installed, as asked.'
         else
-            show_line 'SMAPI was left installed for your other mods. Run Uninstall.command again and answer y to remove it too.'
+            show_line "SMAPI was left installed for your other mods. Run $UNINSTALL_NAME again and answer y to remove it too."
         fi
     fi
     if [ "$launcher_stuck" = 1 ]; then
@@ -737,7 +789,7 @@ while [ $# -gt 0 ]; do
             ;;
         --steam-path=*) STEAM_PATH=${1#*=} ;;
         -h | --help)
-            sed -n '2,11p' "$0" | sed -e 's/^# \{0,1\}//'
+            sed -n '2,10p' "$0" | sed -e 's/^# \{0,1\}//'
             exit 0
             ;;
         *) stop_setup "Unknown option: $1 (the options are --uninstall, --game-path, --steam-path, --keep-smapi and --yes)" ;;

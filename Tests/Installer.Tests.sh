@@ -1,7 +1,9 @@
 #!/bin/bash
-# Tests for Installer/macOS/setup.sh. Runs the real script against fake game, Steam and home folders in a
-# temporary directory, so it's safe to run anywhere: bash Tests/Installer.Tests.sh
-# On a Mac this checks the bash 3.2 and BSD tools that players have; it runs on Linux too.
+# Tests for Installer/unix/setup.sh, the installer for the Mac and for Linux, and for the files that start
+# it on each. Runs the real script against fake game, Steam and home folders in a temporary directory, so
+# it's safe to run anywhere: bash Tests/Installer.Tests.sh
+# Both installers are tested wherever this runs (the script is told which kind of computer it's on). On a
+# Mac that checks the bash 3.2 and BSD tools Mac players have; on Linux, the GNU ones.
 # Doesn't cover what needs the real thing: SMAPI's own installer, Rosetta, a double-click in Finder.
 # The real home folder, Steam settings and game are never touched: all are faked, and so are the programs
 # the installer calls that would look at or change the Mac (ps, curl, xattr, arch, softwareupdate, uname).
@@ -10,7 +12,9 @@
 # shellcheck disable=SC2012  # names_in lists folders whose names these tests choose
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-installer_source="$repo/Installer/macOS"
+mac_source="$repo/Installer/macOS"
+linux_source="$repo/Installer/Linux"
+shared_script="$repo/Installer/unix/setup.sh"
 failures=0
 out=''
 code=0
@@ -84,11 +88,17 @@ echo "$*" >> "$JT_STATE/softwareupdate.log"
 rm -f "$JT_STATE/no-rosetta"
 exit 0
 EOF
+# (Which kind of computer this is: the one the test asks for, whatever it really is. A Mac unless
+# $state/platform says linux; an Intel chip unless $state/apple-chip is there.)
 cat > "$shims/uname" << EOF
 #!/bin/bash
-if [ -e "\$JT_STATE/apple-chip" ]; then
-    if [ "\$1" = -s ]; then echo Darwin; exit 0; fi
-    if [ "\$1" = -m ]; then echo arm64; exit 0; fi
+if [ "\$1" = -s ]; then
+    if [ "\$(cat "\$JT_STATE/platform" 2> /dev/null)" = linux ]; then echo Linux; else echo Darwin; fi
+    exit 0
+fi
+if [ "\$1" = -m ]; then
+    if [ -e "\$JT_STATE/apple-chip" ]; then echo arm64; else echo x86_64; fi
+    exit 0
 fi
 exec "$real_uname" "\$@"
 EOF
@@ -109,14 +119,32 @@ run_setup() {
 new_installer() {
     local dir=$1
     mkdir -p "$dir/files"
-    cp "$installer_source/Install.command" "$installer_source/Uninstall.command" "$dir/"
-    cp "$installer_source/setup.sh" "$dir/files/"
+    if [ "${3-}" = linux ]; then
+        cp "$linux_source/Install.sh" "$linux_source/Uninstall.sh" "$dir/"
+    else
+        cp "$mac_source/Install.command" "$mac_source/Uninstall.command" "$dir/"
+    fi
+    cp "$shared_script" "$dir/files/"
     if [ "${2-}" != without-mod ]; then
         mkdir -p "$dir/files/Junimotone"
         cp "$repo/Junimotone/manifest.json" "$dir/files/Junimotone/"
         echo 'new dll' > "$dir/files/Junimotone/Junimotone.dll"
     fi
     printf '%s\n' "$dir/files/setup.sh"
+}
+
+# A copy of the game the way it is on Linux: everything in the one folder. Prints that folder.
+new_linux_game() {
+    local program=$1
+    mkdir -p "$program/Content"
+    echo 'game' > "$program/Stardew Valley.dll"
+    printf '#!/bin/bash\n./"Stardew Valley" $@\n' > "$program/StardewValley"
+    chmod +x "$program/StardewValley"
+    if [ "${2-}" != without-smapi ]; then
+        mkdir -p "$program/Mods"
+        echo 'smapi' > "$program/StardewModdingAPI.dll"
+    fi
+    printf '%s\n' "$program"
 }
 
 # A copy of the game laid out the way Steam does on a Mac. Prints its program folder (Contents/MacOS).
@@ -277,6 +305,7 @@ bare=$(new_game "$root/Games/No SMAPI" without-smapi)
 run_setup "$setup" 'n' --game-path "$bare"
 [ "$code" -eq 0 ]; expect $? 'exits 0' "$out"
 has "$out" "isn't installed yet" && has "$out" "won't load until SMAPI"; expect $? 'explains SMAPI is needed' "$out"
+has "$out" 'install on macOS.command'; expect $? "points at SMAPI's own Mac installer" "$out"
 [ "$(copies "$bare")" -eq 1 ]; expect $? 'still installs the mod'
 [ ! -e "$state/curl.log" ]; expect $? 'downloads nothing'
 
@@ -290,13 +319,15 @@ rm -f "$state/offline" "$state/curl.log"
 
 echo 'No SMAPI: download it and run its installer'
 if command -v zip > /dev/null 2>&1 && command -v unzip > /dev/null 2>&1; then
-    # A stand-in for SMAPI's download: a zip with a Mac installer that does what the real one does to a
-    # game folder (and, like the real one, leaves a folder behind in the temporary folder).
+    # A stand-in for SMAPI's download: a zip with an installer for each kind of computer, as the real one
+    # has. Each does what the real one does to a game folder (and, like the real one, leaves a folder
+    # behind in the temporary folder), and notes which of them it was.
     fake_smapi="$root/fake-smapi/SMAPI 9.9.9 installer"
-    mkdir -p "$fake_smapi/internal/macOS" "$fake_smapi/internal/windows"
+    mkdir -p "$fake_smapi/internal/macOS" "$fake_smapi/internal/linux" "$fake_smapi/internal/windows"
     echo 'wrong one' > "$fake_smapi/internal/windows/SMAPI.Installer.exe"
     cat > "$fake_smapi/internal/macOS/SMAPI.Installer" << 'EOF'
 #!/bin/bash
+basename "$(dirname "$0")" > "$JT_STATE/smapi-flavour"
 printf '%s\n' "$@" >> "$JT_STATE/smapi-installer.log"
 game=''
 while [ $# -gt 0 ]; do
@@ -314,8 +345,9 @@ printf '#!/bin/bash\n./StardewModdingAPI "$@"\n' > "$game/StardewValley"
 echo '{ "Name": "Console Commands", "UniqueID": "SMAPI.ConsoleCommands", "Version": "9.9.9" }' > "$game/Mods/ConsoleCommands/manifest.json"
 echo '{ "Name": "Save Backup", "UniqueID": "SMAPI.SaveBackup", "Version": "9.9.9" }' > "$game/Mods/SaveBackup/manifest.json"
 EOF
-    # Not marked as a program, the way a zip made on Windows would have it.
-    chmod -x "$fake_smapi/internal/macOS/SMAPI.Installer"
+    cp "$fake_smapi/internal/macOS/SMAPI.Installer" "$fake_smapi/internal/linux/SMAPI.Installer"
+    # Not marked as programs, the way a zip made on Windows would have it.
+    chmod -x "$fake_smapi/internal/macOS/SMAPI.Installer" "$fake_smapi/internal/linux/SMAPI.Installer"
     (cd "$root/fake-smapi" && zip -q -r "$state/smapi.zip" .)
     printf '{\n  "tag_name": "9.9.9",\n  "assets": [\n    { "name": "SMAPI-9.9.9-installer-double-zipped.zip", "browser_download_url": "https://github.com/Pathoschild/SMAPI/releases/download/9.9.9/SMAPI-9.9.9-installer-double-zipped.zip" },\n    { "name": "SMAPI-9.9.9-installer.zip", "browser_download_url": "https://github.com/Pathoschild/SMAPI/releases/download/9.9.9/SMAPI-9.9.9-installer.zip" }\n  ]\n}\n' > "$state/release.json"
 
@@ -325,7 +357,8 @@ EOF
         grep -q '/SMAPI-9.9.9-installer.zip$' "$state/curl.log"
     expect $? 'asks GitHub for the latest release and downloads its installer zip (not the double-zipped one)' "$(cat "$state/curl.log" 2>&1)"
     [ "$(tr '\n' ' ' < "$state/smapi-installer.log")" = "--install --game-path $fresh --no-prompt " ]
-    expect $? "runs SMAPI's Mac installer for this game folder, without questions" "$(cat "$state/smapi-installer.log" 2>&1)"
+    expect $? "runs SMAPI's installer for this game folder, without questions" "$(cat "$state/smapi-installer.log" 2>&1)"
+    [ "$(cat "$state/smapi-flavour" 2> /dev/null)" = macOS ]; expect $? "and it's the Mac one of the three in the download" "$(cat "$state/smapi-flavour" 2>&1)"
     has "$out" 'SMAPI is installed. Back to the Junimotone installer'; expect $? 'says SMAPI went in' "$out"
     has "$out" 'start the game the way you always do'; expect $? 'says Steam now starts the game with mods' "$out"
     [ "$(copies "$fresh")" -eq 1 ]; expect $? 'installs the mod'
@@ -369,11 +402,11 @@ out=$(printf '\n' | env HOME="$fake_home" XDG_CONFIG_HOME="$config" TMPDIR="$roo
 code=$?
 [ "$code" -eq 0 ] && has "$out" 'is updated in' && has "$out" 'You can close this window'; expect $? 'Install.command runs the installer from its own folder' "$out"
 mkdir -p "$root/Just the command"
-cp "$installer_source/Uninstall.command" "$root/Just the command/"
+cp "$mac_source/Uninstall.command" "$root/Just the command/"
 out=$("$BASH" "$root/Just the command/Uninstall.command" 2>&1)
 code=$?
 [ "$code" -eq 1 ] && has "$out" 'unzip it first'; expect $? 'Uninstall.command without its files says to unzip first' "$out"
-[ -x "$installer_source/Install.command" ] && [ -x "$installer_source/Uninstall.command" ]; expect $? 'both are marked as programs, so a double-click runs them'
+[ -x "$mac_source/Install.command" ] && [ -x "$mac_source/Uninstall.command" ]; expect $? 'both are marked as programs, so a double-click runs them'
 
 echo 'The game is running'
 echo '/Users/someone/Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS/StardewModdingAPI' > "$state/ps"
@@ -498,8 +531,144 @@ volume=$(new_game "$root/disk/Volumes/Games/SteamLibrary/steamapps/common/Starde
 run_setup "$setup" '' --yes
 [ "$code" -eq 0 ] && has "$out" "Found it: $volume"; expect $? 'finds a Steam library on another drive' "$out"
 
+#########
+## The same installer on Linux
+#########
+echo linux > "$state/platform"
+fake_home="$root/Linux Home"
+config="$fake_home/.config"
+mkdir -p "$fake_home"
+rm -rf "$root/disk" "$state/curl.log" "$state/smapi-installer.log" "$state/smapi-flavour" "$state/softwareupdate.log"
+mkdir -p "$root/disk"
+lsetup=$(new_installer "$root/Junimotone for Linux" with-mod linux)
+
+echo 'Linux: fresh install'
+lgame=$(new_linux_game "$root/Linux Games/Stardew Valley")
+run_setup "$lsetup" '' --game-path "$lgame" --yes
+[ "$code" -eq 0 ] && [ -f "$lgame/Mods/Junimotone/manifest.json" ] && [ -f "$lgame/Mods/Junimotone/Junimotone.dll" ]
+expect $? 'copies the mod into Mods/Junimotone, in the game folder itself' "$out"
+has "$out" 'is installed in' && has "$out" 'start the game with'; expect $? 'says it was installed and how to start the game' "$out"
+lacks "$out" 'hold fn' && lacks "$out" 'Finder' && lacks "$out" '\.command'; expect $? "says nothing that's only true of a Mac" "$out"
+has "$out" 'Uninstall\.sh puts everything back'; expect $? 'names the Linux uninstaller' "$out"
+
+echo 'Linux: finding the game'
+run_setup "$lsetup" '' --yes
+[ "$code" -eq 1 ] && has "$out" '--game-path'; expect $? "doesn't take a Mac's Steam folder for Steam" "$out"
+usual=$(new_linux_game "$fake_home/.local/share/Steam/steamapps/common/Stardew Valley")
+mkdir -p "$fake_home/.steam"
+ln -s "$fake_home/.local/share/Steam" "$fake_home/.steam/steam"
+ln -s "$fake_home/.local/share/Steam" "$fake_home/.steam/root"
+run_setup "$lsetup" '' --yes
+[ "$code" -eq 0 ] && has "$out" "Found it: $usual" && lacks "$out" 'more than one copy'
+expect $? "finds it in Steam's usual folder, once, though that folder has three names" "$out"
+rm -rf "$fake_home/.local" "$fake_home/.steam"
+flatpak=$(new_linux_game "$fake_home/.var/app/com.valvesoftware.Steam/data/Steam/steamapps/common/Stardew Valley")
+run_setup "$lsetup" '' --yes
+[ "$code" -eq 0 ] && has "$out" "Found it: $flatpak"; expect $? 'finds it in Steam installed as a Flatpak' "$out"
+rm -rf "$fake_home/.var"
+snap=$(new_linux_game "$fake_home/snap/steam/common/.local/share/Steam/steamapps/common/Stardew Valley")
+run_setup "$lsetup" '' --yes
+[ "$code" -eq 0 ] && has "$out" "Found it: $snap"; expect $? 'finds it in Steam installed as a snap' "$out"
+rm -rf "$fake_home/snap"
+gog=$(new_linux_game "$fake_home/GOG Games/Stardew Valley/game")
+run_setup "$lsetup" '' --yes
+[ "$code" -eq 0 ] && has "$out" "Found it: $gog"; expect $? 'finds the GOG copy (its program files are in "game")' "$out"
+run_setup "$lsetup" '' --game-path "$fake_home/GOG Games/Stardew Valley" --yes
+[ "$code" -eq 0 ] && has "$out" "in $gog/Mods/"; expect $? 'and takes the GOG folder around "game" when given it' "$out"
+rm -rf "$fake_home/GOG Games"
+card=$(new_linux_game "$root/disk/run/media/deck/card/SteamLibrary/steamapps/common/Stardew Valley")
+run_setup "$lsetup" '' --yes
+[ "$code" -eq 0 ] && has "$out" "Found it: $card"; expect $? 'finds a Steam library on another drive' "$out"
+rm -rf "$root/disk/run"
+mkdir -p "$fake_home/.local/share/Steam/steamapps"
+listed=$(new_linux_game "$root/Second Drive/Games/steamapps/common/Stardew Valley")
+printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' \
+    "$fake_home/.local/share/Steam" "$root/Second Drive/Games" > "$fake_home/.local/share/Steam/steamapps/libraryfolders.vdf"
+run_setup "$lsetup" '' --yes
+[ "$code" -eq 0 ] && has "$out" "Found it: $listed"; expect $? "finds one in a library that Steam's own list names" "$out"
+rm -rf "$fake_home/.local"
+
+echo 'Linux: SMAPI'
+bare=$(new_linux_game "$root/Linux Games/No SMAPI" without-smapi)
+run_setup "$lsetup" 'n' --game-path "$bare"
+[ "$code" -eq 0 ] && has "$out" 'install on Linux\.sh' && [ ! -e "$state/curl.log" ]; expect $? "declining points at SMAPI's own Linux installer" "$out"
+if command -v zip > /dev/null 2>&1 && command -v unzip > /dev/null 2>&1; then
+    # (An Apple chip would mean Rosetta on a Mac. Here it means nothing.)
+    touch "$state/apple-chip" "$state/no-rosetta"
+    run_setup "$lsetup" '' --game-path "$bare"
+    [ "$code" -eq 0 ] && has "$out" 'SMAPI is installed. Back to the Junimotone installer' && [ "$(cat "$state/smapi-flavour" 2> /dev/null)" = linux ]
+    expect $? "downloads SMAPI and runs the Linux one of its installers" "$out"
+    [ "$(tr '\n' ' ' < "$state/smapi-installer.log")" = "--install --game-path $bare --no-prompt " ]; expect $? 'for this game folder, without questions' "$(cat "$state/smapi-installer.log" 2>&1)"
+    lacks "$out" 'Rosetta' && [ ! -e "$state/softwareupdate.log" ]; expect $? 'with no word about Rosetta' "$out"
+    has "$out" 'start the game the way you always do' && lacks "$out" 'GOG Galaxy'; expect $? 'says Steam now starts the game with mods' "$out"
+    [ -z "$(names_in "$root/tmp")" ]; expect $? 'leaves nothing in the temporary folder' "$(names_in "$root/tmp")"
+    rm -f "$state/apple-chip" "$state/no-rosetta"
+else
+    echo '  skipped: this needs the zip and unzip tools'
+fi
+
+echo 'Linux: the game is running'
+echo 'StardewModdingA' > "$state/ps"
+run_setup "$lsetup" '' --game-path "$lgame" --yes
+[ "$code" -eq 1 ] && has "$out" 'Stardew Valley is running'; expect $? "notices SMAPI by the fifteen letters Linux keeps of its name" "$out"
+echo 'Stardew Valley' > "$state/ps"
+run_setup "$lsetup" 'q' --game-path "$lgame"
+[ "$code" -eq 0 ] && has "$out" 'press Enter' && has "$out" 'Cancelled'; expect $? 'and the game itself; asks for Enter, not Return' "$out"
+printf '%s\n' 'steam' 'steamwebhelper' 'bash' > "$state/ps"
+run_setup "$lsetup" '' --game-path "$lgame" --yes
+[ "$code" -eq 0 ]; expect $? 'is not fooled by Steam being open' "$out"
+rm -f "$state/ps"
+
+echo 'Linux: full uninstall'
+lfull=$(new_linux_game "$root/Linux Games/Full")
+add_smapi "$lfull"
+run_setup "$lsetup" '' --game-path "$lfull" --yes
+[ "$code" -eq 0 ] && has "$out" 'start the game the way you always do'; expect $? "install notices SMAPI's launcher is in place" "$out"
+run_setup "$lsetup" '' --uninstall --game-path "$lfull" --yes
+[ "$code" -eq 0 ] && has "$out" 'and SMAPI are removed'; expect $? 'exits 0 and says both are removed' "$out"
+left=$(names_in "$lfull")
+[ "$left" = 'Content Stardew Valley.dll StardewValley' ]; expect $? 'game folder is back to just the game' "$left"
+grep -q '"Stardew Valley"' "$lfull/StardewValley" && [ -x "$lfull/StardewValley" ]; expect $? "the game's own launcher is back" "$(cat "$lfull/StardewValley")"
+[ "$(names_in "$config/StardewValley/ErrorLogs")" = 'game-crash.txt' ] && [ ! -e "$config/StardewValley/.smapi" ] && [ -f "$config/StardewValley/Saves/Farm_123/Farm_123" ]
+expect $? "removes SMAPI's logs and data from ~/.config/StardewValley, keeps saves and the game's own log"
+lother=$(new_linux_game "$root/Linux Games/Other")
+add_smapi "$lother"
+new_manifest "$lother/Mods/Other Mod" 'someone.OtherMod'
+run_setup "$lsetup" '' --game-path "$lother" --yes
+run_setup "$lsetup" "$(printf 'n\ny')" --uninstall --game-path "$lother"
+[ "$code" -eq 0 ] && has "$out" 'Run Uninstall\.sh again'; expect $? 'with another mod there, keeps SMAPI and names the Linux uninstaller for later' "$out"
+
+echo 'Linux: the files that start it'
+run_wrapper() {
+    out=$(printf '\n' | env HOME="$fake_home" XDG_CONFIG_HOME="$config" TMPDIR="$root/tmp" JUNIMOTONE_TEST_ROOT="$root/disk" JT_STATE="$state" PATH="$shims:$PATH" \
+        JUNIMOTONE_IN_TERMINAL=1 "$BASH" "$@" 2>&1)
+    code=$?
+}
+run_wrapper "$root/Junimotone for Linux/Install.sh" --game-path "$lgame" --yes
+[ "$code" -eq 0 ] && has "$out" 'is updated in' && has "$out" 'Done\.'; expect $? 'Install.sh runs the installer from its own folder' "$out"
+run_wrapper "$root/Junimotone for Linux/Uninstall.sh" --game-path "$lgame" --yes --keep-smapi
+[ "$code" -eq 0 ] && has "$out" 'Junimotone is removed' && [ "$(copies "$lgame")" -eq 0 ]; expect $? 'Uninstall.sh removes it again' "$out"
+mkdir -p "$root/Just the script"
+cp "$linux_source/Install.sh" "$root/Just the script/"
+run_wrapper "$root/Just the script/Install.sh"
+[ "$code" -eq 1 ] && has "$out" 'unzip it first'; expect $? 'Install.sh without its files says to unzip first' "$out"
+[ -x "$linux_source/Install.sh" ] && [ -x "$linux_source/Uninstall.sh" ] && [ -x "$shared_script" ]; expect $? 'all are marked as programs'
+# Started from a file manager there's no terminal to show anything in. (A stand-in for the terminal
+# program: it notes what it was asked to run.)
+# shellcheck disable=SC2016  # the stand-in's own text, not this script's
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "$JT_STATE/terminal"\n' > "$shims/x-terminal-emulator"
+chmod +x "$shims/x-terminal-emulator"
+out=$(env HOME="$fake_home" XDG_CONFIG_HOME="$config" TMPDIR="$root/tmp" JT_STATE="$state" PATH="$shims:$PATH" DISPLAY=:0 \
+    "$BASH" "$root/Junimotone for Linux/Install.sh" --game-path "$lgame" < /dev/null 2>&1)
+code=$?
+[ "$code" -eq 0 ] && [ "$(tr '\n' '|' < "$state/terminal" 2> /dev/null)" = "-e|bash|$root/Junimotone for Linux/Install.sh|--game-path|$lgame|" ] && [ "$(copies "$lgame")" -eq 0 ]
+expect $? 'with no terminal to show itself in, Install.sh opens one and starts again there' "$out $(cat "$state/terminal" 2>&1)"
+rm -f "$shims/x-terminal-emulator"
+
+rm -f "$state/platform"
+
 echo 'Steam library list parsing'
-eval "$(sed -n '/^steam_library_paths() {$/,/^}$/p' "$installer_source/setup.sh")"
+eval "$(sed -n '/^steam_library_paths() {$/,/^}$/p' "$shared_script")"
 paths=$(printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"/Users/someone/Library/Application Support/Steam"\n\t\t"label"\t\t""\n\t\t"contentid"\t\t"919200828799016023"\n\t\t"apps"\n\t\t{\n\t\t\t"413150"\t\t"123"\n\t\t}\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"/Volumes/Games/SteamLibrary"\n\t}\n}\n' | steam_library_paths | tr '\n' '|')
 [ "$paths" = '/Users/someone/Library/Application Support/Steam|/Volumes/Games/SteamLibrary|' ]; expect $? 'current format' "$paths"
 paths=$(printf '"LibraryFolders"\n{\n\t"TimeNextStatsReport"\t\t"1600000000"\n\t"ContentStatsID"\t\t"-123"\n\t"1"\t\t"/Volumes/Old Drive/Steam"\n}\n' | steam_library_paths | tr '\n' '|')
