@@ -117,6 +117,9 @@ internal sealed class WalkPilot
         /// <summary>Pairs of ways that don't connect: where the first lands, the second can't be walked to.</summary>
         public readonly HashSet<(Way, Way)> Cut = new();
 
+        /// <summary>The last place found where a way out couldn't be walked to (something there is in the way), or null.</summary>
+        public string? BlockedIn;
+
         /// <summary>How far every tile of a place is from where a way lands there, worked out when a route through it is checked.</summary>
         public readonly Dictionary<Way, MineRoute> Landings = new();
         public readonly Dictionary<string, GroundScanner> Grounds = new();
@@ -218,6 +221,7 @@ internal sealed class WalkPilot
         run.Shut.Clear();
         run.ShutInside.Clear();
         run.Cut.Clear();
+        run.BlockedIn = null;
         run.Landings.Clear();
         run.Grounds.Clear();
         run.Spot = spot;
@@ -593,8 +597,27 @@ internal sealed class WalkPilot
                 Log?.Invoke($"route worked out in {took:0.0} ms");
             if (route is null || route.Count == 0)
             {
+                if (Log is not null)
+                {
+                    foreach (KeyValuePair<string, GroundScanner> seen in run.Grounds)
+                    {
+                        int open = 0;
+                        for (int y = 0; y < seen.Value.Grid.Height; y++)
+                        {
+                            for (int x = 0; x < seen.Value.Grid.Width; x++)
+                                open += seen.Value.Grid.IsOpen(x, y) ? 1 : 0;
+                        }
+                        GameLocation? looked = Game1.getLocationFromName(seen.Key);
+                        Log($"no way: {seen.Key} read as {seen.Value.Grid.Width} by {seen.Value.Grid.Height} with {open} open tiles, {looked?.objects.Count()} objects, "
+                            + $"{looked?.terrainFeatures.Count()} terrain features, {looked?.buildings.Count} buildings, {looked?.farmers.Count} farmers; cut pairs {run.Cut.Count}");
+                    }
+                }
+                // Why not: a door said so; or something stands in the way in a place on the route (a new farm's
+                // rocks and trees can wall a cabin in); or there never was a way on foot (the desert, the island).
                 string placeName = Whereabouts.PlaceName(target);
-                Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}" : $"Can't walk to {run.Name}: there's no way on foot to {placeName} from here", reached: false);
+                Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}"
+                    : run.BlockedIn is string blocked ? $"Can't walk to {run.Name}: the way is blocked in {Whereabouts.PlaceName(blocked)}"
+                    : $"Can't walk to {run.Name}: there's no way on foot to {placeName} from here", reached: false);
                 return;
             }
 
@@ -623,6 +646,7 @@ internal sealed class WalkPilot
                     if (way.To == next)
                         run.Shut.Add(way);
                 }
+                run.BlockedIn = here;
                 run.Tally.Replans++;
                 Log?.Invoke($"no way to {next} can be reached from {at}");
                 return;
@@ -679,6 +703,7 @@ internal sealed class WalkPilot
                     continue;
                 // Not that way out, then; and the others to the same place are asked about now, since an
                 // edge of a map is a row of ways side by side that are nearly always all in reach or all out of it.
+                run.BlockedIn = route[i].To;
                 int cut = 0;
                 foreach (Way other in run.Graph.From(route[i].To))
                 {

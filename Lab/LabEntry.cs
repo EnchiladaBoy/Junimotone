@@ -171,7 +171,7 @@ internal sealed partial class LabEntry : Mod
                 if (Context.IsWorldReady && Context.IsPlayerFree && !Game1.fadeToBlack && Game1.client is { readyToPlay: true })
                 {
                     phase = Phase.Between;
-                    waitUntil = Game1.ticks + 120;
+                    waitUntil = Game1.ticks + plan.JoinWait;
                     Monitor.Log($"Lab: joined as a farmhand (main player: {Context.IsMainPlayer}), standing in {Game1.currentLocation?.NameOrUniqueName}.", LogLevel.Info);
                 }
                 break;

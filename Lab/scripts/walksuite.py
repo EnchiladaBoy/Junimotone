@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The in-game walking suite: the walk to a person picked on the People list, run in the real game.
 
-    walksuite.py plan  [--speed N] [--only text] [--join] <name>   write the lab plan, print its path
-                                                           (--join: the cases for a farmhand's game, with a plan for the host's)
+    walksuite.py plan  [--speed N] [--only text] [--join] <name>   write the lab plans; print a line for each game to run
+                                                           (--join: the cases for a farmhand's game, with plans for the host's)
     walksuite.py check [--only text] [--join] <name>               read the lab's results; pass or fail per check; exit 1 if any fail
     walksuite.py list                                              the cases and what each one checks
 
@@ -18,8 +18,9 @@ S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 CASES = []
 
 
-def case(group, name, checks, farmhand=False, **options):
-    CASES.append(dict(group=group, name=name, checks=checks, farmhand=farmhand, options=options))
+def case(group, name, checks, farmhand=False, host=None, **options):
+    """host: for a farmhand's case, what the host's copy of the game does with its farm ("clear" or "box": see LabHost)."""
+    CASES.append(dict(group=group, name=name, checks=checks, farmhand=farmhand, host=host or 'clear', options=options))
 
 
 # ---------------------------------------------------------------- checks (each returns None, or what's wrong)
@@ -217,13 +218,27 @@ case('The real thing', 'the Go button, clicked in the People list', From='Town<B
 ])
 
 # --- Co-op, as a farmhand (walk-suite.sh --join)
+# A farm the host has just made is strewn with rocks, weeds and trees, differently every time, and now and
+# then so that the cabin is walled off from the rest (2 runs in 17 while this was being written, each of
+# which the walk rightly refused). So the host's farm is cleared for the cases about walking, and walled in
+# on purpose for the case about being walled in.
 case('Co-op', 'to a villager placed by their schedule', farmhand=True, From='here', Target='Linus', StartTime=700, Ticks=14000, checks=[
     ('it is a farmhand', lambda r: None if r['farmhand'] else 'this ran on the host'),
     ('it ends beside them', reached),
+    ('out of the cabin and off the farm', lambda r: None if len(r['places']) >= 3 and r['places'][1] == 'Farm' else f"it went {' > '.join(r['places'])}"),
 ])
 case('Co-op', 'to the player hosting the farm', farmhand=True, From='here', Target='host', StartTime=700, checks=[
     ('it is a farmhand', lambda r: None if r['farmhand'] else 'this ran on the host'),
     ('it ends beside them', reached),
+    ('in the farmhouse', ends_in('FarmHouse')),
+])
+case('Co-op', 'a cabin walled in by what the farm is strewn with', farmhand=True, host='box', From='here', Target='Linus', StartTime=700, checks=[
+    ('it is a farmhand', lambda r: None if r['farmhand'] else 'this ran on the host'),
+    ('it says the way is blocked, and where', said("Can't walk to Linus: the way is blocked in")),
+    ('it does not say there is no way on foot, as it does for the desert', lambda r: None if 'no way on foot' not in r['ended'] else r['ended']),
+    ('at once', count('ticks', 'ticks', lambda t: t <= 5)),
+    ('the farmer has not left the cabin', lambda r: None if r['end'] == r['from'] else f"from {r['from']} to {r['end']}"),
+    ('it does not say it got there', count('reached', 'reached', False)),
 ])
 
 
@@ -238,30 +253,47 @@ def chosen(only, farmhand):
     return [c for c in CASES if c['farmhand'] == farmhand and (not wanted or any(text in label(c).lower() for text in wanted))]
 
 
+def rounds(name, only, join):
+    """The cases in the games they're run in: one game for single-player; for co-op, one per kind of farm the host makes."""
+    cases = chosen(only, join)
+    if not join:
+        return [(name, None, cases)]
+    farms = []
+    for c in cases:
+        if c['host'] not in farms:
+            farms.append(c['host'])
+    return [(f'{name}-{farm}', farm, [c for c in cases if c['host'] == farm]) for farm in farms]
+
+
 def plan(name, speed, only, join):
-    scenarios = []
-    for c in chosen(only, join):
-        sc = dict(Name=label(c), Kind='walk', Ticks=9000, StartTime=1000, Verbose=name.startswith('v'))
-        sc.update(c['options'])
-        scenarios.append(sc)
-    path = f'{S}/lab/plans/{name}.json'
-    json.dump(dict(Out=f'{S}/lab/out/{name}.jsonl', Trace=f'{S}/lab/out/{name}.trace', Speed=speed, DrawEvery=30, Join='127.0.0.1' if join else '', Scenarios=scenarios),
-              open(path, 'w'), indent=1)
-    if join:
+    """Writes the plans, and prints one line for each game to run: its name, its plan, and for co-op the host's plan."""
+    for run, farm, cases in rounds(name, only, join):
+        scenarios = []
+        for c in cases:
+            sc = dict(Name=label(c), Kind='walk', Ticks=9000, StartTime=1000, Verbose=name.startswith('v'))
+            sc.update(c['options'])
+            scenarios.append(sc)
+        path = f'{S}/lab/plans/{run}.json'
+        json.dump(dict(Out=f'{S}/lab/out/{run}.jsonl', Trace=f'{S}/lab/out/{run}.trace', Speed=speed, DrawEvery=30, Join='127.0.0.1' if join else '', Scenarios=scenarios),
+                  open(path, 'w'), indent=1)
+        if farm is None:
+            print(f'{run}\t{path}')
+            continue
         # The host's copy of the game (which has no Junimotone): it holds the clock in the morning.
-        host = dict(Out=f'{S}/lab/out/{name}-host.jsonl', Ready=f'{S}/lab/out/{name}.ready', Speed=speed, DrawEvery=30, Season='spring', Day=5, ClockStop=700)
-        json.dump(host, open(f'{S}/lab/plans/{name}-host.json', 'w'), indent=1)
-    print(path)
+        host = dict(Out=f'{S}/lab/out/{run}-host.jsonl', Ready=f'{S}/lab/out/{run}.ready', Speed=speed, DrawEvery=30, Season='spring', Day=5, ClockStop=700, Farm=farm)
+        json.dump(host, open(f'{S}/lab/plans/{run}-host.json', 'w'), indent=1)
+        print(f'{run}\t{path}\t{S}/lab/plans/{run}-host.json')
 
 
 def check(name, only, join):
     results = {}
-    path = f'{S}/lab/out/{name}.jsonl'
-    if os.path.exists(path):
-        for line in open(path):
-            r = json.loads(line)
-            if r.get('kind') == 'walk':
-                results[r['name']] = r
+    for run, _, _ in rounds(name, only, join):
+        path = f'{S}/lab/out/{run}.jsonl'
+        if os.path.exists(path):
+            for line in open(path):
+                r = json.loads(line)
+                if r.get('kind') == 'walk':
+                    results[r['name']] = r
     passed = failed = 0
     group = None
     cases = chosen(only, join)

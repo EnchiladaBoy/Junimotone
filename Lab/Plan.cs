@@ -20,6 +20,9 @@ internal sealed class Plan
     /// </summary>
     public string Join { get; set; } = "";
 
+    /// <summary>How long after joining the first scenario starts (ticks). Short, to see what a farmhand's game makes of a world that's still arriving.</summary>
+    public int JoinWait { get; set; } = 120;
+
     /// <summary>Draw one frame in this many (drawing is the slow part without a graphics card).</summary>
     public int DrawEvery { get; set; } = 30;
 

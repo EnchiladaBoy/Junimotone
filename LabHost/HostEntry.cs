@@ -44,6 +44,14 @@ internal sealed class HostPlan
 
     /// <summary>Whether those crabs sit as rocks until a pickaxe hits them.</summary>
     public bool CrabsWait { get; set; } = true;
+
+    /// <summary>
+    /// What to do with what a new farm is strewn with (it's strewn differently every time, and now and then
+    /// so that a cabin's door is walled in): "clear" takes the weeds, stones, twigs, grass, trees, stumps and
+    /// boulders away, so the ways across the farm are open; "box" does that and then rings every cabin
+    /// with stones, so there's no way out of one on foot. Empty leaves the farm as the game made it.
+    /// </summary>
+    public string Farm { get; set; } = "";
 }
 
 /// <summary>Hosts a bare co-op farm with one cabin. It has no Junimotone: that's the point.</summary>
@@ -176,6 +184,8 @@ internal sealed class HostEntry : Mod
                 npc.IsInvisible = false;
                 npc.dayUpdate(Game1.dayOfMonth);
             }
+            if (plan.Farm.Length > 0)
+                PrepareFarm(plan.Farm.Equals("box", StringComparison.OrdinalIgnoreCase));
             ready = true;
             if (plan.Ready.Length > 0)
                 File.WriteAllText(plan.Ready, "ready");
@@ -248,6 +258,64 @@ internal sealed class HostEntry : Mod
             }
             Monitor.Log($"Host: floor {mine.mineLevel} (must kill: {mine.mustKillAllMonstersToAdvance()}) now has {placed} {name}s, waiting: {plan.CrabsWait}; the farmhand is at {at}.", LogLevel.Info);
         }
+    }
+
+    /// <summary>Take away what a new farm is strewn with, and (to box the cabins in) ring each cabin with stones.</summary>
+    private void PrepareFarm(bool box)
+    {
+        Farm farm = Game1.getFarm();
+        int cleared = 0;
+        foreach (Vector2 tile in new List<Vector2>(farm.objects.Keys))
+        {
+            StardewValley.Object thing = farm.objects[tile];
+            if (thing.IsWeeds() || thing.IsTwig() || thing.IsBreakableStone())
+            {
+                farm.objects.Remove(tile);
+                cleared++;
+            }
+        }
+        foreach (Vector2 tile in new List<Vector2>(farm.terrainFeatures.Keys))
+        {
+            if (farm.terrainFeatures[tile] is StardewValley.TerrainFeatures.Tree or StardewValley.TerrainFeatures.Grass)
+            {
+                farm.terrainFeatures.Remove(tile);
+                cleared++;
+            }
+        }
+        cleared += farm.resourceClumps.Count;
+        farm.resourceClumps.Clear();
+
+        int stones = 0;
+        var placed = new List<string>();
+        if (box)
+        {
+            foreach (StardewValley.Buildings.Building building in farm.buildings)
+            {
+                if (building.GetIndoors() is not Cabin cabin || cabin.warps.Count == 0)
+                    continue;
+                // A ring of stones one tile out from the cabin all the way round. (Its porch is part of the
+                // cabin and can be walked along, so stones round the doorstep alone leave a way off at each end.)
+                var step = new Point(cabin.warps[0].TargetX, cabin.warps[0].TargetY);
+                int left = building.tileX.Value - 1, top = building.tileY.Value - 1;
+                int right = building.tileX.Value + building.tilesWide.Value, bottom = building.tileY.Value + building.tilesHigh.Value;
+                for (int y = top; y <= bottom; y++)
+                {
+                    for (int x = left; x <= right; x++)
+                    {
+                        var tile = new Vector2(x, y);
+                        if ((x != left && x != right && y != top && y != bottom) || farm.objects.ContainsKey(tile) || farm.getBuildingAt(tile) is not null)
+                            continue;
+                        farm.terrainFeatures.Remove(tile);
+                        var stone = ItemRegistry.Create<StardewValley.Object>("(O)343");
+                        stone.TileLocation = tile;
+                        farm.objects[tile] = stone;
+                        stones++;
+                    }
+                }
+                placed.Add($"cabin at {building.tileX.Value},{building.tileY.Value}, {building.tilesWide.Value} by {building.tilesHigh.Value}, doorstep {step.X},{step.Y}");
+            }
+        }
+        Monitor.Log($"Host: took {cleared} things off the farm{(box ? $", and put {stones} stones round the cabins ({string.Join("; ", placed)})" : "")}.", LogLevel.Info);
     }
 
     /// <summary>The game's own new-game path with "skip intro", with one cabin and the server on.</summary>

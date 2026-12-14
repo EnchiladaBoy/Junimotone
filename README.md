@@ -767,6 +767,9 @@ button on doors.
   good enough friends with Abigail to enter her bedroom." If there's another way in, it tries that first.
 - **If there's no way on foot** it says so at once and doesn't set off: the desert needs the bus, the
   island the boat. Someone who's away, or whose place can't be told, has a greyed Go button.
+- **If something stands in the way** in a place on the route, it says where: "Can't walk to Linus: the way
+  is blocked in Oak Farm". A new farm is strewn with rocks, weeds and trees, and they can wall a cabin, or
+  the road north, off from the rest until you've cleared a path.
 
 **Stopping:** your own movement keys take over while you hold them, and for a second afterwards. Esc, or
 opening any menu, stops it. It stops if you're hurt, if a cutscene starts (walking into a shop can start
@@ -783,7 +786,7 @@ wizard's hatch).
 **How it was tested.** `Lab/scripts/walk-suite.sh` runs it in the real game: the lab puts the farmer and
 a villager where each case says, sets the clock, and starts the walk as the Go button does. Afterwards
 it writes down where the farmer is, how far from the villager, the places walked through and what was
-said. 27 cases, 67 checks, all passing on the Mac build of the game:
+said. 28 cases, 75 checks, all passing on the Mac build of the game:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -793,11 +796,23 @@ said. 27 cases, 67 checks, all passing on the Mac build of the game:
 | No way | 2 | Someone in the desert, and someone who's away: it says why and the farmer doesn't move. |
 | Stopping | 7 | Esc, a menu, a cutscene starting and being hurt each stop it within a tenth of a second. The movement keys take over, and it carries on after. The real F5 and F10 keys stop it, and neither starts its own thing. |
 | The real thing | 1 | The People key pressed and the Go button clicked with the lab's real keyboard and pointer, in the real list. |
-| Co-op | 2 | As a farmhand: from the cabin across four places to a villager placed by schedule, and from there back to the host inside the farmhouse. |
+| Co-op | 3 | As a farmhand: from the cabin, off the farm and across the valley to a villager placed by schedule, and from there back to the host inside the farmhouse. And with the cabin walled in by stones: it says at once that the way is blocked on the farm, and the farmer stays in the cabin. |
 
 The unit tests (`Tests/PlaceGraphTests.cs`, 13 of them) cover the route between places by itself: the
 shortest of several, going round a way that's shut, ways that only lead one way, and two ways that can't
-be walked between. What the lab didn't have was a building with two doors of which only one is locked, so
+be walked between.
+
+The co-op cases are run five times over before a release, because of what they found. Twice in the first
+seventeen runs a farmhand's walk refused to start, with "there's no way on foot". The cause wasn't in the
+walk: the host's copy of the game makes a new farm for every run, each strewn differently, and on those
+two the scatter had walled the cabin's side of the farm off from every way out and from the farmhouse
+door (the farm had arrived in full, 2,432 open tiles of which 1,289 could be reached from the cabin's
+doorstep, none of them an exit). A farmhand there would have had to chop a way out, so the refusal was
+right. The test was wrong to count on a fresh farm being passable, and the words were wrong to sound like
+the desert's. Now the host clears its farm for the cases about walking, a third case walls the cabin in
+on purpose and expects to be told so, and the message names the place that's blocked.
+
+What the lab didn't have was a building with two doors of which only one is locked, so
 "tries the other way in" is tested there and not in the game. A picture of the lab's screen is what
 showed that the Go buttons were first drawn without their label (the menu sorts what it draws by depth,
 and the label was behind the button's face): no check of where the farmer ends up would have noticed.
