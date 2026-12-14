@@ -584,10 +584,11 @@ internal sealed partial class LabEntry : Mod
     /// <summary>Set one of the mod's settings by name ("AutoBlock", "Test.Monster"...).</summary>
     private void SetConfig(string path, string value)
     {
-        // "Tactics.X" switches one of the mod's own tuning flags rather than a setting.
-        if (path.StartsWith("Tactics."))
+        // "Tactics.X" and "Hands.X" switch one of the mod's own tuning flags rather than a setting.
+        if (path.StartsWith("Tactics.") || path.StartsWith("Hands."))
         {
-            FieldInfo flag = AccessTools.Field(AccessTools.TypeByName("Junimotone.Core.Tactics"), path.Substring(8)) ?? throw new InvalidOperationException($"No flag '{path}'");
+            string owner = path.StartsWith("Hands.") ? "Junimotone.Core.HandRules" : "Junimotone.Core.Tactics";
+            FieldInfo flag = AccessTools.Field(AccessTools.TypeByName(owner), path.Substring(path.IndexOf('.') + 1)) ?? throw new InvalidOperationException($"No flag '{path}'");
             flag.SetValue(null, flag.FieldType == typeof(bool) ? bool.Parse(value) : Convert.ChangeType(value, flag.FieldType, System.Globalization.CultureInfo.InvariantCulture));
             return;
         }

@@ -36,6 +36,15 @@ internal sealed partial class LabEntry
     private readonly List<string> floorTimes = new();
     private readonly List<string> descentLog = new();
     private int itemsAtStart;
+    private Item? firstItemAtStart;
+
+    /// <summary>
+    /// A descent that's over is given a moment before it's written up: the mod turns the toolbar back to
+    /// the row it started on as soon as the game lets it, which isn't always the tick it stops.
+    /// </summary>
+    private int settleUntil;
+    private string? settleNote;
+    private int settleTicks;
     private readonly List<Vector2> barrelTiles = new();
     private readonly List<int> barrelTicks = new();
     private int crabFloorTicks;
@@ -133,6 +142,8 @@ internal sealed partial class LabEntry
             settings[pair.Key] = pair.Value;
         settings["Test.StockMeadow"] = "false";
         settings["Test.NoDeath"] = "true";
+        // (A flag another scenario switched stays switched: start from the way the mod ships.)
+        settings.TryAdd("Hands.Arbitrate", "true");
         foreach (var pair in settings)
             SetConfig(pair.Key, pair.Value);
 
@@ -146,10 +157,13 @@ internal sealed partial class LabEntry
         for (int i = 0; i < player.Items.Count; i++)
             player.Items[i] = null;
         int slot = 0;
+        bool spread = scenario.Spread && player.Items.Count >= 36;
         if (scenario.Weapon.Length > 0)
-            player.Items[slot++] = ItemRegistry.Create(scenario.Weapon);
+            player.Items[spread ? 12 : slot++] = ItemRegistry.Create(scenario.Weapon);
         if (scenario.Pickaxe.Length > 0)
             player.Items[slot++] = ItemRegistry.Create(scenario.Pickaxe);
+        if (spread)
+            slot = 24;
         foreach (string entry in scenario.Pack.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] parts = entry.Split('*');
@@ -157,6 +171,7 @@ internal sealed partial class LabEntry
         }
         player.CurrentToolIndex = 0;
         itemsAtStart = player.Items.Count(item => item is not null);
+        firstItemAtStart = player.Items[0];
 
         if (scenario.MaxHealth > 0)
             player.maxHealth = scenario.MaxHealth;
@@ -173,6 +188,7 @@ internal sealed partial class LabEntry
             Game1.gameTimeInterval = 0;
         }
 
+        settleUntil = 0;
         barrelTiles.Clear();
         barrelTicks.Clear();
         crabFloorTicks = -1;
@@ -212,6 +228,12 @@ internal sealed partial class LabEntry
     private void RunDescent()
     {
         Farmer player = Game1.player;
+        if (settleUntil != 0)
+        {
+            if (Game1.ticks >= settleUntil || ReferenceEquals(player.Items[0], firstItemAtStart))
+                FinishDescent(null);
+            return;
+        }
         GameLocation location = Game1.currentLocation;
         // (A farmhand's game has no location for a moment while the host sends the next floor.)
         if (location is not null)
@@ -290,14 +312,23 @@ internal sealed partial class LabEntry
 
     private void FinishDescent(string? note)
     {
-        Recorder.End();
-        if (PilotActive)
-            AccessTools.Method(PilotType, "Stop")!.Invoke(Pilot, new object[] { "Mine descent stopped: lab" });
-        AccessTools.Property(PilotType, "Log")?.SetValue(null, null);
+        if (settleUntil == 0)
+        {
+            Recorder.End();
+            if (PilotActive)
+                AccessTools.Method(PilotType, "Stop")!.Invoke(Pilot, new object[] { "Mine descent stopped: lab" });
+            AccessTools.Property(PilotType, "Log")?.SetValue(null, null);
+            settleNote = note;
+            settleTicks = Game1.ticks - scenarioStart;
+            settleUntil = Game1.ticks + 200;
+            return;
+        }
+        settleUntil = 0;
+        note = settleNote;
 
         Farmer player = Game1.player;
-        int ticks = Game1.ticks - scenarioStart;
-        floorTimes.Add($"{floorNow}:{Game1.ticks - floorSince}");
+        int ticks = settleTicks;
+        floorTimes.Add($"{floorNow}:{scenarioStart + settleTicks - floorSince}");
         object tally = AccessTools.Property(PilotType, "Report")!.GetValue(Pilot)!;
         T Get<T>(string name) => (T)AccessTools.Field(tally.GetType(), name)!.GetValue(tally)!;
 
@@ -343,6 +374,12 @@ internal sealed partial class LabEntry
             ["fights"] = Get<int>("Fights"),
             ["stuck"] = Get<int>("Stuck"),
             ["goalsGivenUp"] = Get<int>("GoalsGivenUp"),
+            ["rowTurns"] = Get<int>("RowTurns"),
+            // (Whether the toolbar is back on the row it started on. Stopped in the middle of a swing, it can't be turned.)
+            ["rowsRestored"] = ReferenceEquals(player.Items[0], firstItemAtStart),
+            ["collected"] = Get<int>("Collected"),
+            ["leftBehind"] = Get<int>("LeftBehind"),
+            ["outOfReach"] = Get<int>("OutOfReach"),
             ["ladderRight"] = Get<int>("LadderCallsRight"),
             ["ladderWrong"] = Get<int>("LadderCallsWrong"),
             ["firstFloorTicks"] = crabFloorTicks,

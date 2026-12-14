@@ -100,6 +100,18 @@ internal sealed class MinePilot
     /// <summary>Health a fall down a hole can cost, at worst (15 floors at 3 each).</summary>
     private const int WorstFall = 45;
 
+    /// <summary>After a descent ends, keep trying this long to turn the toolbar back, if the game wouldn't let it be turned at once (ticks).</summary>
+    private const int RestoreWait = 180;
+
+    /// <summary>Clearing a floor: how many of its things go into one planned trip (the nearest; the rest follow in the next).</summary>
+    private const int SweepStops = 20;
+
+    /// <summary>Clearing a floor: something on the ground this near (tiles of walking) is fetched before the trip goes on.</summary>
+    private const float DropReach = 6f;
+
+    /// <summary>Clearing a floor: this long spent collecting with nothing collected means it isn't getting anywhere (ticks).</summary>
+    private const int SweepStallTicks = 3600;
+
     private enum GoalKind { None, Ladder, Hole, LadderUp, Thing, Drop }
 
     /// <summary>What the pilot is working toward.</summary>
@@ -125,6 +137,18 @@ internal sealed class MinePilot
     {
         public int StartFloor, Floor, Floors, Swings, RocksBroken, FoodEaten, Fights, Stuck, GoalsGivenUp;
         public int ShellHits, WeaponSwingsAtThings;
+
+        /// <summary>How many times the toolbar was turned to another row of the backpack.</summary>
+        public int RowTurns;
+
+        /// <summary>Wanted things collected: nodes and barrels broken, things picked up from where they grew.</summary>
+        public int Collected;
+
+        /// <summary>Wanted things still standing, and within reach, on floors that were left by a ladder or a hole.</summary>
+        public int LeftBehind;
+
+        /// <summary>Wanted things on those floors that couldn't be got to, or were given up on.</summary>
+        public int OutOfReach;
         public int LadderCallsRight, LadderCallsWrong;
         public string Ended = "";
     }
@@ -162,6 +186,45 @@ internal sealed class MinePilot
         /// <summary>How many monsters were on the floor last tick.</summary>
         public int Enemies;
         public int RowsTurned;
+
+        /// <summary><see cref="MineActions.Turns"/> when this descent began.</summary>
+        public int TurnsAtStart;
+
+        /// <summary>The descent is over but the toolbar isn't back on its row yet: keep trying until this tick (0 = nothing to do).</summary>
+        public int RestoreUntil;
+
+        /// <summary>Who may turn the toolbar to another row, and when.</summary>
+        public readonly HandRules Hands = new();
+
+        /// <summary>This descent clears each floor before going down (the setting, read every tick).</summary>
+        public bool Clearing;
+
+        /// <summary>Clearing: the things still to visit on this floor, in the order planned.</summary>
+        public readonly List<Point> SweepOrder = new();
+
+        /// <summary>Clearing: every thing that was known about when that order was planned.</summary>
+        public readonly HashSet<Point> SweepKnown = new();
+
+        /// <summary>Clearing: things given up on, left for the rest of the floor.</summary>
+        public readonly HashSet<Point> SweepSkip = new();
+
+        /// <summary>Clearing: ticks spent collecting on this floor since something was last collected.</summary>
+        public int SweepIdle;
+
+        /// <summary>Clearing: this floor is done with (cleared, or not getting anywhere).</summary>
+        public bool SweepOver;
+
+        /// <summary>How many things lay on the ground at the last look.</summary>
+        public int DropsSeen;
+
+        /// <summary>What's left on this floor has been counted (once, when the way down is used).</summary>
+        public bool LeftCounted;
+
+        /// <summary>Distances from one stop of a clearing trip to the others.</summary>
+        public readonly MineRoute Hop = new();
+
+        /// <summary>The thing being swung at is one the player asked to have collected.</summary>
+        public bool SwingWanted;
         /// <summary>The tick the pilot last used a hole or the ladder up, which the game answers with a question (0 = hasn't).</summary>
         public int AskedTick;
 
@@ -319,7 +382,14 @@ internal sealed class MinePilot
         run.YieldUntil = 0;
         run.HopeTick = Game1.ticks;
         run.DownKnown = false;
-        run.RowsTurned = 0;
+        // (Started again before the toolbar was back: the count carries on from the row it began on.)
+        if (run.RestoreUntil == 0)
+            run.RowsTurned = 0;
+        run.RestoreUntil = 0;
+        run.TurnsAtStart = MineActions.Turns;
+        run.Hands.Reset();
+        run.Clearing = getConfig().Mining.EachFloor == EachFloor.ClearIt;
+        ResetSweep(run);
         run.SwingStarted = 0;
         run.WeaponSwung = false;
         run.Scanner.Reset();
@@ -327,8 +397,13 @@ internal sealed class MinePilot
         run.Input.PlayerSteering = false;
         run.Input.Install();
 
-        string weapon = MineActions.FindWeapon(player) < 0 ? " (no weapon in your backpack: it can't fight)" : "";
-        Say($"Mine descent started{weapon}. {Key()} stops it");
+        int weaponSlot = MineActions.FindWeapon(player);
+        string weapon = weaponSlot < 0 ? " (no weapon in your backpack: it can't fight)" : "";
+        Say($"Mine descent started{(run.Clearing ? ", clearing each floor" : "")}{weapon}. {Key()} stops it");
+        // Only the row in front can be held: with the two on different rows the toolbar has to be turned
+        // every time it goes from rock to monster and back.
+        if (weaponSlot >= 0 && weaponSlot / 12 != MineActions.FindPickaxe(player) / 12)
+            Game1.addHUDMessage(new HUDMessage("Tip: with the pickaxe and the weapon on the same row of the backpack it works faster") { noIcon = true });
         return true;
     }
 
@@ -345,6 +420,7 @@ internal sealed class MinePilot
         foreach (var pair in runs.GetActiveValues())
         {
             pair.Value.Active = false;
+            pair.Value.RestoreUntil = 0;
             pair.Value.Input.Remove();
         }
     }
@@ -359,12 +435,15 @@ internal sealed class MinePilot
     {
         run.Active = false;
         run.Input.Remove();
-        if (Context.IsWorldReady)
-            MineActions.RestoreRows(Game1.player, ref run.RowsTurned);
+        // The toolbar goes back to the row it started on: now, or as soon as the game lets it be turned
+        // (it won't in the middle of a swing).
+        run.RestoreUntil = Context.IsWorldReady && !MineActions.RestoreRows(Game1.player, ref run.RowsTurned) ? Game1.ticks + RestoreWait : 0;
         run.Tally.Ended = message;
         Tally t = run.Tally;
+        t.RowTurns = MineActions.Turns - run.TurnsAtStart;
         string floors = t.Floors == 1 ? "1 floor" : $"{t.Floors} floors";
-        Say(byPlayer || t.Floors == 0 ? message : $"{message} ({floors} down)");
+        string collected = run.Clearing && t.Collected > 0 ? $", {t.Collected} collected" : "";
+        Say(byPlayer || t.Floors == 0 ? message : $"{message} ({floors} down{collected})");
     }
 
     private void Say(string message)
@@ -390,7 +469,14 @@ internal sealed class MinePilot
     {
         Run run = runs.Value;
         if (!run.Active)
+        {
+            if (run.RestoreUntil != 0)
+            {
+                if (!Context.IsWorldReady || Game1.ticks > run.RestoreUntil || MineActions.RestoreRows(Game1.player, ref run.RowsTurned))
+                    run.RestoreUntil = 0;
+            }
             return;
+        }
         try
         {
             Step(run);
@@ -486,9 +572,12 @@ internal sealed class MinePilot
             return;
         }
 
-        // Is this floor still going somewhere? (What to collect doesn't come into it.)
+        // Is this floor still going somewhere? (What to collect doesn't come into it, unless collecting
+        // it all is the point.)
+        run.Clearing = settings.EachFloor == EachFloor.ClearIt;
+        bool sweeping = run.Clearing && !run.SweepOver && !run.Goal.Down && run.Goal.Kind is GoalKind.Thing or GoalKind.Drop;
         int enemies = mine.EnemyCount;
-        if (run.DownKnown || run.Goal.Down || enemies < run.Enemies || tick < run.YieldUntil || run.Input.PlayerSteering)
+        if (run.DownKnown || run.Goal.Down || sweeping || enemies < run.Enemies || tick < run.YieldUntil || run.Input.PlayerSteering)
             run.HopeTick = tick;
         run.Enemies = enemies;
 
@@ -529,6 +618,9 @@ internal sealed class MinePilot
         bool busy = player.UsingTool || player.isEating || !player.CanMove || player.freezePause > 0;
         if (!busy)
             AfterSwing(run, mine, tick);
+        // What's in hand is being swung (by the pilot or the combat assist): a turn of the toolbar made for it has done its job.
+        if (player.UsingTool && player.CurrentTool is Tool inUse)
+            run.Hands.Used(inUse);
 
         // Health, energy, the clock, the backpack.
         if (tick - run.FoodsListedAt >= 30)
@@ -675,11 +767,28 @@ internal sealed class MinePilot
         if (run.Goal.Kind == GoalKind.None)
         {
             Idle(run);
-            HoldWeapon(run, player);
+            HoldWeapon(run, player, HandUse.Ready);
             if (run.Leaving)
                 Finish(run, "Mine descent stopped: no way back to the ladder up");
             return;
         }
+        if (run.Clearing && !run.SweepOver && !run.Goal.Down && run.Goal.Kind is GoalKind.Thing or GoalKind.Drop)
+        {
+            // Something picked up off the ground counts as getting somewhere, as a node broken does.
+            if (run.Scanner.Drops.Count < run.DropsSeen)
+                run.SweepIdle = 0;
+            if (++run.SweepIdle > SweepStallTicks)
+            {
+                // A minute of collecting with nothing collected: call the floor done.
+                run.SweepOver = true;
+                run.Goal = default;
+                run.Path.Clear();
+                Log?.Invoke("clearing this floor isn't getting anywhere: going down");
+                Idle(run);
+                return;
+            }
+        }
+        run.DropsSeen = run.Scanner.Drops.Count;
         Pursue(run, mine, player, pickaxe, tick);
     }
 
@@ -729,6 +838,7 @@ internal sealed class MinePilot
         run.Fighting = false;
         run.SkipFoe.Clear();
         run.SkipDrops.Clear();
+        ResetSweep(run);
         run.HopeTick = tick;
         run.DownKnown = false;
         run.Enemies = mine.EnemyCount;
@@ -737,6 +847,18 @@ internal sealed class MinePilot
         run.ProgressTick = tick;
         run.Dirty = true;
         Log?.Invoke($"floor {mine.mineLevel}: stones {mine.stonesLeftOnThisLevel}, monsters {mine.EnemyCount}, mustKill {mine.mustKillAllMonstersToAdvance()}, at {Game1.player.TilePoint}");
+    }
+
+    /// <summary>Forget what was planned for clearing the last floor.</summary>
+    private static void ResetSweep(Run run)
+    {
+        run.SweepOrder.Clear();
+        run.SweepKnown.Clear();
+        run.SweepSkip.Clear();
+        run.SweepIdle = 0;
+        run.SweepOver = false;
+        run.DropsSeen = 0;
+        run.LeftCounted = false;
     }
 
     /*********
@@ -769,17 +891,20 @@ internal sealed class MinePilot
         int pick = DescentRules.PickFood(run.Foods, forHealth, forEnergy: !forHealth, settings.FoodPriceCap, most);
         if (pick < 0)
             return false;
+        // (The list holds slot numbers, and a slot can hold something else by now: the backpack has
+        // been rearranged, or the toolbar turned. Then it's listed again before anything is taken in hand.)
         Item? food = player.Items[run.Foods[pick].Slot];
-        if (food is null)
+        if (food is not StardewValley.Object { Edibility: > 0 })
         {
             run.FoodsListedAt = int.MinValue / 2;
             return false;
         }
-        if (!MineActions.CanAct(player) || !MineActions.Hold(player, food, ref run.RowsTurned))
+        if (!MineActions.CanAct(player) || !TakeInHand(run, player, food, most ? HandUse.UrgentMeal : HandUse.Meal))
             return false;
         bool ate = MineActions.EatHeld(player);
         if (ate)
         {
+            run.Hands.Used(food);
             run.Tally.FoodEaten++;
             Log?.Invoke($"ate {food.Name} at hp {vitals.Health}, en {vitals.Energy:0}{(most ? " (monster close)" : "")}");
         }
@@ -905,7 +1030,7 @@ internal sealed class MinePilot
     /// <summary>Weapon out, and walk up to the monster. The combat assist does the swinging and blocking.</summary>
     private void Fight(Run run, Farmer player, Monster foe, int tick)
     {
-        HoldWeapon(run, player);
+        HoldWeapon(run, player, HandUse.Fight);
 
         Box me = MonsterTracker.ToBox(player.GetBoundingBox());
         Box it = MonsterTracker.ToBox(foe.GetBoundingBox());
@@ -946,11 +1071,35 @@ internal sealed class MinePilot
         Hold(run, player, keys, tick);
     }
 
-    private void HoldWeapon(Run run, Farmer player)
+    private void HoldWeapon(Run run, Farmer player, HandUse use)
     {
         int slot = MineActions.FindWeapon(player);
-        if (slot >= 0 && player.Items[slot] is Item weapon && !ReferenceEquals(player.CurrentItem, weapon))
-            MineActions.Hold(player, weapon, ref run.RowsTurned);
+        if (slot >= 0 && player.Items[slot] is Item weapon)
+            TakeInHand(run, player, weapon, use);
+    }
+
+    /// <summary>
+    /// Take an item in hand for a purpose. Returns true once it's in hand. An item on another row of the
+    /// backpack needs the toolbar turned, which <see cref="HandRules"/> has to allow: until it does, this
+    /// returns false and leaves the toolbar alone.
+    /// </summary>
+    private bool TakeInHand(Run run, Farmer player, Item item, HandUse use)
+    {
+        if (ReferenceEquals(player.CurrentItem, item))
+            return true;
+        int tick = Game1.ticks;
+        if (MineActions.OnAnotherRow(player, item) && !run.Hands.MayTurn(item, use, tick))
+            return false;
+        int turns = MineActions.Turns;
+        bool held = MineActions.Hold(player, item, ref run.RowsTurned);
+        if (MineActions.Turns != turns)
+        {
+            run.Hands.Turned(item, use, tick);
+            // Every slot number is twelve off now: what was listed by slot has to be listed again.
+            run.FoodsListedAt = int.MinValue / 2;
+            Log?.Invoke($"toolbar turned for the {item.Name} ({use})");
+        }
+        return held;
     }
 
     /*********
@@ -999,10 +1148,16 @@ internal sealed class MinePilot
     /// <summary>Pass over a goal that can't be done from here, for a while.</summary>
     private static void GiveUp(Run run, Goal goal, int tick)
     {
+        // (When a floor is being cleared, what can't be done is left for good: coming back to it every
+        // quarter of a minute would keep the floor from ever being finished.)
         if (goal.Kind == GoalKind.Drop)
-            run.SkipDrops.Add((goal.Pixel, tick + SkipTicks));
+            run.SkipDrops.Add((goal.Pixel, run.Clearing ? int.MaxValue : tick + SkipTicks));
         else if (goal.Kind == GoalKind.Thing)
+        {
             run.Scanner.Avoid(goal.Tile, tick + SkipTicks);
+            if (run.Clearing && !goal.Down)
+                run.SweepSkip.Add(goal.Tile);
+        }
         run.Tally.GoalsGivenUp++;
         run.Dirty = true;
         Log?.Invoke($"gave up on {goal.Kind} {goal.Tile}");
@@ -1057,11 +1212,19 @@ internal sealed class MinePilot
         Goal down = WayDown(run, mine, player, settings, tick, out Point downStand, out float downCost);
         run.DownKnown = down.Kind != GoalKind.None;
 
-        // Things worth having that aren't far out of the way, nearest first.
         bool packFull = player.isInventoryFull();
         bool measured = down.Kind != GoalKind.None;
         if (measured)
             run.Back.Build(scan.Grid, downStand.X, downStand.Y);
+
+        // Clearing the floor: everything that's wanted, in one planned trip, and only then the way down.
+        if (run.Clearing)
+        {
+            Goal next = run.SweepOver ? default : NextToCollect(run, mine, player, settings, tick, packFull, measured);
+            return next.Kind != GoalKind.None ? next : down;
+        }
+
+        // Things worth having that aren't far out of the way, nearest first.
         Goal best = default;
         float bestCost = float.PositiveInfinity;
         foreach (Thing thing in scan.Things)
@@ -1114,6 +1277,155 @@ internal sealed class MinePilot
             }
         }
         return best.Kind != GoalKind.None ? best : down;
+    }
+
+    /// <summary>Whether a thing on the floor is one to collect: asked for, room for it, within reach, not given up on.</summary>
+    private static bool Collectable(Run run, Thing thing, bool packFull)
+    {
+        // (A crab to crack needs no room in the backpack.)
+        if (!thing.Wanted || (packFull && thing.Kind != ThingKind.Forage && thing.Kind != ThingKind.Crab))
+            return false;
+        Point tile = thing.Tile;
+        return !run.Scanner.Grid.IsClosed(tile.X, tile.Y) && !run.SweepSkip.Contains(tile) && run.Route.CanReach(tile.X, tile.Y);
+    }
+
+    /// <summary>
+    /// Clearing a floor: what to collect next. Things lying close by first; otherwise the next stop of a
+    /// trip planned through everything that's wanted (<see cref="SweepPlan"/>), ending at the way down
+    /// if there is one yet. Nothing (the default goal) once the floor is clear.
+    /// </summary>
+    private Goal NextToCollect(Run run, MineShaft mine, Farmer player, MiningSettings settings, int tick, bool packFull, bool wayDownKnown)
+    {
+        MineScanner scan = run.Scanner;
+        MineRoute route = run.Route;
+
+        // What's lying on the ground: the nearest of it.
+        Goal drop = default;
+        float dropCost = float.PositiveInfinity;
+        if (settings.PickUpItems)
+        {
+            foreach (Vector2 at in scan.Drops)
+            {
+                if (Skipped(run, at, tick))
+                    continue;
+                int x = (int)(at.X / 64f), y = (int)(at.Y / 64f);
+                if (!(scan.Grid.IsOpen(x, y) && route.CanReach(x, y)) && !route.BestSide(x, y, false, out x, out y))
+                    continue;
+                float cost = route.CostTo(x, y);
+                if (cost >= dropCost)
+                    continue;
+                dropCost = cost;
+                drop = new Goal { Kind = GoalKind.Drop, Tile = new Point((int)(at.X / 64f), (int)(at.Y / 64f)), Pixel = at, Since = tick, Why = $"clearing, {cost:0.#} away" };
+            }
+        }
+        // Close by, it's fetched now. Further off, it waits until the trip passes it or is over.
+        if (drop.Kind != GoalKind.None && dropCost <= DropReach)
+            return drop;
+
+        // What's standing on the floor.
+        sweepThings.Clear();
+        sweepTiles.Clear();
+        bool fresh = false;
+        foreach (Thing thing in scan.Things)
+        {
+            if (!Collectable(run, thing, packFull))
+                continue;
+            sweepThings.Add(thing);
+            sweepTiles.Add(thing.Tile);
+            fresh |= !run.SweepKnown.Contains(thing.Tile);
+        }
+        if (sweepThings.Count == 0)
+        {
+            run.SweepOrder.Clear();
+            return drop;
+        }
+
+        // The trip in hand stands until it's finished or something turns up that it didn't know about.
+        while (!fresh && run.SweepOrder.Count > 0 && !sweepTiles.Contains(run.SweepOrder[0]))
+            run.SweepOrder.RemoveAt(0);
+        if (fresh || run.SweepOrder.Count == 0)
+            PlanSweep(run, wayDownKnown);
+        if (run.SweepOrder.Count == 0 || !scan.ThingAt.TryGetValue(run.SweepOrder[0], out Thing? next))
+            return drop;
+
+        bool crab = next.Kind == ThingKind.Crab;
+        return new Goal
+        {
+            Kind = GoalKind.Thing,
+            Tile = next.Tile,
+            Since = tick,
+            // On a floor that opens when the last monster dies, the crab is the way down.
+            Down = crab && mine.mustKillAllMonstersToAdvance(),
+            Why = crab ? $"{next.Name} in its shell ({next.Hits} to crack it)" : $"clearing: {next.Kind} {next.Name}, {run.SweepOrder.Count} to go on this trip, {sweepThings.Count} on the floor",
+        };
+    }
+
+    private readonly List<Thing> sweepThings = new();
+    private readonly HashSet<Point> sweepTiles = new();
+    private readonly List<int> sweepOrder = new();
+
+    /// <summary>Plan the trip through the things in <see cref="sweepThings"/> (the nearest <see cref="SweepStops"/> of them).</summary>
+    private void PlanSweep(Run run, bool wayDownKnown)
+    {
+        long started = Log is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+        MineScanner scan = run.Scanner;
+        MineRoute route = run.Route;
+        run.SweepKnown.Clear();
+        foreach (Thing thing in sweepThings)
+            run.SweepKnown.Add(thing.Tile);
+
+        sweepThings.Sort((a, b) => route.CostTo(a.Tile.X, a.Tile.Y).CompareTo(route.CostTo(b.Tile.X, b.Tile.Y)));
+        int count = Math.Min(sweepThings.Count, SweepStops);
+        var fromStart = new float[count];
+        float[]? toEnd = wayDownKnown ? new float[count] : null;
+        var between = new float[count, count];
+        for (int i = 0; i < count; i++)
+        {
+            Point tile = sweepThings[i].Tile;
+            fromStart[i] = route.CostTo(tile.X, tile.Y);
+            // (From the way down to the thing, less the work on the thing itself: that's done by then.)
+            if (toEnd is not null)
+                toEnd[i] = run.Back.CostTo(tile.X, tile.Y) - scan.Grid[tile.X, tile.Y];
+            run.Hop.Build(scan.Grid, tile.X, tile.Y);
+            for (int j = 0; j < count; j++)
+            {
+                Point other = sweepThings[j].Tile;
+                between[i, j] = i == j ? 0f : run.Hop.CostTo(other.X, other.Y);
+            }
+        }
+        float length = SweepPlan.Order(fromStart, between, toEnd, sweepOrder);
+
+        run.SweepOrder.Clear();
+        foreach (int index in sweepOrder)
+            run.SweepOrder.Add(sweepThings[index].Tile);
+        if (Log is not null)
+        {
+            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            Log($"clearing: planned a trip through {count} of {sweepThings.Count} things, {length:0} tiles of walking and work{(wayDownKnown ? ", ending at the way down" : "")} ({ms:0.0} ms)");
+        }
+    }
+
+    /// <summary>Count what's being left on a floor, the moment the way down is used.</summary>
+    private static void CountLeftBehind(Run run, Farmer player)
+    {
+        if (run.LeftCounted)
+            return;
+        run.LeftCounted = true;
+        bool packFull = player.isInventoryFull();
+        int left = 0, out_ = 0;
+        foreach (Thing thing in run.Scanner.Things)
+        {
+            if (!thing.Wanted || thing.Kind == ThingKind.Crab || (packFull && thing.Kind != ThingKind.Forage))
+                continue;
+            if (Collectable(run, thing, packFull))
+                left++;
+            else
+                out_++;
+        }
+        run.Tally.LeftBehind += left;
+        run.Tally.OutOfReach += out_;
+        if (left + out_ > 0)
+            Log?.Invoke($"leaving the floor with {left} wanted things within reach and {out_} out of reach or given up on");
     }
 
     /// <summary>
@@ -1210,6 +1522,8 @@ internal sealed class MinePilot
             Idle(run);
             if (!MineActions.CanAct(player))
                 return;
+            if (goal.Kind != GoalKind.LadderUp)
+                CountLeftBehind(run, player);
             if (MineActions.Check(player, goal.Tile))
             {
                 run.AskedTick = goal.Kind != GoalKind.Ladder ? tick : 0;
@@ -1313,9 +1627,10 @@ internal sealed class MinePilot
             }
             return;
         }
-        // Weapon in hand while walking, so a block is there if something turns up.
+        // Weapon in hand while walking, so a block is there if something turns up (if it's on the row in
+        // front: this isn't worth turning the toolbar for).
         if (mine.EnemyCount > 0)
-            HoldWeapon(run, player);
+            HoldWeapon(run, player, HandUse.Ready);
         Hold(run, player, keys, tick);
     }
 
@@ -1327,9 +1642,17 @@ internal sealed class MinePilot
         if (thing.Kind == ThingKind.Forage)
         {
             if (MineActions.Check(player, thing.Tile))
+            {
                 run.ProgressTick = tick;
+                if (thing.Wanted)
+                    Collected(run);
+            }
             else
+            {
                 run.Scanner.Avoid(thing.Tile, tick + SkipTicks);
+                if (run.Clearing)
+                    run.SweepSkip.Add(thing.Tile);
+            }
             run.Dirty = true;
             return;
         }
@@ -1338,9 +1661,12 @@ internal sealed class MinePilot
         if (thing.Kind is ThingKind.Barrel or ThingKind.Weed && MineActions.FindWeapon(player) is int weaponSlot and >= 0
             && player.Items[weaponSlot] is Item weapon)
         {
-            if (!MineActions.Hold(player, weapon, ref run.RowsTurned))
+            if (!TakeInHand(run, player, weapon, HandUse.Work))
                 return;
+            run.Hands.Used(weapon);
             run.WeaponSwung = true;
+            run.SwingTile = thing.Tile;
+            run.SwingWanted = thing.Wanted;
             run.Tally.WeaponSwingsAtThings++;
             run.ProgressTick = tick;
             Log?.Invoke($"weapon at {thing.Kind} at {thing.Tile} from {player.TilePoint}");
@@ -1349,8 +1675,9 @@ internal sealed class MinePilot
         }
         if (pickaxe is null || player.Stamina < 3f)
             return;
-        if (!MineActions.Hold(player, pickaxe, ref run.RowsTurned))
+        if (!TakeInHand(run, player, pickaxe, HandUse.Work))
             return;
+        run.Hands.Used(pickaxe);
 
         if (thing.Kind == ThingKind.Crab && thing.Crab is RockCrab crab)
         {
@@ -1361,6 +1688,7 @@ internal sealed class MinePilot
             run.SwingWasLast = false;
             run.SwingCounts = false;
             run.SwingSaidLadder = false;
+            run.SwingWanted = false;
             run.Tally.Swings++;
             run.Tally.ShellHits++;
             run.ProgressTick = tick;
@@ -1373,6 +1701,7 @@ internal sealed class MinePilot
         run.SwingStarted = tick;
         run.SwingTile = thing.Tile;
         run.SwingWasLast = thing.Hits <= 1;
+        run.SwingWanted = thing.Wanted;
         run.SwingCounts = thing.Kind == ThingKind.Rock && run.SwingWasLast && !mine.ladderHasSpawned
             && !mine.mustKillAllMonstersToAdvance() && mine.shouldCreateLadderOnThisLevel();
         run.SwingSaidLadder = run.SwingCounts && LadderOdds.Gives(thing.Roll, LuckNow(mine, player));
@@ -1383,14 +1712,24 @@ internal sealed class MinePilot
         MineActions.Swing(player, thing.Tile);
     }
 
+    /// <summary>One of the things the player asked for has been collected.</summary>
+    private static void Collected(Run run)
+    {
+        run.Tally.Collected++;
+        run.SweepIdle = 0;
+    }
+
     /// <summary>The first tick after a pickaxe swing ends: time it, and see whether the ladder call was right.</summary>
     private void AfterSwing(Run run, MineShaft mine, int tick)
     {
         if (run.WeaponSwung)
         {
-            // (A weapon swing at a barrel: just look again.)
+            // (A weapon swing at a barrel: look again, and see whether that was the end of it.)
             run.WeaponSwung = false;
             run.Dirty = true;
+            if (run.SwingWanted && !mine.objects.ContainsKey(new Vector2(run.SwingTile.X, run.SwingTile.Y)))
+                Collected(run);
+            run.SwingWanted = false;
         }
         if (run.SwingStarted == 0)
             return;
@@ -1405,6 +1744,8 @@ internal sealed class MinePilot
         if (!run.SwingWasLast || mine.objects.ContainsKey(key))
             return;
         run.Tally.RocksBroken++;
+        if (run.SwingWanted)
+            Collected(run);
         if (!run.SwingCounts)
             return;
         int index = mine.getTileIndexAt(run.SwingTile.X, run.SwingTile.Y, "Buildings", "mine");

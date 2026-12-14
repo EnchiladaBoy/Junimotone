@@ -23,6 +23,9 @@ namespace Junimotone.Mining;
 /// </summary>
 internal static class MineActions
 {
+    /// <summary>How many times the toolbar has been turned to another row, ever (descents count their own share).</summary>
+    public static int Turns;
+
     /// <summary>The backpack slot of the best pickaxe, or -1.</summary>
     public static int FindPickaxe(Farmer player)
     {
@@ -61,9 +64,12 @@ internal static class MineActions
         return pick;
     }
 
+    /// <summary>Whether an item is on a row of the backpack other than the one in front (so holding it means turning the toolbar).</summary>
+    public static bool OnAnotherRow(Farmer player, Item item) => player.Items.IndexOf(item) >= 12;
+
     /// <summary>
     /// Take an item in hand. If it's on another row of the backpack, the toolbar is turned to that row
-    /// first (one row a tick, like pressing Tab). Returns true once it's in hand.
+    /// first (one row a tick, like pressing Tab, and the short way round). Returns true once it's in hand.
     /// </summary>
     /// <param name="rowsTurned">Kept up to date so the rows can be put back afterwards.</param>
     public static bool Hold(Farmer player, Item item, ref int rowsTurned)
@@ -75,11 +81,16 @@ internal static class MineActions
         {
             if (player.UsingTool || !player.CanMove || Game1.dialogueUp)
                 return false;
+            // Forward brings the next row to the front; back brings the last one. Take the shorter.
+            int rows = Math.Max(1, player.Items.Count / 12);
+            bool forward = (slot / 12) * 2 <= rows;
             Item? first = player.Items[0];
-            int before = player.Items.IndexOf(item);
-            player.shiftToolbar(true);
-            if (player.Items.IndexOf(item) != before || !ReferenceEquals(player.Items[0], first))
-                rowsTurned++;
+            player.shiftToolbar(forward);
+            if (player.Items.IndexOf(item) != slot || !ReferenceEquals(player.Items[0], first))
+            {
+                rowsTurned += forward ? 1 : -1;
+                Turns++;
+            }
             return false;
         }
         if (player.CurrentToolIndex != slot)
@@ -91,19 +102,37 @@ internal static class MineActions
         return ReferenceEquals(player.CurrentItem, item);
     }
 
-    /// <summary>Turn the toolbar back to the row it was on when the descent began.</summary>
-    public static void RestoreRows(Farmer player, ref int rowsTurned)
+    /// <summary>
+    /// Turn the toolbar back to the row it was on when the descent began. Returns false if the game won't
+    /// turn it right now (in the middle of a swing, say): <paramref name="rowsTurned"/> then says what's
+    /// still to do, for another try.
+    /// </summary>
+    public static bool RestoreRows(Farmer player, ref int rowsTurned)
     {
         int rows = Math.Max(1, player.Items.Count / 12);
-        rowsTurned %= rows;
-        for (int guard = 0; rowsTurned > 0 && guard < rows; guard++)
+        rowsTurned = ((rowsTurned % rows) + rows) % rows;
+        // Something whose place shows whether a turn happened (slot 0 can be empty on two rows running).
+        Item? marker = null;
+        foreach (Item? item in player.Items)
         {
-            Item? first = player.Items[0];
-            player.shiftToolbar(false);
-            if (ReferenceEquals(player.Items[0], first) && player.Items.Count > 12)
-                break;   // the game wouldn't turn it right now
-            rowsTurned--;
+            if (item is not null)
+            {
+                marker = item;
+                break;
+            }
         }
+        while (rowsTurned != 0 && marker is not null)
+        {
+            // The short way round: undoing two of three forward turns is one more forward.
+            bool forward = rowsTurned * 2 > rows;
+            int before = player.Items.IndexOf(marker);
+            player.shiftToolbar(forward);
+            if (player.Items.IndexOf(marker) == before)
+                return false;
+            rowsTurned = (rowsTurned + (forward ? 1 : -1) + rows) % rows;
+        }
+        rowsTurned = 0;
+        return true;
     }
 
     /// <summary>Whether the game would let a tool swing start right now.</summary>

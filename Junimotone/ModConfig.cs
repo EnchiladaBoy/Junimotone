@@ -203,6 +203,11 @@ internal sealed class ModConfig
             changed = true;
         }
         Mining ??= new MiningSettings();
+        if (!Enum.IsDefined(Mining.EachFloor))
+        {
+            Mining.EachFloor = EachFloor.GoDown;
+            changed = true;
+        }
         changed |= Clamp(Mining.StopAtFloor, 0, 1000, v => Mining.StopAtFloor = v);
         changed |= Clamp(Mining.DetourTiles, 0, 60, v => Mining.DetourTiles = v);
         changed |= Clamp(Mining.FoodPriceCap, 0, 2000, v => Mining.FoodPriceCap = v);
@@ -259,9 +264,22 @@ internal enum PeopleOrder
     Place,
 }
 
+/// <summary>What a mine descent does on each floor before it goes down.</summary>
+internal enum EachFloor
+{
+    /// <summary>Head for the way down, collecting only what's near the route.</summary>
+    GoDown,
+
+    /// <summary>Collect everything that's wanted on the floor first, then go down.</summary>
+    ClearIt,
+}
+
 /// <summary>Settings for a mine descent.</summary>
 internal sealed class MiningSettings
 {
+    /// <summary>Go straight down, or clear each floor of what's wanted first.</summary>
+    public EachFloor EachFloor { get; set; } = EachFloor.GoDown;
+
     /// <summary>Stop on reaching this floor (0 = keep going: to floor 120 in the Mines, without end in the Skull Cavern).</summary>
     public int StopAtFloor { get; set; }
 

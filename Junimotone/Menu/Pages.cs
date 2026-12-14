@@ -240,6 +240,15 @@ internal static class Pages
                 MinePilot.Instance?.Toggle();
             }), $"Goes down the Mines or the Skull Cavern for you, from the floor you're standing on. {Key(c.MineKey)} does the same as this button.\n\nIt walks, breaks rocks, fights, eats and takes ladders by itself. Your own movement keys take over while you hold them. {Key(c.MineKey)}, Esc or opening a menu stops it.\n\nYou need a pickaxe in your backpack, and a weapon if it's to fight. It can still get you knocked out: keep an eye on it.");
         }
+        page.Add(new DropDownRow("On each floor",
+                new[]
+                {
+                    (nameof(EachFloor.GoDown), "Go straight down"),
+                    (nameof(EachFloor.ClearIt), "Clear it out first"),
+                },
+                () => m.EachFloor.ToString(),
+                v => { m.EachFloor = Enum.Parse<EachFloor>(v); Changed(); }),
+            "Go straight down: it heads for the ladder, and only collects what's near its route (see \"How far out of the way\" below).\n\nClear it out first: it collects everything you've ticked under \"What to collect\", wherever it is on the floor, in one planned trip that ends at the way down. Plain rocks are still only broken when they're in the way or needed to find the ladder. Slower, and it uses more energy.");
         page.Add(new SliderRow("Stop at floor", 0, 300, 5, () => m.StopAtFloor, v => { m.StopAtFloor = v; Changed(); }, v => v == 0 ? "The bottom" : $"Floor {v}"),
             "It stops when it gets to this floor. \"The bottom\" is floor 120 in the Mines; the Skull Cavern has no bottom, so there it goes on until one of the rules below sends it home.");
         page.Add(new CheckboxRow("Know which rock hides the ladder", () => m.KnowLadderRock, v => { m.KnowLadderRock = v; Changed(); }),
@@ -254,8 +263,8 @@ internal static class Pages
         page.Add(new CheckboxRow("Barrels and crates", () => m.MineBarrels, v => { m.MineBarrels = v; Changed(); }));
         page.Add(new CheckboxRow("Pick things up", () => m.PickUpItems, v => { m.PickUpItems = v; Changed(); }),
             "Walk over what rocks and monsters drop, and pick up quartz, mushrooms and the like. Things your backpack has no room for are left.");
-        page.Add(new SliderRow("How far out of the way", 0, 60, 5, () => m.DetourTiles, v => { m.DetourTiles = v; Changed(); }, v => v == 0 ? "Not at all" : $"{v} tiles"),
-            "How much each thing may add to the trip down, counting walking and pickaxe swings. Higher collects more and goes down slower. Default 30.");
+        page.Add(new SliderRow("How far out of the way", 0, 60, 5, () => m.DetourTiles, v => { m.DetourTiles = v; Changed(); }, v => v == 0 ? "Not at all" : $"{v} tiles", () => m.EachFloor == EachFloor.GoDown),
+            "How much each thing may add to the trip down, counting walking and pickaxe swings. Higher collects more and goes down slower. Default 30.\n\nNot used when each floor is cleared out first: then everything is collected.");
 
         page.Header("Monsters and holes");
         page.Add(new DropDownRow("Monsters",

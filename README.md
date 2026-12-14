@@ -94,8 +94,8 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.9.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.9.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Windows | `Junimotone 1.10.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.10.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
 
 It:
 
@@ -162,14 +162,14 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.9.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.10.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there). If Stardew Assist is installed,
 delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config.json` into
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.9.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.10.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -208,7 +208,7 @@ saves. The keys and every setting are the same.
 |---|---|
 | Fishing (rod) | Auto-fishing (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
 | Combat (sword) | Combat assist (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: lock range and lock angle. |
-| Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
+| Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): whether to go straight down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
 | People (heart) | In game only. See [Where everyone is](#where-everyone-is). |
 | Controls (gamepad) | The five keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
@@ -301,6 +301,22 @@ Each moment it does the first of these that applies:
 5. **Stop** at the floor you set. The default is the bottom (floor 120) in the Mines and no limit in the
    Skull Cavern.
 
+**Clearing each floor.** The Mining tab's *On each floor* setting chooses between *Go straight down* (the
+list above, and the default) and *Clear it out first*. Clearing changes steps 3 and 4: it collects
+everything you've ticked under *What to collect*, wherever it is on the floor, and only then looks for
+the way down. *How far out of the way* isn't used. Plain rocks are still only broken when they're in
+the way or needed to find the ladder, and a hole isn't jumped into until the floor is done.
+
+The collecting is one planned trip. The mod measures the walk and the digging from every wanted thing to
+every other, and picks the order that makes the whole trip shortest, starting where you stand and ending
+at the way down if one is there yet. With up to eight things it tries every order; with more it starts
+from "nearest next" and keeps turning stretches of the trip round and moving single stops until neither
+shortens it (20 things at a time, the nearest first). On scattered layouts that comes out about a
+seventh shorter than always walking to the nearest thing. What a node drops is picked up as it goes;
+drops further off wait until the trip passes them or is over. A thing it can't get to is left for the
+rest of the floor, and a minute of collecting with nothing collected ends the floor, so a floor can't
+hold it for good. The closing message says how many things were collected.
+
 **Which rock hides the ladder.** The game decides this with a fixed roll per rock per day; the chance a
 rock needs goes up as the floor empties. With *Know which rock hides the ladder* on (the default), the mod
 works the rolls out with the game's own formula and goes for the rock that gets a ladder with the least
@@ -354,6 +370,16 @@ Leaving means walking to the ladder up (breaking rocks in the way), using it and
 **Taking over.** Your own movement keys win: hold one and it lets go, and picks up again a second after
 you stop. F5, Esc or opening any menu stops it. It also stops if the game asks a question it didn't
 bring up itself.
+
+**Tools on different rows.** Only the row of the backpack that's in front can be held, so when the
+pickaxe, the weapon and the food are on different rows the descent has to turn the toolbar (what Tab
+does) each time it goes from one to another. It works with any layout, but one row is quicker, and a tip
+says so when a descent starts with the pickaxe and the weapon apart. A turn is only made for something
+it is about to use: the weapon for a fight, the pickaxe or weapon for the thing it's standing at, food
+for a meal. It doesn't turn the toolbar just to have the weapon ready on a walk. And a turn made for one
+thing can't be undone for another until the first has been used or three quarters of a second have gone
+by, unless the other is more pressing (a fight before a rock; a meal that can't wait before a fight).
+When the descent ends the toolbar is turned back to the row it started on.
 
 **Limits**
 
@@ -422,6 +448,34 @@ run there.
   the ladder. It came up once in about 250 lab descents, on a Skull Cavern floor, while 1.6.1 was being
   checked; the cause was a mistake in the line that writes the trace, and 1.6.0 has it too.
 
+**1.10.0** fixes the toolbar flipping between rows, and adds clearing a floor.
+
+- *The toolbar turning back and forth, for good.* Two things were wrong whenever the pickaxe, the weapon
+  and the food weren't all on the row in front. The worse one: the descent remembered where the food
+  was by its slot number, and turning the toolbar to bring the food forward moves every item twelve
+  slots along. For the next half second it took whatever now sat in the food's old slot (the weapon,
+  the pickaxe) for the food, turned the toolbar to bring *that* forward, and so on round the rows
+  without ever eating; then it looked the food up again and started over. So from the moment a meal was
+  due it stood turning the toolbar. The other: every part that wanted something in hand turned the
+  toolbar for it at once, including the weapon it kept ready on every walk, which made a turn to the
+  weapon for each walk and a turn back to the pickaxe at each rock. The lab had seen neither, because
+  its backpack had everything on the first row. Reproduced there on 1.9.0 with the pickaxe on the first
+  row, the weapon on the second and the food on the third: three 90-second descents turned the toolbar
+  67, 93 and 37 times, and one made to eat often turned it 4,213 times, ate once and never left its
+  first floor (the same descent with everything on one row: no turns, five meals, five floors down).
+  1.10.0 looks the food up again whenever the toolbar turns, and puts every request for something in
+  hand through the rules under "Tools on different rows". From the same floors with the same gear: 8,
+  13 and 9 turns, and for the one that eats often 18 turns, five meals and three floors down. It also
+  finishes turning the toolbar back to the row it started on when it's stopped in the middle of a swing
+  (the game refuses a turn then; it now keeps trying for three seconds).
+- *Clearing each floor* is new (see above). In the lab, four two-minute descents from floors 1, 41 and
+  81 of the Mines and floor 1 of the Skull Cavern left 21 floors behind them, and on none of those was
+  a wanted thing still standing within reach: 82 collected, none left. Going straight down from the
+  same four floors got 37 floors down in that time to clearing's 25, collected 93 things and walked
+  past 59. Each floor's trip was planned once, through 1 to 10 things, in 0.75 ms on average and 2.7 ms
+  at most. (A floor is laid out afresh on every visit, so the two sets of runs weren't on the same
+  rocks: the counts show what each mode does, not a race between them.)
+
 ## Where everyone is
 
 <img src="assets/icon-people.png" width="56" align="right" alt="">
@@ -460,7 +514,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.9.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.10.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs Junimotone 1.8.0 or later, and should be the same version as it).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -837,6 +891,11 @@ are 100%, 99.7% and 94%.
   rock it gives how many others must go first, and the pilot takes the cheapest plan.
 - `Core/DescentRules.cs` decides eat, leave or stop from health, energy, the clock, the backpack and the
   worst hit taken; `Mining/MinePilot.cs` is the state machine that acts on it each tick.
+- `Core/SweepPlan.cs` orders a floor's stops when it's being cleared: the costs between them are
+  `MineRoute` measurements (one from each stop), and the order is the shortest trip from the player
+  through all of them to the way down.
+- `Core/HandRules.cs` decides when the toolbar may be turned to another row of the backpack. Every
+  request for something in hand goes through `MinePilot.TakeInHand`, which asks it first.
 - Walking uses `Game1.inputSimulator`, the game's own slot for simulated input (`Mining/PilotInput.cs`):
   it reports the movement keys as held and the game does the walking and the collisions. The pickaxe is
   `Farmer.BeginUsingTool` with the rock as the clicked tile; ladders and holes are `Game1.tryToCheckAt`,
@@ -902,7 +961,11 @@ It needs the Test Save add-on in that copy as well, for the test farm and its me
 
 The same lab runs mine descents (`"Kind": "descent"`: start floor, gear, backpack, time limit, any
 setting) and records floors, hits, food, what ended the run and, for every rock broken, whether the
-ladder prediction matched what the game did. It can also check the People list. And it fishes
+ladder prediction matched what the game did. `"Spread": true` lays the backpack out over its three rows
+(pickaxe, weapon, everything else) instead of all on the first, and the record then says how often the
+toolbar was turned and whether it was back on its row at the end; the setting `Hands.Arbitrate=false`
+switches the rules for turning it off (the food is still looked up afresh after a turn). Wanted things
+collected, and left behind on each floor, are recorded too. It can also check the People list. And it fishes
 (`"Kind": "fishing"`: the rod, the fish that bites, how long): it stands at the test pond, makes one cast
 and then touches nothing, and counts the bites, the fish landed and lost, the Perfect catches and the
 chests taken.
@@ -1004,6 +1067,9 @@ unconfirmed by playing, on Windows and on a Mac. The test save (the
 | D8 | Co-op as a farmhand, in the Mines with the host elsewhere | D1-D6 behave the same |
 | D9 | A floor that says every monster must be defeated, with a rock crab among them | It walks to the crab, hits it with the pickaxe, then fights it with the weapon; the ladder appears when the last one dies |
 | D10 | A floor with barrels or crates, weapon in the backpack | It breaks them with the weapon (usually one swing), not the pickaxe |
+| D11 | Put the pickaxe, the weapon and the food on three different rows of the backpack, then F5 | A tip in the corner says one row is quicker. The toolbar turns when it goes from a rock to a monster or a meal and back, and at no other time; it never flips back and forth with nothing swung |
+| D12 | Mining tab: On each floor = Clear it out first, then F5 on a floor with ore | "Mine descent started, clearing each floor". It breaks every ore, gem and geode node and every barrel it can reach, picks up what they drop, and only then takes the ladder; plain rocks are left unless they're in the way |
+| D13 | The same in the Skull Cavern, on a floor with a hole in sight | It clears the floor first and jumps afterwards |
 | P1 | In game: press F6 | The menu opens on the People tab: other players first, then villagers with their place; unmet ones are "???" |
 | P2 | Single-player or host: find someone the list says is in town | They're there |
 | P3 | Co-op as a farmhand: open the list | A note at the top says the rest is by schedule; people in your own area have no "By schedule" line; pick one that has and go and look |

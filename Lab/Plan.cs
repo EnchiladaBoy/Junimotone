@@ -97,6 +97,12 @@ internal sealed class Scenario
     /// <summary>Descent: how many backpack slots the player has (0 = as the test save has it).</summary>
     public int PackSlots { get; set; }
 
+    /// <summary>
+    /// Descent: lay the backpack out over its three rows the way a player's often is (pickaxe on the first,
+    /// weapon on the second, everything else on the third) instead of all on the first.
+    /// </summary>
+    public bool Spread { get; set; }
+
     /// <summary>Descent: the time on the clock at the start.</summary>
     public int StartTime { get; set; } = 600;
 
