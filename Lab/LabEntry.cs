@@ -106,7 +106,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -140,7 +140,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk))
             KeepClear();
 
         switch (phase)
@@ -248,6 +248,10 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToFarming();
         }
+        else if (IsWalk)
+        {
+            TravelToWalk();
+        }
         else if (scenario.MineLevel > 0)
         {
             if (Game1.currentLocation is not StardewValley.Locations.MineShaft shaft || shaft.mineLevel != scenario.MineLevel)
@@ -273,6 +277,8 @@ internal sealed partial class LabEntry : Mod
             return WatchInPlace();
         if (IsFarming)
             return FarmingInPlace();
+        if (IsWalk)
+            return WalkInPlace();
         if (IsDescent)
             return DescentInPlace();
         if (scenario.MineLevel > 0)
@@ -312,6 +318,11 @@ internal sealed partial class LabEntry : Mod
         if (IsFarming)
         {
             BeginFarming();
+            return;
+        }
+        if (IsWalk)
+        {
+            BeginWalk();
             return;
         }
         ClearField(arena);
@@ -428,6 +439,11 @@ internal sealed partial class LabEntry : Mod
         if (IsFarming)
         {
             RunFarming();
+            return;
+        }
+        if (IsWalk)
+        {
+            RunWalk();
             return;
         }
         Farmer player = Game1.player;

@@ -4,6 +4,7 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Junimotone.Combat;
 using Junimotone.Farming;
+using Junimotone.Walking;
 using Junimotone.Fishing;
 using Junimotone.Menu;
 using Junimotone.Mining;
@@ -22,6 +23,7 @@ internal sealed class ModEntry : Mod
     private MinePilot minePilot = null!;
     private FarmPilot farmPilot = null!;
     private FieldMarker fieldMarker = null!;
+    private WalkPilot walkPilot = null!;
 
     /// <summary>The tick a key-binding row took a button (so that press doesn't also trigger a hotkey).</summary>
     private int bindingTick = -1;
@@ -81,6 +83,12 @@ internal sealed class ModEntry : Mod
         helper.Events.Display.RenderedWorld += (_, e) => fieldMarker.DrawWorld(e.SpriteBatch);
         helper.Events.Display.RenderedHud += (_, e) => fieldMarker.DrawHud(e.SpriteBatch);
 
+        // The walk to someone picked on the People list.
+        walkPilot = new WalkPilot(Monitor);
+        helper.Events.GameLoop.UpdateTicking += (_, _) => walkPilot.Update();
+        helper.Events.Display.RenderedHud += (_, e) => walkPilot.DrawHud(e.SpriteBatch);
+        helper.Events.GameLoop.DayEnding += (_, _) => walkPilot.Reset();
+
         new CombatAssist(() => config, Monitor).Register(helper.Events);
         FishingLoop.Init(() => config, Monitor);
         string missingRod = RodAssist.Apply(harmony, Monitor, () => config);
@@ -103,7 +111,7 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
         helper.Events.GameLoop.SaveLoaded += (_, _) => People.Whereabouts.Remember();
         helper.Events.GameLoop.DayStarted += (_, _) => People.Whereabouts.Remember();
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); walkPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
         helper.Events.Display.RenderedActiveMenu += OnRenderedActiveMenu;
     }
 
@@ -170,8 +178,10 @@ internal sealed class ModEntry : Mod
         }
         if (config.MineKey.JustPressed() && (menu is null || MinePilot.ActiveHere))
         {
-            // One of the two at a time: they'd fight over the movement keys.
-            if (FarmPilot.ActiveHere)
+            // One of the three at a time: they'd fight over the movement keys.
+            if (WalkPilot.ActiveHere)
+                walkPilot.Stop();
+            else if (FarmPilot.ActiveHere)
                 farmPilot.Stop("Farming stopped");
             else
                 minePilot.Toggle();
@@ -179,7 +189,9 @@ internal sealed class ModEntry : Mod
         if (config.FarmKey.JustPressed() && (menu is null || FarmPilot.ActiveHere))
         {
             // While marking fields, the farming key is "done, now start".
-            if (fieldMarker.Marking)
+            if (WalkPilot.ActiveHere)
+                walkPilot.Stop();
+            else if (fieldMarker.Marking)
                 fieldMarker.FinishAndStart();
             else if (MinePilot.ActiveHere)
                 minePilot.Stop("Mine descent stopped");

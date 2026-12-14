@@ -32,6 +32,14 @@ internal sealed class Person
     public Farmer? Player;
 }
 
+/// <summary>Where one person is right now, for walking to them.</summary>
+/// <param name="Place">The place they're in, or null if it can't be told.</param>
+/// <param name="Tile">The tile they're on, when this game is being told (they're in a place it's running).</param>
+/// <param name="Guess">The place comes from their schedule, not from the game.</param>
+/// <param name="Problem">Why they can't be walked to ("they're away"), or empty.</param>
+/// <param name="Who">The villager or player, as this game has them now.</param>
+internal readonly record struct Spot(GameLocation? Place, Point? Tile, bool Guess, string Problem, Character? Who);
+
 /// <summary>
 /// Finds where every villager and every other player is right now.
 /// <para>
@@ -146,6 +154,57 @@ internal static class Whereabouts
             return unknown != 0 ? unknown : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
         }));
         return people;
+    }
+
+    /// <summary>
+    /// Where one person is right now: a villager by the game's name for them, or another player by their
+    /// number. The same sources as the list: the game where it knows, today's schedule where it doesn't.
+    /// </summary>
+    public static Spot Locate(string? villager, long player)
+    {
+        if (!Context())
+            return new Spot(null, null, false, "the game isn't ready", null);
+        if (villager is null)
+        {
+            foreach (Farmer farmer in Game1.getOnlineFarmers())
+            {
+                if (farmer.UniqueMultiplayerID != player)
+                    continue;
+                GameLocation? where = farmer.currentLocation;
+                if (where is null)
+                    return new Spot(null, null, false, "nobody knows where they are", farmer);
+                // (Another player's exact tile is only sent to players in the same place.)
+                return new Spot(where, ReferenceEquals(where, Game1.currentLocation) ? farmer.TilePoint : null, false, "", farmer);
+            }
+            return new Spot(null, null, false, "they've left the game", null);
+        }
+
+        if (!Villagers().TryGetValue(villager, out Sighting sighting))
+            return new Spot(null, null, false, "nobody knows where they are", null);
+        NPC npc = sighting.Npc;
+        if (npc.IsInvisible)
+            return new Spot(null, null, false, "they're away", npc);
+        // Seen for real: by a game that's told everything, or standing in the place this one is running.
+        bool here = ReferenceEquals(sighting.Place, Game1.currentLocation) && sighting.Place.characters.Contains(npc);
+        if ((sighting.Live && !EstimateEverything) || (sighting.Live && here))
+            return new Spot(sighting.Place, npc.TilePoint, false, "", npc);
+        if (Utility.isFestivalDay())
+            return new Spot(null, null, true, "it's a festival day, and schedules don't apply", npc);
+
+        Whereabout guess = DayPlan.At(ScheduleOf(npc), npc.DefaultMap ?? "", Game1.timeOfDay);
+        string name = guess.Heading ?? guess.Place;
+        GameLocation? place = null;
+        try
+        {
+            place = string.IsNullOrEmpty(name) ? null : Game1.getLocationFromName(name);
+        }
+        catch (Exception)
+        {
+            // A place the game can't find by that name.
+        }
+        return place is null
+            ? new Spot(null, null, true, "their schedule doesn't say where they are", npc)
+            : new Spot(place, null, true, "", npc);
     }
 
     /// <summary>Whether any place in the list is a guess on this game (it's a co-op farmhand's).</summary>

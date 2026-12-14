@@ -129,6 +129,30 @@ internal sealed class Scenario
     /// <summary>Farming: build the plot on ground that can't be dug (to see that it's never hoed).</summary>
     public bool Undiggable { get; set; }
 
+    /// <summary>Walk: who to walk to (the game's name for a villager).</summary>
+    public string Target { get; set; } = "";
+
+    /// <summary>
+    /// Walk: where the farmer starts. "Farm" (in front of the farmhouse), "FarmHouse" (inside it), "Town&lt;BusStop"
+    /// (in town, where the way from the bus stop lands), or "Town:52,60" (a tile).
+    /// </summary>
+    public string From { get; set; } = "Farm";
+
+    /// <summary>
+    /// Walk: where the villager is put, and kept: as <see cref="From"/>, or "home" (where they live, in their
+    /// own room), or "sched" (where their schedule has them at the scenario's time). Empty leaves them be.
+    /// </summary>
+    public string Put { get; set; } = "";
+
+    /// <summary>Walk: how many hearts the farmer has with the villager (for doors that need friendship).</summary>
+    public int Hearts { get; set; }
+
+    /// <summary>Walk: the villager's own doors have been opened by the farmer before (the game then lets them in without asking about friendship again).</summary>
+    public bool Unlocked { get; set; }
+
+    /// <summary>Walk: start it by pressing the People key and clicking the Go button with the real pointer, not by calling the mod.</summary>
+    public bool ClickGo { get; set; }
+
     /// <summary>Farming: where ("Farm" or "Greenhouse").</summary>
     public string Place { get; set; } = "Farm";
 

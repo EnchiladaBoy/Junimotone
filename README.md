@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A wind-up helper for Stardew Valley.</b><br>
-  It fishes, fights, farms and climbs down the mines by pressing the game's own buttons for you.<br>
+  It fishes, fights, farms, climbs down the mines and walks you to people by pressing the game's own buttons for you.<br>
   It never sets your health, money or damage.
 </p>
 
@@ -63,15 +63,17 @@ the same buttons you would press, at the right moments:
       it also clears that field (weeds, stones, trees, stumps and boulders, if your tools can break them)
       and digs as much new ground as your seeds need. It never clears or digs outside a field you've
       marked, and never touches anything you placed. <b>Clear an area</b> does only the clearing: mark a
-      rectangle and it clears it there and then. This and the mine descent are the only parts of the mod
-      that walk for you.
+      rectangle and it clears it there and then.
     </td>
   </tr>
   <tr>
     <td align="center"><img src="assets/icon-people.png" width="56" alt=""></td>
     <td>
-      <b>Where everyone is</b> &nbsp;<kbd>F6</kbd><br>
+      <b>Where everyone is, and a walk to them</b> &nbsp;<kbd>F6</kbd><br>
       A list of every villager and every other player with the place they're in and where they're walking to.
+      Click <b>Go</b> on someone's line and it walks you to them: along the roads, through the doors, and up
+      to where they stand, following them if they move on. The mine descent, the farm chores and this walk
+      are the three parts of the mod that walk for you.
     </td>
   </tr>
   <tr>
@@ -106,9 +108,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.12.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.12.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.12.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.13.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.13.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.13.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -177,7 +179,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.12.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.13.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -185,7 +187,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.12.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.13.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -226,7 +228,7 @@ saves. The keys and every setting are the same.
 | Combat (sword) | Combat assist (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: lock range and lock angle. |
 | Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): whether to go straight down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
 | Farming (watering can) | Start/stop button, Mark a field, Clear an area, and everything in [Farm chores](#farm-chores): which jobs to do, flowers, fertilizer, and the eating and stopping rules. |
-| People (heart) | In game only. See [Where everyone is](#where-everyone-is). |
+| People (heart) | In game only. The list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
 | Controls (gamepad) | The six keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
@@ -617,8 +619,8 @@ with those in it is cleared and dug around them, and the closing message lists t
 - **The clock:** it stops at "Stop by" (midnight).
 - When there's nothing left to do.
 
-Only one of the two things that walk for you runs at a time: F10 during a mine descent stops the descent,
-and F5 during the chores stops the chores.
+Only one of the three things that walk for you runs at a time: F10 during a mine descent stops the descent,
+F5 during the chores stops the chores, and either stops a [walk to someone](#walking-to-someone).
 
 | Setting (Farming tab) | Default | |
 |---|---|---|
@@ -743,6 +745,64 @@ That was an ordinary spring day. The schedule can't know about these, so expect 
 - a villager married to a player (they follow the spouse rules, not a schedule);
 - anything another mod does to schedules on the host.
 
+### Walking to someone
+
+*New in 1.13.0.* Every line of the list has a **Go** button. Click it and the list closes, a line at the
+top of the screen says who you're walking to and where they are, and the farmer sets off. Like the mine
+descent and the farm chores, it only presses the game's own buttons: the movement keys, and the action
+button on doors.
+
+- **Between places** it takes the roads and doors the game has. It walks off the edge of the farm to the
+  bus stop, on into town, up to a shop's door, presses the action button on the door, and so on. It works
+  out the whole way before setting off and takes the shortest, and it checks each place on that way: where
+  one road comes in, the next has to be reachable (two ways into the backwoods are on different sides of
+  a cliff, for one).
+- **Inside a place** it walks round what's in the way, and opens doors inside a house (a bedroom door)
+  with the action button.
+- **It keeps track of them.** Where they are is looked up again twice a second, so if they walk on, or
+  leave for somewhere else, the route changes with them. If they come to meet you, it stops when you meet.
+- **When it gets there** it stops beside them, turns to face them, and says "You've reached Abigail".
+- **If the way is shut** it goes as far as it can and stops at the door, and the closing message passes
+  on what the game said: "Couldn't get to Abigail: It's locked... (Open 9:00am - 9:00pm)", or "You're not
+  good enough friends with Abigail to enter her bedroom." If there's another way in, it tries that first.
+- **If there's no way on foot** it says so at once and doesn't set off: the desert needs the bus, the
+  island the boat. Someone who's away, or whose place can't be told, has a greyed Go button.
+
+**Stopping:** your own movement keys take over while you hold them, and for a second afterwards. Esc, or
+opening any menu, stops it. It stops if you're hurt, if a cutscene starts (walking into a shop can start
+one), and if the game asks you something. Only one of the three things that walk for you runs at a time.
+
+**In co-op** other players have a Go button too. As a farmhand, villagers outside your area are placed by
+their schedule (the list says "By schedule"), so it walks to where the schedule has them, and once you're
+in the same place your game sees them for real. If they turn out not to be there, it says so.
+
+**What it doesn't do:** take the bus, the boat, a minecart or a horse (get off it first); go down the
+mines; or use the special entrances that aren't ordinary doors (the sewer grate, the cinema, the
+wizard's hatch).
+
+**How it was tested.** `Lab/scripts/walk-suite.sh` runs it in the real game: the lab puts the farmer and
+a villager where each case says, sets the clock, and starts the walk as the Go button does. Afterwards
+it writes down where the farmer is, how far from the villager, the places walked through and what was
+said. 27 cases, 67 checks, all passing on the Mac build of the game:
+
+| | Cases | What's checked |
+|---|---|---|
+| Getting there | 9 | Across town. From the farm to town by the bus stop (and not round by the backwoods). Out of the farmhouse first. Five places, the farmhouse to the beach. Into Pierre's, the carpenter's and the saloon through their doors. Into a bedroom through the doors inside the house. Down through town into the forest. Each ends one tile from the person, facing them. |
+| Keeping track | 4 | Someone walking is caught up with. Someone who moves on within the place, who leaves for another place, and who comes to meet you (it stops where you meet, and doesn't go on to where they had been). |
+| Shut ways | 2 | A shop at 7am: it stops at the door, in town, with the game's opening hours. A bedroom with no hearts: it stops at that door with the game's words. Neither says it got there. |
+| No way | 2 | Someone in the desert, and someone who's away: it says why and the farmer doesn't move. |
+| Stopping | 7 | Esc, a menu, a cutscene starting and being hurt each stop it within a tenth of a second. The movement keys take over, and it carries on after. The real F5 and F10 keys stop it, and neither starts its own thing. |
+| The real thing | 1 | The People key pressed and the Go button clicked with the lab's real keyboard and pointer, in the real list. |
+| Co-op | 2 | As a farmhand: from the cabin across four places to a villager placed by schedule, and from there back to the host inside the farmhouse. |
+
+The unit tests (`Tests/PlaceGraphTests.cs`, 13 of them) cover the route between places by itself: the
+shortest of several, going round a way that's shut, ways that only lead one way, and two ways that can't
+be walked between. What the lab didn't have was a building with two doors of which only one is locked, so
+"tries the other way in" is tested there and not in the game. A picture of the lab's screen is what
+showed that the Go buttons were first drawn without their label (the menu sorts what it draws by depth,
+and the label was behind the button's face): no check of where the farmer ends up would have noticed.
+And the lab isn't a Mac: how it feels is for the [checklist](#in-game-test-checklist).
+
 ## Test save (optional add-on)
 
 A separate farm for trying everything out. It comes as a second mod, **Junimotone Test Save**, which is
@@ -750,7 +810,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.12.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.13.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1185,6 +1245,10 @@ dotnet test Tests
 # build and deploy.sh first). --only "Water" runs some of it, --join runs it as a co-op farmhand.
 Lab/scripts/farm-suite.sh
 
+# The walk to a person in the real game: where the farmer ends up, and by which places. --join runs the
+# co-op cases.
+Lab/scripts/walk-suite.sh
+
 # Installer tests: run the real setup scripts against fake game, Steam and settings folders
 # The Windows installer (on Windows, also try powershell.exe):
 pwsh -NoProfile -File Tests/Installer.Tests.ps1
@@ -1248,7 +1312,10 @@ afterwards, the backpack, and how often each tool was really used. `Lab/scripts/
 cases and their checks, and `farm-suite.sh` runs them all; see [Farm chores](#how-it-was-tested). A
 scenario's `Mouse` steps (`Lab/Mouse.cs`) are made with a real pointer and real keys, by `xdotool` on
 the lab's virtual display, and `shot:name` among them takes a picture of the screen with ImageMagick's
-`import`; both come from the system's packages (`apt-get install xdotool imagemagick`).
+`import`; both come from the system's packages (`apt-get install xdotool imagemagick`). And it walks
+(`"Kind": "walk"`, `Lab/Walking.cs`): it puts the farmer and a villager where the scenario says, starts
+the walk to them, and writes down where the farmer ends up; `walksuite.py` and `walk-suite.sh` are its
+cases and runner.
 
 **Two-copy lab.** `LabHost/` is a third developer-only mod for the other side of a co-op game. It goes in
 a second copy of the game that has no Junimotone: it starts a co-op farm with one cabin, opens it to
@@ -1376,6 +1443,13 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | P1 | In game: press F6 | The menu opens on the People tab: other players first, then villagers with their place; unmet ones are "???" |
 | P2 | Single-player or host: find someone the list says is in town | They're there |
 | P3 | Co-op as a farmhand: open the list | A note at the top says the rest is by schedule; people in your own area have no "By schedule" line; pick one that has and go and look |
+| P4 | People list: click Go on someone in town, from the farm | The list closes; a line at the top says who and where; the farmer walks off the farm, through the bus stop and into town, and stops beside them, facing them, with "You've reached ..." |
+| P5 | Go on a shopkeeper during opening hours | It walks to the shop, opens the door and goes in to them |
+| P6 | Go on someone in a shop before it opens (7am) | It stops at the shop's door, and the message gives the game's opening hours |
+| P7 | Go on someone in their room, with fewer than two hearts | It stops inside at their door, with the game's "not good enough friends" line |
+| P8 | During a walk: hold a movement key, then let go; then press Esc | You walk where you like; a second after you let go it carries on; Esc ends it with "Walking stopped" |
+| P9 | Go on Sandy (in the desert) | "Can't walk to Sandy: there's no way on foot ..." and the farmer doesn't move |
+| P10 | Co-op: Go on the other player | It walks to them, wherever they are that can be walked to |
 
 If something's off, send the SMAPI log (`%appdata%\StardewValley\ErrorLogs\SMAPI-latest.txt` on Windows,
 `~/.config/StardewValley/ErrorLogs/SMAPI-latest.txt` on a Mac or Linux) and say

@@ -219,6 +219,8 @@ internal sealed class FarmPilot
             return false;
         if (MinePilot.ActiveHere)
             return Refuse("Stop the mine descent first");
+        // (A walk to someone gives way: the chores were asked for after it.)
+        Junimotone.Walking.WalkPilot.Instance?.Stop();
         if (place is StardewValley.Locations.MineShaft || place is StardewValley.Locations.VolcanoDungeon)
             return Refuse("There's nothing to farm down here");
         if (!PilotInput.Available || run.Input.SlotTaken)

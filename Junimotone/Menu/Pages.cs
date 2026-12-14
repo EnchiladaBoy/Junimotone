@@ -7,6 +7,7 @@ using Junimotone.Core;
 using Junimotone.Farming;
 using Junimotone.Mining;
 using Junimotone.People;
+using Junimotone.Walking;
 using StardewModdingAPI;
 using StardewModdingAPI.Utilities;
 using StardewValley;
@@ -240,6 +241,7 @@ internal static class Pages
             {
                 menu.Close(playSound: false);
                 FarmPilot.Instance?.Stop("Farming stopped");
+                WalkPilot.Instance?.Stop();
                 MinePilot.Instance?.Toggle();
             }), $"Goes down the Mines or the Skull Cavern for you, from the floor you're standing on. {Key(c.MineKey)} does the same as this button.\n\nIt walks, breaks rocks, fights, eats and takes ladders by itself. Your own movement keys take over while you hold them. {Key(c.MineKey)}, Esc or opening a menu stops it.\n\nYou need a pickaxe in your backpack, and a weapon if it's to fight. It can still get you knocked out: keep an eye on it.");
         }
@@ -334,9 +336,15 @@ internal static class Pages
         if (Whereabouts.Guesses)
             page.Note("As a farmhand your game is only told about the area you're in. Everyone else is placed by today's schedule, which can be wrong.");
 
+        AssistMenu menu = page.Menu;
+        page.Note("Go walks you to them: along the roads, through doors, and up to where they stand. Esc stops it.");
+
         List<Person> people = Whereabouts.Find(c.PeopleOrder);
         foreach (Person person in people)
-            page.Add(new PeopleRow(person, page.SlotWidth));
+        {
+            page.Add(new PeopleRow(person, page.SlotWidth, () => menu.Close(playSound: false)),
+                "Go closes this list and walks you to them, by the roads and doors the game has, keeping track of them if they move on. It stops beside them.\n\nIf a door on the way is shut (a shop before it opens, a room that needs friendship), it stops there and tells you what the game said. It can't take the bus, the boat or a minecart.\n\nYour own movement keys take over while you hold them. Esc, or opening a menu, stops it.");
+        }
         if (people.Count == 0)
             page.Note("Nobody to list yet.");
     }

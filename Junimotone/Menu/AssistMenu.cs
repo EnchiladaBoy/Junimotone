@@ -77,6 +77,16 @@ internal sealed class AssistMenu : IClickableMenu
             snapToDefaultClickableComponent();
     }
 
+    /// <summary>The current tab's rows, top to bottom.</summary>
+    internal IReadOnlyList<OptionsElement> Rows => rows;
+
+    /// <summary>Where a row is on screen right now, or null if it's scrolled out of view.</summary>
+    internal Rectangle? SlotOf(OptionsElement row)
+    {
+        int slot = rows.IndexOf(row) - currentItemIndex;
+        return slot >= 0 && slot < optionSlots.Count ? optionSlots[slot].bounds : null;
+    }
+
     /// <summary>Whether a key-binding row is waiting for a button.</summary>
     public bool IsListening => Listening() is not null;
 

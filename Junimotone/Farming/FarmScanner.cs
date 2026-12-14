@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Junimotone.Core;
 using Junimotone.Mining;
+using Junimotone.Walking;
 using StardewValley;
 using StardewValley.Extensions;
 using StardewValley.GameData.Crops;
@@ -82,7 +83,10 @@ internal sealed class Obstacle
 /// </summary>
 internal sealed class FarmScanner
 {
-    public readonly MineGrid Grid = new();
+    /// <summary>What can be walked on (read by <see cref="GroundScanner"/>, which the walk to a person uses too).</summary>
+    private readonly GroundScanner ground = new();
+
+    public MineGrid Grid => ground.Grid;
     public readonly Dictionary<Point, Plot> Plots = new();
     public readonly Dictionary<Point, Obstacle> Obstacles = new();
 
@@ -99,11 +103,6 @@ internal sealed class FarmScanner
     public readonly List<Vector2> Drops = new();
 
     private GameLocation? place;
-    private sbyte[] ground = Array.Empty<sbyte>();   // 0 = not asked yet, 1 = open, -1 = closed
-    private int width, height;
-    private readonly HashSet<Point> taken = new();
-    private readonly Dictionary<Point, int> avoid = new();
-    private readonly List<Point> expired = new();
     private List<Point>? water;
 
     /// <summary>Forget what's known about the place.</summary>
@@ -111,7 +110,7 @@ internal sealed class FarmScanner
     {
         place = null;
         water = null;
-        avoid.Clear();
+        ground.Reset();
         Plots.Clear();
         Obstacles.Clear();
         Bare.Clear();
@@ -120,31 +119,28 @@ internal sealed class FarmScanner
     }
 
     /// <summary>Treat a tile as closed until a later tick (the farmer got stuck trying to walk there).</summary>
-    public void Avoid(Point tile, int untilTick) => avoid[tile] = untilTick;
+    public void Avoid(Point tile, int untilTick) => ground.Avoid(tile, untilTick);
 
     /// <summary>Read the place as it is now.</summary>
     /// <param name="fields">The fields marked here: obstacles, bare ground and kept things are only listed inside them.</param>
     public void Scan(GameLocation location, Farmer player, IReadOnlyList<TileRect> fields, int tick)
     {
-        Layer back = location.map.RequireLayer("Back");
-        if (!ReferenceEquals(location, place) || back.LayerWidth != width || back.LayerHeight != height)
+        if (!ReferenceEquals(location, place))
         {
             Reset();
             place = location;
-            width = back.LayerWidth;
-            height = back.LayerHeight;
-            if (ground.Length < width * height)
-                ground = new sbyte[width * height];
-            Array.Clear(ground, 0, width * height);
         }
 
-        Grid.Reset(width, height);
+        // What can be walked on. (The tiles to keep off for now are added at the very end: bare ground is
+        // bare whether or not the farmer got stuck beside it.)
+        ground.Read(location, player);
+        int width = Grid.Width, height = Grid.Height;
+        HashSet<Point> taken = ground.Taken;
         Plots.Clear();
         Obstacles.Clear();
         Bare.Clear();
         Sprinkled.Clear();
         Kept.Clear();
-        taken.Clear();
 
         bool InField(Point tile)
         {
@@ -163,9 +159,6 @@ internal sealed class FarmScanner
             var tile = new Point((int)pair.Key.X, (int)pair.Key.Y);
             if (!Grid.Inside(tile.X, tile.Y))
                 continue;
-            taken.Add(tile);
-            if (!obj.isPassable())
-                Grid[tile.X, tile.Y] = MineGrid.Closed;
 
             if (obj is IndoorPot pot)
             {
@@ -196,9 +189,6 @@ internal sealed class FarmScanner
             var tile = new Point((int)pair.Key.X, (int)pair.Key.Y);
             if (!Grid.Inside(tile.X, tile.Y))
                 continue;
-            taken.Add(tile);
-            if (!feature.isPassable(player))
-                Grid[tile.X, tile.Y] = MineGrid.Closed;
 
             switch (feature)
             {
@@ -246,15 +236,6 @@ internal sealed class FarmScanner
         foreach (ResourceClump clump in location.resourceClumps)
         {
             var corner = new Point((int)clump.Tile.X, (int)clump.Tile.Y);
-            for (int x = 0; x < clump.width.Value; x++)
-            {
-                for (int y = 0; y < clump.height.Value; y++)
-                {
-                    var tile = new Point(corner.X + x, corner.Y + y);
-                    Grid[tile.X, tile.Y] = MineGrid.Closed;
-                    taken.Add(tile);
-                }
-            }
             if (clump is GiantCrop)
             {
                 if (InField(corner))
@@ -280,14 +261,6 @@ internal sealed class FarmScanner
         {
             Rectangle box = large.getBoundingBox();
             var corner = new Point(box.X / 64, box.Y / 64);
-            for (int x = box.Left / 64; x <= (box.Right - 1) / 64; x++)
-            {
-                for (int y = box.Top / 64; y <= (box.Bottom - 1) / 64; y++)
-                {
-                    Grid[x, y] = MineGrid.Closed;
-                    taken.Add(new Point(x, y));
-                }
-            }
             if (large is Bush bush && bush.size.Value != Bush.greenTeaBush && bush.isDestroyable())
             {
                 Obstacles[corner] = new Obstacle
@@ -303,27 +276,6 @@ internal sealed class FarmScanner
             }
             else if (InField(corner))
                 Kept[corner] = large is Bush { size.Value: Bush.greenTeaBush } ? "tea bush" : "bush";
-        }
-
-        // Walls, water, buildings and furniture: the game's own collision test, once per tile.
-        Layer buildings = location.map.RequireLayer("Buildings");
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                if (Grid[x, y] != 0f)
-                    continue;   // something stands here; what's under it is asked once it's gone
-                if (buildings.Tiles[x, y] is not null && !MineScanner.IsWalkableBuilding(location, x, y))
-                {
-                    Grid[x, y] = MineGrid.Closed;
-                    continue;
-                }
-                int index = y * width + x;
-                if (ground[index] == 0)
-                    ground[index] = MineScanner.IsOpenGround(location, player, x, y) ? (sbyte)1 : (sbyte)-1;
-                if (ground[index] < 0)
-                    Grid[x, y] = MineGrid.Closed;
-            }
         }
 
         // Bare ground in the fields that the hoe can dig: the map says the tile is diggable, and nothing is on it.
@@ -366,19 +318,7 @@ internal sealed class FarmScanner
             Drops.Add(new Vector2(at.X + 32f, at.Y + 32f));
         }
 
-        if (avoid.Count > 0)
-        {
-            expired.Clear();
-            foreach (KeyValuePair<Point, int> pair in avoid)
-            {
-                if (tick >= pair.Value)
-                    expired.Add(pair.Key);
-                else
-                    Grid[pair.Key.X, pair.Key.Y] = MineGrid.Closed;
-            }
-            foreach (Point tile in expired)
-                avoid.Remove(tile);
-        }
+        ground.KeepOff(tick);
     }
 
     /// <summary>Whether the map lets this tile be dug (what the hoe itself checks).</summary>

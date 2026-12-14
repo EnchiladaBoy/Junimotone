@@ -141,12 +141,7 @@ internal sealed partial class LabEntry
         switch (parts[0])
         {
             case "focus":
-                // With no window manager on the virtual display, nothing gives the game's window the keyboard: do it by hand.
-                Tool($"mousemove {window.X + window.Width / 2} {window.Y + window.Height / 2}");
-                string where = Tool("getmouselocation --shell");
-                string? id = where.Split('\n').FirstOrDefault(line => line.StartsWith("WINDOW="))?.Substring(7).Trim();
-                if (!string.IsNullOrEmpty(id))
-                    Tool($"windowfocus {id}");
+                FocusWindow();
                 mouseNextTick = Game1.ticks + 40;
                 break;
 
@@ -230,6 +225,25 @@ internal sealed partial class LabEntry
                 y = int.Parse(line.Substring(2).Trim());
         }
         return (x, y);
+    }
+
+    /// <summary>With no window manager on the virtual display, nothing gives the game's window the keyboard: do it by hand.</summary>
+    private void FocusWindow()
+    {
+        Rectangle window = Game1.game1.Window.ClientBounds;
+        Tool($"mousemove {window.X + window.Width / 2} {window.Y + window.Height / 2}");
+        string where = Tool("getmouselocation --shell");
+        string? id = where.Split('\n').FirstOrDefault(line => line.StartsWith("WINDOW="))?.Substring(7).Trim();
+        if (!string.IsNullOrEmpty(id))
+            Tool($"windowfocus {id}");
+    }
+
+    /// <summary>Move the real pointer to a point given in the pixels menus and the HUD are drawn in.</summary>
+    private void MoveToUi(int x, int y)
+    {
+        Rectangle window = Game1.game1.Window.ClientBounds;
+        float scale = Game1.options.uiScale;
+        MoveTo(window.X + (int)(x * scale), window.Y + (int)(y * scale));
     }
 
     private void TakePicture(string name)
