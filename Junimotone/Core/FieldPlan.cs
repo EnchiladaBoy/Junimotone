@@ -49,10 +49,14 @@ public sealed class FieldPlan
     /// <summary>Plan the trip.</summary>
     /// <param name="work">The tiles with work on them.</param>
     /// <param name="canStand">Whether the farmer can get to a tile and stand on it.</param>
-    public static FieldPlan Make(IReadOnlyList<WorkTile> work, Func<int, int, bool> canStand, int startX, int startY)
+    /// <param name="clearedOnArrival">
+    /// Whether a tile is one that's cleared to get onto it (a weed in a field being cleared, on the way to
+    /// a spot on it): a spot there takes care of its own tile as well as the eight around it.
+    /// </param>
+    public static FieldPlan Make(IReadOnlyList<WorkTile> work, Func<int, int, bool> canStand, int startX, int startY, Func<int, int, bool>? clearedOnArrival = null)
     {
         var plan = new FieldPlan();
-        List<Station> stations = Cover(work, canStand, plan.OutOfReach);
+        List<Station> stations = Cover(work, canStand, clearedOnArrival, plan.OutOfReach);
         if (stations.Count == 0)
             return plan;
 
@@ -94,7 +98,7 @@ public sealed class FieldPlan
     /*********
     ** Where to stand
     *********/
-    private static List<Station> Cover(IReadOnlyList<WorkTile> work, Func<int, int, bool> canStand, List<(int X, int Y)> outOfReach)
+    private static List<Station> Cover(IReadOnlyList<WorkTile> work, Func<int, int, bool> canStand, Func<int, int, bool>? clearedOnArrival, List<(int X, int Y)> outOfReach)
     {
         // Every place to stand that reaches a work tile, with the tiles it reaches.
         var reach = new Dictionary<(int X, int Y), List<int>>();
@@ -135,12 +139,34 @@ public sealed class FieldPlan
             }
         }
 
+        // A spot on a tile that's cleared to get onto it serves that tile too, by standing there.
+        var selfAt = new Dictionary<(int X, int Y), int>();
+        if (clearedOnArrival is not null)
+        {
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                WorkTile tile = tiles[i];
+                var spot = (tile.X, tile.Y);
+                if (served[i] || !tile.FromBeside || !clearedOnArrival(tile.X, tile.Y))
+                    continue;
+                if (!standable.TryGetValue(spot, out bool ok))
+                    standable[spot] = ok = canStand(tile.X, tile.Y);
+                if (!ok)
+                    continue;
+                selfAt[spot] = i;
+                if (!reach.ContainsKey(spot))
+                    reach[spot] = new List<int>();
+            }
+        }
+        bool Reaches((int X, int Y) spot, int index, int dx, int dy) =>
+            !(dx == 0 && dy == 0 && tiles[index].FromBeside) || (selfAt.TryGetValue(spot, out int self) && self == index);
+
         // The spot that serves the most tiles still unserved, again and again. Between equals: the top row,
         // then the leftmost, which lays the spots out in rows.
         var stations = new List<Station>();
         var counts = new Dictionary<(int X, int Y), int>(reach.Count);
         foreach (KeyValuePair<(int X, int Y), List<int>> pair in reach)
-            counts[pair.Key] = pair.Value.Count;
+            counts[pair.Key] = pair.Value.Count + (selfAt.ContainsKey(pair.Key) ? 1 : 0);
         var touched = new List<(int X, int Y)>();
         while (true)
         {
@@ -158,29 +184,37 @@ public sealed class FieldPlan
                 break;
 
             var station = new Station { X = pick.X, Y = pick.Y };
+            // (The tile it stands on, if that's cleared on the way in, isn't listed: it's done by then.)
+            if (selfAt.TryGetValue(pick, out int own) && !served[own])
+                Serve(own, listed: false);
             foreach (int index in reach[pick])
             {
-                if (served[index])
-                    continue;
-                served[index] = true;
-                WorkTile tile = tiles[index];
-                station.Tiles.Add((tile.X, tile.Y));
-                // Every other spot that reached this tile now has one tile fewer to offer.
-                for (int dy = -1; dy <= 1; dy++)
-                {
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        var spot = (tile.X + dx, tile.Y + dy);
-                        if (spot != pick && counts.ContainsKey(spot) && !(dx == 0 && dy == 0 && tile.FromBeside))
-                            touched.Add(spot);
-                    }
-                }
+                if (!served[index])
+                    Serve(index, listed: true);
             }
             foreach ((int X, int Y) spot in touched)
                 counts[spot]--;
             touched.Clear();
             counts.Remove(pick);
             stations.Add(station);
+
+            void Serve(int index, bool listed)
+            {
+                served[index] = true;
+                WorkTile tile = tiles[index];
+                if (listed)
+                    station.Tiles.Add((tile.X, tile.Y));
+                // Every other spot that reached this tile now has one tile fewer to offer.
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var spot = (tile.X + dx, tile.Y + dy);
+                        if (spot != pick && counts.ContainsKey(spot) && Reaches(spot, index, dx, dy))
+                            touched.Add(spot);
+                    }
+                }
+            }
         }
         return stations;
     }

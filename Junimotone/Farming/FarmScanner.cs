@@ -121,6 +121,25 @@ internal sealed class FarmScanner
     /// <summary>Treat a tile as closed until a later tick (the farmer got stuck trying to walk there).</summary>
     public void Avoid(Point tile, int untilTick) => ground.Avoid(tile, untilTick);
 
+    /// <summary>
+    /// Let the way go through things that are going to be cleared anyway: each single-tile thing gets the
+    /// cost <paramref name="cost"/> gives it (the work of clearing it, in tiles of walking) instead of being
+    /// a wall, and is cleared when the walk reaches it. Infinity keeps it a wall. Stumps, logs, boulders and
+    /// bushes, which cover several tiles, stay walls: they're walked round.
+    /// </summary>
+    public void OpenForClearing(Func<Obstacle, float> cost)
+    {
+        foreach (Obstacle obstacle in Obstacles.Values)
+        {
+            Point tile = obstacle.Tile;
+            if (obstacle.Width != 1 || obstacle.Height != 1 || !Grid.IsClosed(tile.X, tile.Y) || ground.IsAvoided(tile))
+                continue;
+            float work = cost(obstacle);
+            if (work > 0f && float.IsFinite(work))
+                Grid[tile.X, tile.Y] = work;
+        }
+    }
+
     /// <summary>Read the place as it is now.</summary>
     /// <param name="fields">The fields marked here: obstacles, bare ground and kept things are only listed inside them.</param>
     public void Scan(GameLocation location, Farmer player, IReadOnlyList<TileRect> fields, int tick)

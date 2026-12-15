@@ -143,11 +143,12 @@ internal static class MineActions
 
     /// <summary>Swing the tool in hand at the tile straight beside the player.</summary>
     /// <param name="at">The spot on that tile to aim for (a monster on it), or null for its middle.</param>
-    public static void Swing(Farmer player, Point tile, Vector2? at = null)
+    /// <param name="facing">Which way to face for it, or null for the way the tile lies.</param>
+    public static void Swing(Farmer player, Point tile, Vector2? at = null, int? facing = null)
     {
         Point from = player.TilePoint;
         player.Halt();
-        player.FacingDirection = Walk.Facing(from.X, from.Y, tile.X, tile.Y);
+        player.FacingDirection = facing ?? Walk.Facing(from.X, from.Y, tile.X, tile.Y);
         player.lastClick = at ?? new Vector2(tile.X * 64 + 32, tile.Y * 64 + 32);
         player.BeginUsingTool();
     }

@@ -413,7 +413,7 @@ internal sealed class CombatAssist
     /// The game gives the farmer a push of half a pixel a tick from the second check on, which fades
     /// (<c>Farmer.showSwordSwipe</c>); these are the figures measured in play.
     /// </summary>
-    private static readonly int[] SwingCarry = { 0, 0, 2, 3, 3, 3 };
+    internal static readonly int[] SwingCarry = { 0, 0, 2, 3, 3, 3 };
 
     /// <summary>How far a flying monster may stray from a straight line toward you, in pixels per tick: they speed up as they close in.</summary>
     private const float GliderDrift = 0.75f;
@@ -511,7 +511,7 @@ internal sealed class CombatAssist
     }
 
     /// <summary>Where a swing is centred for each direction (<c>Character.GetToolLocation</c> when ignoring the cursor).</summary>
-    private static Vector2 ToolLocation(Rectangle bb, int dir) => dir switch
+    internal static Vector2 ToolLocation(Rectangle bb, int dir) => dir switch
     {
         0 => new Vector2(bb.X + bb.Width / 2, bb.Y - 48),
         1 => new Vector2(bb.X + bb.Width + 48, bb.Y + bb.Height / 2),

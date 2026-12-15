@@ -55,11 +55,23 @@ internal sealed class FarmPilot
     /// </summary>
     private const int DropReach = 9;
 
+    /// <summary>
+    /// What's lying this close (in tiles of walking) is picked up before going on to the next spot, so the
+    /// work's drops are gathered as it goes rather than all at the end.
+    /// </summary>
+    private const float PickUpOnTheWay = 4f;
+
     /// <summary>How long it stands on something lying on the ground before leaving it there (ticks).</summary>
     private const int DropWait = 90;
 
     /// <summary>How long it shuffles clear of a tile a trellis seed is going on before counting the try as failed (ticks).</summary>
     private const int ClearOfTile = 40;
+
+    /// <summary>
+    /// How long it steps toward the middle of a spot before working from it (ticks). A scythe's swing
+    /// reaches further one way the further off the middle it starts, so it starts from the middle.
+    /// </summary>
+    private const int SettleTicks = 20;
 
     /// <summary>How long one of the game's message boxes stays up before it's clicked away (ticks).</summary>
     private const int MessageWait = 90;
@@ -123,7 +135,10 @@ internal sealed class FarmPilot
         public readonly HashSet<Point> Touched = new();
         public readonly HashSet<Point> DropsLeft = new();
         public Point? Fetching;
-        public int FetchSince, ShuffleSince;
+        public int FetchSince, ShuffleSince, SettleSince;
+
+        /// <summary>Whether it has stepped to the middle of the spot it's working from (or given up trying).</summary>
+        public bool Settled;
 
         /// <summary>What was tried without getting anywhere, and what's been given up on.</summary>
         public readonly Dictionary<(Point, Job), int> Tried = new();
@@ -139,6 +154,9 @@ internal sealed class FarmPilot
         public readonly List<Point> LastRipe = new();
 
         public bool Refilling, NoWater;
+
+        /// <summary>Set when it has to stop (energy, the clock): it picks up what's lying about first, and then says this.</summary>
+        public string? Leaving;
         public Point RefillStand, RefillAt;
 
         public int YieldUntil, LastScan = int.MinValue / 2, StuckSince, WaitSince, Health, MessageSince;
@@ -167,6 +185,7 @@ internal sealed class FarmPilot
     private readonly Func<ModConfig> getConfig;
     private readonly IMonitor monitor;
     private readonly PerScreen<Run> runs = new(() => new Run());
+    private readonly HashSet<Point> sweep = new();
     private bool loggedError;
 
     public FarmPilot(Func<ModConfig> getConfig, IMonitor monitor)
@@ -240,12 +259,15 @@ internal sealed class FarmPilot
         run.LastJob = Job.None;
         run.Refilling = false;
         run.NoWater = false;
+        run.Leaving = null;
         run.YieldUntil = 0;
         run.MessageSince = 0;
         run.LastScan = int.MinValue / 2;
         run.StuckSince = 0;
         run.WaitSince = 0;
         run.StuckAtStation = 0;
+        run.SettleSince = 0;
+        run.Settled = false;
         run.Health = Game1.player.health;
         run.Dirty = true;
         run.Path.Clear();
@@ -506,9 +528,15 @@ internal sealed class FarmPilot
                 return;
 
             case Verdict.Leave:
-                Idle(run);
-                Finish(run, reason == LeaveReason.Late ? "Farming stopped: it's getting late" : "Farming stopped: energy is low and there's nothing to eat", done: false);
-                return;
+                // Walking costs no energy: what the work dropped is picked up first (below).
+                if (run.Leaving is null)
+                {
+                    run.Leaving = reason == LeaveReason.Late ? "Farming stopped: it's getting late" : "Farming stopped: energy is low and there's nothing to eat";
+                    run.Path.Clear();
+                    run.Dirty = true;
+                    Log?.Invoke($"stopping ({run.Leaving}); picking up first");
+                }
+                break;
         }
         if (busy)
         {
@@ -521,12 +549,22 @@ internal sealed class FarmPilot
         if (run.Dirty || tick - run.LastScan >= ScanEvery)
         {
             run.Scanner.Scan(place, player, fields, tick);
+            OpenForClearing(run, player, settings);
             Point at = player.TilePoint;
             run.Route.Build(run.Scanner.Grid, at.X, at.Y);
             run.LastScan = tick;
             run.Dirty = false;
         }
         CheckLast(run, player);
+
+        if (run.Leaving is not null)
+        {
+            if (Fetch(run, player, tick))
+                return;
+            Idle(run);
+            Finish(run, run.Leaving, done: false);
+            return;
+        }
 
         if (run.Refilling)
         {
@@ -572,7 +610,86 @@ internal sealed class FarmPilot
         if (!obstacle.AnyTool)
             return null;
         // Weeds: the scythe costs no energy, but anything with an edge will do.
-        return ToolOf(player, FarmTool.Axe) ?? ToolOf(player, FarmTool.Pickaxe) ?? ToolOf(player, FarmTool.Hoe);
+        return OneTileTool(player);
+    }
+
+    /// <summary>A tool that only hits the tile it's aimed at, for weeds where the scythe's swing would reach too far.</summary>
+    private static Tool? OneTileTool(Farmer player) =>
+        ToolOf(player, FarmTool.Axe) ?? ToolOf(player, FarmTool.Pickaxe) ?? ToolOf(player, FarmTool.Hoe);
+
+    /// <summary>
+    /// Which way to face to swing the scythe at a tile from a spot, so that the swing takes nothing along
+    /// that this run wouldn't cut, reap or clear anyway: what's past the edge of the fields being cleared,
+    /// crops that aren't due. The way the tile lies is tried first. -1 if no way will do.
+    /// </summary>
+    private int ScytheFacing(Run run, Farmer player, FarmingSettings settings, MeleeWeapon scythe, Point from, Point tile)
+    {
+        GameLocation place = run.Place!;
+        // From where the farmer really is, when it's there: a swing's reach moves with the farmer.
+        Rectangle box = player.TilePoint == from ? player.GetBoundingBox() : ScytheSweep.BoxOn(from);
+        int first = Walk.Facing(from.X, from.Y, tile.X, tile.Y);
+        for (int turn = 0; turn < 4; turn++)
+        {
+            int facing = (first + turn) % 4;
+            ScytheSweep.Tiles(scythe, box, facing, sweep);
+            if (!sweep.Contains(tile))
+                continue;
+            bool clean = true;
+            foreach (Point other in sweep)
+            {
+                if (other != tile && ScytheSweep.Changes(place, other, scythe) && !DueAnyway(run, player, settings, other))
+                {
+                    clean = false;
+                    break;
+                }
+            }
+            if (clean)
+                return facing;
+        }
+        return -1;
+    }
+
+    /// <summary>Whether this run would cut, reap or clear what's on a tile anyway, so a scythe's swing may take it along.</summary>
+    private static bool DueAnyway(Run run, Farmer player, FarmingSettings settings, Point tile)
+    {
+        FarmScanner scan = run.Scanner;
+        if (scan.Plots.TryGetValue(tile, out Plot? plot))
+        {
+            if (run.ClearOnly is not null)
+                return false;
+            return plot.Dead ? settings.Harvest && !run.Failed.Contains((tile, Job.ClearDead))
+                : WillPick(plot, settings, player) && !run.Failed.Contains((tile, plot.ByScythe ? Job.Reap : Job.Pick));
+        }
+        if (scan.Obstacles.TryGetValue(tile, out Obstacle? obstacle))
+        {
+            return (settings.Clear || run.ClearOnly is not null) && InFields(run, obstacle) && !run.Failed.Contains((tile, Job.Clear))
+                && Breaker(player, obstacle) is not null;
+        }
+        return false;
+    }
+
+    private static bool InFields(Run run, Obstacle obstacle)
+    {
+        foreach (TileRect field in run.Fields)
+        {
+            if (obstacle.Overlaps(field))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Leave a tile the scythe can't be swung at from the spot it's being worked from without taking what's
+    /// beside it along (and that nothing else will do): it's left for the rest of the run, and said why.
+    /// </summary>
+    private void HoldBack(Run run, Point tile, Job job)
+    {
+        if (!run.Failed.Add((tile, job)))
+            return;
+        Log?.Invoke($"{job} at {tile} held back: every swing of the scythe from {Game1.player.TilePoint} takes in something that's to stay");
+        Note(run, job == Job.Clear
+            ? "some grass or weeds at the edge were left: the scythe's swing would have cut past the edge too"
+            : "some crops were left: the scythe's swing would have taken what's next to them too");
     }
 
     private static string LevelName(int level) => level switch
@@ -641,6 +758,8 @@ internal sealed class FarmPilot
             return false;   // the last trip changed nothing: going round again won't either
         run.Tally.Rounds++;
         run.ActedThisRound = 0;
+        // What's out of reach is worked out afresh: clearing opens ways to what was shut in before.
+        run.Unreached.Clear();
 
         Tool? can = ToolOf(player, FarmTool.Can), hoe = ToolOf(player, FarmTool.Hoe), scythe = ToolOf(player, FarmTool.Scythe);
         bool clearing = run.ClearOnly is not null;
@@ -724,6 +843,10 @@ internal sealed class FarmPilot
             Note(run, $"the field at {field.X},{field.Y} wasn't cleared or dug: it has a {stopper.Name} in it, and {need}");
         }
 
+        // The way to everything now goes through what's being cleared in those fields.
+        OpenForClearing(run, player, settings);
+        route.Build(scan.Grid, at.X, at.Y);
+
         // What stands in the way in those fields.
         if (clear)
         {
@@ -776,7 +899,9 @@ internal sealed class FarmPilot
         foreach (Point tile in toPlant)
             work.Add(new WorkTile(tile.X, tile.Y, FromBeside: trellis));
 
-        FieldPlan plan = FieldPlan.Make(work, (x, y) => scan.Grid.IsOpen(x, y) && route.CanReach(x, y), at.X, at.Y);
+        // A spot can be on something that's cleared on the way to it.
+        FieldPlan plan = FieldPlan.Make(work, (x, y) => !scan.Grid.IsClosed(x, y) && route.CanReach(x, y), at.X, at.Y,
+            clearedOnArrival: (x, y) => !scan.Grid.IsOpen(x, y));
         foreach ((int x, int y) in plan.OutOfReach)
             run.Unreached.Add(new Point(x, y));
         if (plan.Stations.Count == 0)
@@ -816,12 +941,23 @@ internal sealed class FarmPilot
     *********/
     /// <summary>What's due on a tile right now, and what to do it with.</summary>
     /// <param name="from">The tile the farmer stands on, or will: a hoe, an axe or a scythe can't be used on that one.</param>
-    private Job Pending(Run run, Point tile, Point from, Farmer player, FarmingSettings settings, out Item? with)
+    /// <param name="here">Whether <paramref name="from"/> is the spot the tile is worked from (the farmer is there, or on the way there to work): a job the scythe can't do from there without taking too much is then left for good.</param>
+    private Job Pending(Run run, Point tile, Point from, Farmer player, FarmingSettings settings, out Item? with, bool here = false)
     {
         with = null;
         FarmScanner scan = run.Scanner;
         bool underfoot = tile == from;
         bool Open(Job job) => !run.Failed.Contains((tile, job));
+        // A scythe's swing takes in the tiles round the one it's aimed at: is there a way to swing it from here that takes nothing it shouldn't?
+        // (Only judged from beside the tile: from further off, it's judged when the farmer gets there.)
+        bool Sweeps(Tool scythe, Job job)
+        {
+            if (scythe is not MeleeWeapon weapon || FieldPlan.Steps(from.X, from.Y, tile.X, tile.Y) > 1 || ScytheFacing(run, player, settings, weapon, from, tile) >= 0)
+                return true;
+            if (here)
+                HoldBack(run, tile, job);
+            return false;
+        }
 
         if (scan.Plots.TryGetValue(tile, out Plot? plot))
         {
@@ -830,7 +966,7 @@ internal sealed class FarmPilot
             Tool? scythe = ToolOf(player, FarmTool.Scythe);
             if (plot.Dead)
             {
-                if (settings.Harvest && scythe is not null && !underfoot && Open(Job.ClearDead))
+                if (settings.Harvest && scythe is not null && !underfoot && Open(Job.ClearDead) && Sweeps(scythe, Job.ClearDead))
                 {
                     with = scythe;
                     return Job.ClearDead;
@@ -843,7 +979,7 @@ internal sealed class FarmPilot
                     Note(run, "the backpack is full: some crops were left");
                 else if (plot.ByScythe)
                 {
-                    if (scythe is not null && !underfoot && Open(Job.Reap))
+                    if (scythe is not null && !underfoot && Open(Job.Reap) && Sweeps(scythe, Job.Reap))
                     {
                         with = scythe;
                         return Job.Reap;
@@ -887,6 +1023,18 @@ internal sealed class FarmPilot
                 return Job.Wait;
             if (underfoot || Breaker(player, obstacle) is not { } breaker)
                 return Job.None;
+            if (breaker is MeleeWeapon scythe && FieldPlan.Steps(from.X, from.Y, tile.X, tile.Y) <= 1 && ScytheFacing(run, player, settings, scythe, from, tile) < 0)
+            {
+                // At the edge, where every swing from here would cut past it: weeds can be cut with a tool
+                // that only hits the one tile; grass can't.
+                breaker = obstacle.AnyTool ? OneTileTool(player) : null;
+                if (breaker is null)
+                {
+                    if (here)
+                        HoldBack(run, tile, Job.Clear);
+                    return Job.None;
+                }
+            }
             with = breaker;
             return Job.Clear;
         }
@@ -919,12 +1067,17 @@ internal sealed class FarmPilot
             bool any = false;
             var standing = new Point(station.X, station.Y);
             foreach ((int X, int Y) tile in station.Tiles)
-                any |= Pending(run, new Point(tile.X, tile.Y), standing, player, settings, out _) != Job.None;
+                any |= Pending(run, new Point(tile.X, tile.Y), standing, player, settings, out _, here: true) != Job.None;
+            // (The spot itself may be something to clear on the way in.)
+            any |= !run.Scanner.Grid.IsOpen(station.X, station.Y) && Pending(run, standing, at, player, settings, out _) != Job.None;
             if (!any)
             {
                 NextStation(run);
                 return;
             }
+            // What the work here dropped, before moving on.
+            if (Fetch(run, player, tick, within: PickUpOnTheWay))
+                return;
             WalkTo(run, player, station.X, station.Y, tick, () =>
             {
                 foreach ((int X, int Y) tile in station.Tiles)
@@ -937,6 +1090,20 @@ internal sealed class FarmPilot
         Idle(run);
         if (!MineActions.CanAct(player))
             return;
+        if (!run.Settled)
+        {
+            // Step to the middle of the spot first.
+            Box me = MonsterTracker.ToBox(player.GetBoundingBox());
+            (int X, int Y) keys = Walk.Keys(me.Center, Walk.Centre(station.X, station.Y), Walk.Slack, quantize: false);
+            if (keys != (0, 0) && Settling(run, tick))
+            {
+                run.Input.MoveX = keys.X;
+                run.Input.MoveY = keys.Y;
+                return;
+            }
+            run.Settled = true;
+            run.SettleSince = 0;
+        }
         // One kind of job at a time over the tiles in reach (all the digging, then all the planting, then
         // all the watering), so the tool in hand changes as seldom as it can.
         bool waiting = false;
@@ -946,7 +1113,7 @@ internal sealed class FarmPilot
         foreach ((int X, int Y) spot in station.Tiles)
         {
             var tile = new Point(spot.X, spot.Y);
-            Job job = Pending(run, tile, at, player, settings, out Item? with);
+            Job job = Pending(run, tile, at, player, settings, out Item? with, here: true);
             if (job == Job.None)
                 continue;
             if (job == Job.Wait)
@@ -1008,10 +1175,29 @@ internal sealed class FarmPilot
     private static void NextStation(Run run)
     {
         run.ShuffleSince = 0;
+        run.SettleSince = 0;
+        run.Settled = false;
         run.StationIndex++;
         run.StuckAtStation = 0;
         run.WaitSince = 0;
         run.Path.Clear();
+    }
+
+    /// <summary>Whether there's still time to step toward the middle of a tile before working anyway.</summary>
+    private static bool Settling(Run run, int tick)
+    {
+        if (run.SettleSince == 0)
+            run.SettleSince = tick;
+        return tick - run.SettleSince < SettleTicks;
+    }
+
+    /// <summary>Which way to face to swing a tool at a tile: for the scythe, the way that takes nothing along it shouldn't.</summary>
+    private int FacingFor(Run run, Farmer player, Point tile, Item? with)
+    {
+        Point from = player.TilePoint;
+        if (with is MeleeWeapon scythe && ScytheFacing(run, player, getConfig().Farming, scythe, from, tile) is var facing and >= 0)
+            return facing;
+        return Walk.Facing(from.X, from.Y, tile.X, tile.Y);
     }
 
     /// <summary>Press the button for a job, and note what to look for afterwards.</summary>
@@ -1020,6 +1206,7 @@ internal sealed class FarmPilot
         if (with is not null && !TakeInHand(run, player, with, HandUse.Work))
             return;
 
+        Log?.Invoke($"{job} at {tile} from {player.TilePoint} with the {with?.Name ?? "hand"}");
         run.LastJob = job;
         run.LastTile = tile;
         run.LastThing = null;
@@ -1042,7 +1229,7 @@ internal sealed class FarmPilot
                 else
                 {
                     run.Hands.Used(with!);
-                    MineActions.Swing(player, tile);
+                    MineActions.Swing(player, tile, facing: FacingFor(run, player, tile, with));
                 }
                 break;
 
@@ -1053,13 +1240,13 @@ internal sealed class FarmPilot
                     run.LastHealth = obstacle.Health?.Invoke() ?? 0f;
                 }
                 run.Hands.Used(with!);
-                MineActions.Swing(player, tile);
+                MineActions.Swing(player, tile, facing: FacingFor(run, player, tile, with));
                 break;
 
             case Job.ClearDead:
             case Job.Hoe:
                 run.Hands.Used(with!);
-                MineActions.Swing(player, tile);
+                MineActions.Swing(player, tile, facing: FacingFor(run, player, tile, with));
                 break;
 
             case Job.Water:
@@ -1188,7 +1375,8 @@ internal sealed class FarmPilot
     /// Walk to the nearest thing lying on the ground near where a job was done, and stand there until it's
     /// picked up. Returns false when there's nothing (more) to fetch.
     /// </summary>
-    private bool Fetch(Run run, Farmer player, int tick)
+    /// <param name="within">Only what's this close, in tiles of walking (and clearing) from where the farmer stands.</param>
+    private bool Fetch(Run run, Farmer player, int tick, float within = float.PositiveInfinity)
     {
         Point at = player.TilePoint;
         Point? target = null;
@@ -1219,7 +1407,7 @@ internal sealed class FarmPilot
                     if (!run.Scanner.Grid.IsOpen(x, y) || !run.Route.CanReach(x, y))
                         continue;
                     float cost = run.Route.CostTo(x, y) + (dx == 0 && dy == 0 ? 0f : 0.75f);
-                    if (cost < best)
+                    if (cost < best && cost <= within)
                     {
                         best = cost;
                         target = tile;
@@ -1335,7 +1523,7 @@ internal sealed class FarmPilot
         if (run.Path.Count == 0 || run.Path[^1] != (x, y))
         {
             run.PathIndex = 0;
-            if (!run.Scanner.Grid.IsOpen(x, y) || !run.Route.PathTo(x, y, run.Path))
+            if (run.Scanner.Grid.IsClosed(x, y) || !run.Route.PathTo(x, y, run.Path))
             {
                 run.Path.Clear();
                 Idle(run);
@@ -1344,12 +1532,29 @@ internal sealed class FarmPilot
             }
         }
         Box me = MonsterTracker.ToBox(player.GetBoundingBox());
-        (int X, int Y) keys = Walk.Follow(me, run.Path, ref run.PathIndex, run.Path.Count - 1, run.Solid, out bool offRoute);
+        int last = LastOpen(run);
+        (int X, int Y) keys = Walk.Follow(me, run.Path, ref run.PathIndex, last, run.Solid, out bool offRoute);
         if (offRoute)
         {
             run.Path.Clear();
             run.Dirty = true;
             Idle(run);
+            return;
+        }
+        if (run.PathIndex >= last && last < run.Path.Count - 1)
+        {
+            // In front of something on the way that's being cleared anyway: step to the middle of the tile,
+            // clear it, then go on.
+            run.StuckSince = 0;
+            if (keys != (0, 0) && Settling(run, tick))
+            {
+                run.Input.MoveX = keys.X;
+                run.Input.MoveY = keys.Y;
+                return;
+            }
+            Idle(run);
+            run.SettleSince = 0;
+            ClearOnTheWay(run, player, run.Path[last + 1]);
             return;
         }
 
@@ -1387,6 +1592,86 @@ internal sealed class FarmPilot
             Idle(run);
             cantGetThere();
         }
+    }
+
+    /// <summary>The last tile of the walk that can be stepped on before something on it needs clearing.</summary>
+    private static int LastOpen(Run run)
+    {
+        for (int i = Math.Max(1, run.PathIndex + 1); i < run.Path.Count; i++)
+        {
+            if (!run.Scanner.Grid.IsOpen(run.Path[i].X, run.Path[i].Y))
+                return i - 1;
+        }
+        return run.Path.Count - 1;
+    }
+
+    /// <summary>Clear the thing on the next tile of the walk (it's in a field being cleared, so it was going anyway).</summary>
+    private void ClearOnTheWay(Run run, Farmer player, (int X, int Y) next)
+    {
+        var tile = new Point(next.X, next.Y);
+        MineGrid grid = run.Scanner.Grid;
+        // Gone, given up on, or not what the way was planned through: plan the way again.
+        if (run.Leaving is not null || grid.IsOpen(tile.X, tile.Y) || grid.IsClosed(tile.X, tile.Y)
+            || !run.Scanner.Obstacles.TryGetValue(tile, out Obstacle? obstacle))
+        {
+            run.Path.Clear();
+            run.Dirty = true;
+            return;
+        }
+        if (obstacle.Falling)
+        {
+            run.Dirty = true;   // a tree coming down: wait for it
+            return;
+        }
+        if (!MineActions.CanAct(player))
+            return;
+        if (Breaker(player, obstacle) is not { } breaker || run.Failed.Contains((tile, Job.Clear)))
+        {
+            run.Path.Clear();
+            run.Dirty = true;
+            return;
+        }
+        if (breaker is MeleeWeapon scythe && ScytheFacing(run, player, getConfig().Farming, scythe, player.TilePoint, tile) < 0)
+        {
+            // Every swing of the scythe from here would cut past the edge too.
+            breaker = obstacle.AnyTool ? OneTileTool(player) : null;
+            if (breaker is null)
+            {
+                HoldBack(run, tile, Job.Clear);
+                run.Path.Clear();
+                run.Dirty = true;
+                return;
+            }
+        }
+        Log?.Invoke($"clearing the {obstacle.Name} at {tile} on the way, from {player.TilePoint}");
+        Do(run, run.Place!, player, Job.Clear, tile, breaker);
+    }
+
+    /// <summary>
+    /// Make the things that are being cleared anyway (in the fields being cleared, that the tools in the
+    /// backpack break) something the way can go through, at the cost of clearing them, instead of walls.
+    /// Not while it's on its way to stop: then nothing more is cleared.
+    /// </summary>
+    private void OpenForClearing(Run run, Farmer player, FarmingSettings settings)
+    {
+        if (run.Leaving is not null || run.Fields.Count == 0 || !(settings.Clear || run.ClearOnly is not null))
+            return;
+        run.Scanner.OpenForClearing(obstacle =>
+        {
+            bool inField = false;
+            foreach (TileRect field in run.Fields)
+                inField |= obstacle.Overlaps(field);
+            if (!inField || run.Failed.Contains((obstacle.Tile, Job.Clear)) || Breaker(player, obstacle) is null)
+                return MineGrid.Closed;
+            // In tiles of walking: a weed is quickly cut; a tree takes a while to come down, and its stump after it.
+            return obstacle.Thing switch
+            {
+                Tree { stump.Value: true } => 2f,
+                Tree tree when tree.growthStage.Value >= Tree.treeStage => 3f,
+                _ when obstacle.AnyTool => 0.5f,
+                _ => 1f,
+            };
+        });
     }
 
     /// <summary>

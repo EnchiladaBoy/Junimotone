@@ -108,9 +108,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.13.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.13.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.13.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.13.1 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.13.1 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.13.1 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -179,7 +179,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.13.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.13.1.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -187,7 +187,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.13.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.13.1.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -521,10 +521,23 @@ changes as seldom as it can:
 4. **Fertilize**, then **plant**.
 5. **Water.**
 
-Then it looks at the place again, because one job uncovers another (a cut weed leaves ground to dig, a
-picked crop leaves soil to plant), and goes round for what's new. Last, it fetches what its own work
-dropped and is still lying there: scythed crops, and the wood, stone and fibre from clearing. It ends
-with a message saying what it did and what it left, like "Farming done: 12 harvested, 15 cleared, 8
+Inside a field it's clearing, what's in the way of the walk is cleared on the way rather than walked
+round: weeds, grass, stones, twigs, saplings and trees (it was all going anyway). So it works a
+crowded patch from the inside, one row of spots after another, where it used to stand round the outside
+and clear one layer a lap. Stumps, logs and boulders, which cover several tiles, are still walked round.
+
+A scythe isn't aimed at one tile: its swing sweeps the tiles all round the farmer, and cuts the weeds and
+grass, and reaps the ripe wheat, on every one of them. So before each swing it works out, from the game's
+own figures, which tiles that swing would reach, and it turns to swing the way that takes in nothing it
+wasn't going to cut anyway: nothing past the edge of the field, no crop that isn't due. Where no way will
+do, weeds are cut with the axe instead (it hits one tile, and costs a little energy) and grass is left,
+and the closing message says so.
+
+It picks up what its own work drops as it goes (scythed crops, and the wood, stone and fibre from
+clearing): before walking on from a spot, whatever is lying within a few steps. Then it looks at the
+place again, because one job uncovers another (a cut weed leaves ground to dig, a picked crop leaves
+soil to plant), and goes round for what's new. Last, it fetches anything its work dropped that's still
+lying there. It ends with a message saying what it did and what it left, like "Farming done: 12 harvested, 15 cleared, 8
 tilled, 20 planted, 48 watered".
 
 ### Marking fields
@@ -587,6 +600,18 @@ three ways, and it clears it there and then, once:
 - Nothing you placed, no building, fruit tree or tapped tree is touched, as ever.
 - The area isn't kept. (To clear a field you've marked without farming it, choose it in marking mode and
   click **Clear it now**.)
+- It works its way in: what's in its way is cleared as it walks through, so a patch with no way into it
+  is done in one trip from the inside, row by row, and a fence across the area is walked round once,
+  not once a row. What it breaks is picked up as it goes.
+
+**1.13.1 fixes the walking.** Up to 1.13.0 everything in the way counted as a wall, and the order of
+the spots went by the distance as the crow flies. In a crowded patch it could only stand on the ground
+round the outside: it walked a lap of the area for each layer it cleared (80 tiles for a 12 by 7 patch
+with no way in, where it now walks 30 to 36), and with a fence across the area it went round the fence
+about once a row (56 tiles; now 28 to 32). It also only picked things up at the very end, so stopping
+for low energy left everything it had broken lying on the ground. Working from inside a field also
+brought out how far a scythe's swing reaches: the first try at this fix cut weeds just past the edge of a
+field, which is why it now picks the way it swings (above).
 
 It stops for the same things the chores do, and says "Clearing ..." where they say "Farming ...".
 
@@ -617,6 +642,8 @@ with those in it is cleared and dug around them, and the closing message lists t
   backpack, the cheapest food that helps first and never one dearer than "Dearest food to eat" (300g).
   With nothing to eat, it stops below "Stop below energy" (15).
 - **The clock:** it stops at "Stop by" (midnight).
+- Before stopping for energy or the clock it picks up what its work dropped, which costs no energy (and
+  swings no tool: nothing more is cleared on the way).
 - When there's nothing left to do.
 
 Only one of the three things that walk for you runs at a time: F10 during a mine descent stops the descent,
@@ -647,10 +674,10 @@ F5 during the chores stops the chores, and either stops a [walk to someone](#wal
 Three layers, each for a different question.
 
 **The planning by itself** (`Tests/`, run by `dotnet test Tests`, and so on Linux, macOS and Windows
-before every release): 79 unit tests for the marked fields (adding, overlapping, removing, saving and
+before every release): 81 unit tests for the marked fields (adding, overlapping, removing, saving and
 reading back, damaged save text), how a field is marked (a drag in any direction, two clicks, a click
 that chooses a field, taking a corner back), the standing spots and their order (every tile in reach
-of a spot, no spot on a wall, never a longer walk than going to the nearest spot each time, the best
+of a spot, no spot on a wall, spots inside a crowded patch that's being cleared, never a longer walk than going to the nearest spot each time, the best
 possible on small fields), which tiles to dig (never outside a field, never more than the seeds,
 sprinkler reach first), which seed goes where (trellis rows), the eat-or-stop rule, and the sentence
 that says what a clearing left.
@@ -659,8 +686,8 @@ that says what a clearing left.
 without a screen, builds a patch of ground from a little map, hands over tools and seeds, marks fields
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
-that, not against the mod's own count. 86 cases, 300 checks, all passing on the Mac build
-of the game:
+that, not against the mod's own count. 90 cases, 316 checks. Up to 1.13.0 they were run on the Mac
+build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and all 316 pass:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -670,9 +697,9 @@ of the game:
 | Plant | 6 | Never more than the seeds held. Fertilizer under every seed. Seeds out of season untouched. 25 trellis seeds on a 5 by 5 patch: three rows planted, two left to walk in, every plant reachable and watered. Two kinds of seed, each in one run. Planting switched off. |
 | Water | 7 | 20 dry crops: 20 waterings, none on a tile that was already wet. A can with 3 left for 12 crops: filled at the pond and all 12 watered. The same fenced off from any water: 3 watered, then it says there's no water and finishes. Nothing to water: the can is never used. Garden pots. Crops outside any field. Watering switched off. |
 | Harvest | 10 | Every ripe crop in the backpack and none on the ground. Blueberries picked and the plants left. Wheat scythed and picked up. Wheat with no scythe: left, and it says so. A full backpack: nothing picked, nothing dropped. Flowers left, and picked. Dead crops cut away. Picked and planted again in one go. Harvest switched off. |
-| Everything | 2 | An overgrown 8 by 5 field with a tree in it ends cleared, dug, planted and watered: 40 hoe swings, 40 seeds, no wasted watering, about 73 seconds of game time and 26 to 30 tiles walked (it varies with where the tree's wood lands), where going tile by tile, one job at a time, would be 235. A ripe 6 by 4 field ends picked, fertilized, planted again and wet, walking 7 tiles where tile by tile would be 72. |
+| Everything | 2 | An overgrown 8 by 5 field with a tree in it ends cleared, dug, planted and watered: 40 hoe swings, 40 seeds, no wasted watering, about 73 seconds of game time and 26 to 30 tiles walked (it varies with where the tree's wood lands), where going tile by tile, one job at a time, would be 235. A ripe 6 by 4 field ends picked, fertilized, planted again and wet, walking 7 or 8 tiles where tile by tile would be 72. |
 | Safety | 11 | It eats when energy is low and finishes. With nothing to eat it stops, and energy never goes more than one swing under the limit. Eating switched off. The set time. While the movement keys are held it walks nowhere and uses no tool, and afterwards finishes. The farming key, Esc, a menu and being hurt each stop it within a tenth of a second. One of the game's message boxes is clicked away and the work finished; a question from the game stops it. |
-| Clear an area | 8 | Weeds, stones, twigs, grass and a tree in the area gone and their drops picked up, while the crops in it stay dry and unpicked, nothing is dug or planted with seeds in the backpack, and debris right beside the area is untouched. A boulder and a large stump with plain tools: the rest is cleared, both are left, and the message names each with the tool it needs. A chest, sprinkler, fruit tree and the rest untouched. A field marked elsewhere is not farmed. The farming key and Esc stop it. Marking the area starts it, and the area is not kept as a field. Clear it now, on a chosen field. |
+| Clear an area | 12 | Weeds, stones, twigs, grass and a tree in the area gone and their drops picked up, while the crops in it stay dry and unpicked, nothing is dug or planted with seeds in the backpack, and debris right beside the area is untouched. A boulder and a large stump with plain tools: the rest is cleared, both are left, and the message names each with the tool it needs. A chest, sprinkler, fruit tree and the rest untouched. A field marked elsewhere is not farmed. The farming key and Esc stop it. Marking the area starts it, and the area is not kept as a field. Clear it now, on a chosen field. A 12 by 7 patch with no way in: all cleared, nothing left lying, in no more than 60 tiles of walking (30 to 36 over four runs; 1.13.0 walked 80). A fence across the area: no more than 55 (28 to 32; 1.13.0 walked 56). A wall of stones: broken through (17 to 20 tiles; 1.13.0 walked 25). Running out of energy part way: it stops, and nothing it broke is left lying (1.13.0 left 4 things). |
 | Marking | 8 | What each thing a player does comes to: two clicks mark a field, one click marks nothing, Esc takes a corner back, the bar's buttons follow what is chosen (and with one corner set there is only "Take the corner back"), Done, Start farming, and the farming key while marking. |
 | Mouse | 11 | **A real pointer and real keys** on the lab's display (below): a drag in both directions, two clicks, Control held while the pointer slides, a right-click, clicks on Remove, Start farming and Done, the F10 and Esc keys, and Clear an area with a drag. |
 | Layouts | 5 | Tools, seeds and food on three different rows of the backpack (and the toolbar is back on its row afterwards). Crops walled off: left, and counted. Two patches with ten tiles between them. The greenhouse, where seeds out of season outdoors are planted. A gold hoe and can: one tile a swing. |
@@ -686,7 +713,9 @@ runs out of twelve left nothing); a missing "needs a scythe" message; and mixed 
 planted along with the player's own. A seventh was found by reading the game's code: an upgraded hoe or watering can charges
 until the tool button is let go, and the chores never let go, so with a copper or better can they would
 have stood still for ever. The case added for it fails on the build without the fix (no swing in two
-minutes) and passes with it.
+minutes) and passes with it. In 1.13.1, with the chores working from inside the fields, two cases
+caught the scythe's swing cutting weeds just outside a field (it sweeps the tiles all round the farmer);
+it now swings only the ways that keep inside, and they pass.
 
 **A real mouse.** Up to 1.11.0 the lab tested marking by calling the mod's steps directly, and that is
 how a marking mode that worked for nobody passed every check. The lab's display is a virtual one, and
@@ -825,7 +854,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.13.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.13.1.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an

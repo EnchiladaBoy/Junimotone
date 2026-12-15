@@ -239,6 +239,55 @@ public class FieldPlanTests
     }
 
     [Fact]
+    public void A_crowded_patch_is_worked_from_inside_it()
+    {
+        // A patch packed with weeds and stones, all to be cleared. The way in goes through them (each is
+        // cleared on the way), so the farmer can stand anywhere in the patch, and a spot on a weed takes
+        // care of that weed by getting onto it.
+        List<WorkTile> work = Block(0, 0, 12, 7, fromBeside: true);
+        bool InPatch(int x, int y) => x >= 0 && x < 12 && y >= 0 && y < 7;
+        FieldPlan plan = FieldPlan.Make(work, Anywhere, -1, -1, clearedOnArrival: InPatch);
+
+        Assert.Empty(plan.OutOfReach);
+        // Each tile is worked from one spot, or is the tile a spot stands on (cleared on the way in).
+        var listed = new Dictionary<(int, int), int>();
+        foreach (Station station in plan.Stations)
+        {
+            Assert.DoesNotContain((station.X, station.Y), station.Tiles);
+            foreach ((int x, int y) in station.Tiles)
+            {
+                Assert.True(FieldPlan.Steps(station.X, station.Y, x, y) == 1, $"({x},{y}) from ({station.X},{station.Y})");
+                listed[(x, y)] = listed.GetValueOrDefault((x, y)) + 1;
+            }
+        }
+        var stoodOn = plan.Stations.Select(s => (s.X, s.Y)).ToHashSet();
+        foreach (WorkTile tile in work)
+        {
+            int times = listed.GetValueOrDefault((tile.X, tile.Y));
+            Assert.True(times <= 1, $"({tile.X},{tile.Y}) is worked {times} times");
+            Assert.True(times == 1 || stoodOn.Contains((tile.X, tile.Y)), $"({tile.X},{tile.Y}) is never worked");
+        }
+
+        // Nine tiles a spot where it can: 84 tiles take 12 spots, not the 14 round the edge (and the
+        // layers inside) that standing only on open ground would need.
+        Assert.True(plan.Stations.Count <= 12, $"{plan.Stations.Count} spots");
+        Assert.True(plan.Stations.All(s => InPatch(s.X, s.Y)), "every spot is in the patch");
+        Assert.True(plan.Walk <= 40, $"{plan.Walk} tiles of walking");
+    }
+
+    [Fact]
+    public void A_spot_is_only_counted_as_clearing_its_own_tile_where_it_can_be_stood_on()
+    {
+        // The weed at (5,5) is cleared on the way in, but the farmer can't stand there (say it's on a
+        // ledge): it has to be done from beside it, like any other.
+        var work = new List<WorkTile> { new(5, 5, FromBeside: true) };
+        FieldPlan plan = FieldPlan.Make(work, (x, y) => (x, y) != (5, 5), 0, 0, clearedOnArrival: (_, _) => true);
+        Assert.Single(plan.Stations);
+        Assert.NotEqual((5, 5), (plan.Stations[0].X, plan.Stations[0].Y));
+        Assert.Equal(new[] { (5, 5) }, plan.Stations[0].Tiles);
+    }
+
+    [Fact]
     public void A_tile_listed_twice_is_worked_once()
     {
         var work = new List<WorkTile> { new(5, 5), new(5, 5), new(6, 5) };

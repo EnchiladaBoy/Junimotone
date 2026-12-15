@@ -723,6 +723,55 @@ case('Clear an area', 'Clear it now, on a field chosen on the bar', ['xsxt....',
     ('and it is still a field', marks_after('0,0,4,3')),
 ])
 
+# A patch with no way in: everything has to be cleared from where the farmer stands, working inwards,
+# not by walking round the outside again and again.
+CROWDED = ['xsxtxsxgxsxt',
+           'sxtsxxgsxtsx',
+           'txsxpxsxtxsx',
+           'xsgxsxtxsxgx',
+           'sxtxsxsxpxts',
+           'xgxsxtxsxsxg',
+           'txsxsxgxtxsx']
+case('Clear an area', 'a crowded patch is worked through, not walked round', CROWDED, Clear='0,0,12,7', Give=f'{SNACK}*10', Ticks=40000, checks=[
+    ('it finishes', cleared),
+    ('the whole patch is cleared', none_left(DEBRIS)),
+    ('what it broke is picked up', nothing_dropped),
+    ('no more walking than once over the patch and back', count_is('tiles walked', lambda r: round(r['walked']), lambda n: n <= 60)),
+])
+case('Clear an area', 'stopping for energy picks up what was dropped first', CROWDED, Clear='0,0,12,7', Energy=45, Ticks=40000, checks=[
+    ('it stops, and says why', stopped('Clearing stopped: energy is low')),
+    ('some of the patch is cleared', count_is('things cleared', lambda r: len(cells(r['before'], DEBRIS) - cells(r['after'], DEBRIS)), lambda n: n > 5)),
+    ('nothing it broke is left lying', nothing_dropped),
+])
+# A fence most of the way across the area, with a gap at the bottom: the halves are done one after the
+# other, not a row of each in turn with a walk round the fence between them.
+FENCED = ['xsxtfxsxt',
+          'sxtsfxtsx',
+          'txsxftxsx',
+          'xsgxfxsgx',
+          'sxtxfxtxs',
+          'xgxsfsxgx',
+          'txsx.txsx']
+case('Clear an area', 'a fence across the area is walked round once, not once a row', FENCED, Clear='0,0,9,7', Give=f'{SNACK}*10', Ticks=40000, checks=[
+    ('it finishes', cleared),
+    ('everything but the fence is cleared', none_left(DEBRIS)),
+    ('the fence is still there', still_there('f')),
+    ('what it broke is picked up', nothing_dropped),
+    ('no walking round the fence again and again', count_is('tiles walked', lambda r: round(r['walked']), lambda n: n <= 55)),
+])
+# Two clumps with a wall of stones between them: from one side to the other is through the wall.
+WALLED = ['xx..s..xx',
+          'xx..s..xx',
+          '....s....',
+          'xx..s..xx',
+          'xx..s..xx']
+case('Clear an area', 'a wall of stones is broken through, not walked round', WALLED, Clear='0,0,9,5', Margin=6, Ticks=20000, checks=[
+    ('it finishes', cleared),
+    ('the whole area is cleared', none_left(DEBRIS)),
+    ('what it broke is picked up', nothing_dropped),
+    ('no long way round', count_is('tiles walked', lambda r: round(r['walked']), lambda n: n <= 30)),
+])
+
 # --- Marking: what each thing a player does comes to (the mod's own steps; the real mouse comes after)
 BARE = ['........'] * 4
 case('Marking', 'two clicks mark a field', BARE, Mark=['click:0,0', 'click:4,2'], NoStart=True, checks=[

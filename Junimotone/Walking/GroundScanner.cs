@@ -39,6 +39,9 @@ internal sealed class GroundScanner
     /// <summary>Treat a tile as closed until a later tick (the farmer got stuck trying to walk there).</summary>
     public void Avoid(Point tile, int untilTick) => avoid[tile] = untilTick;
 
+    /// <summary>Whether a tile is being kept off for now.</summary>
+    public bool IsAvoided(Point tile) => avoid.ContainsKey(tile);
+
     /// <summary>Read the place as it is now. (The tiles to keep off for now are a separate step: <see cref="KeepOff"/>.)</summary>
     public void Read(GameLocation location, Farmer player)
     {
