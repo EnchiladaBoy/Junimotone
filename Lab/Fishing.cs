@@ -78,9 +78,16 @@ internal sealed partial class LabEntry
             if (item is not null)
                 fishingKept.Add(item);
         }
+        // The first geode a farmer ever takes from a chest is held up with a message of the game's, and
+        // the mod's cast-again loop rightly ends at a message. The test farmer has never had one, so that
+        // came up once per launch, in whichever scenario the dice chose, and cost it most of its catch.
+        player.mailReceived.Add("geodeFound");
         fishBefore = Game1.stats.FishCaught;
         fishBars = fishLanded = fishPerfect = fishTreasure = fishLost = 0;
         fishBar = null;
+        fishTimeline.Clear();
+        fishWas = "";
+        fishMessage = null;
         Game1.random = new Random(scenario.Seed * 104729 + 17);
         scenarioStart = fishLastBusy = Game1.ticks;
         phase = Phase.Running;
@@ -134,12 +141,35 @@ internal sealed partial class LabEntry
             }
         }
 
+        NoteRod(player);
         if (player.UsingTool || Game1.activeClickableMenu is not null)
             fishLastBusy = Game1.ticks;
         if (Game1.ticks - scenarioStart >= scenario.Ticks)
             FinishFishing(null);
         else if (Game1.ticks - fishLastBusy > 600)
             FinishFishing("it stopped fishing by itself");
+    }
+
+    /// <summary>What the rod and the screen were doing, written down each time it changes: the tick (from the scenario's start) and the state.</summary>
+    private readonly List<string> fishTimeline = new();
+    private string fishWas = "";
+
+    /// <summary>The first message of the game's own that came up during the scenario (a first geode held up, say), or null. The mod's cast-again loop ends at one.</summary>
+    private string? fishMessage;
+
+    private void NoteRod(Farmer player)
+    {
+        string menu = Game1.activeClickableMenu?.GetType().Name ?? "";
+        if (fishMessage is null && Game1.activeClickableMenu is DialogueBox box)
+            fishMessage = $"{box.getCurrentString()} (at tick {Game1.ticks - scenarioStart})";
+        string now = player.CurrentTool is not FishingRod rod ? "no-rod"
+            : rod.fishCaught ? (rod.showingTreasure ? "treasure" : "landed") : rod.pullingOutOfWater ? "pulling" : rod.isReeling ? "reeling" : rod.hit ? "hooked"
+            : rod.isNibbling ? "bite" : rod.isFishing ? "waiting" : rod.isTimingCast ? "meter" : rod.isCasting ? "throwing" : rod.castedButBobberStillInAir ? "flying" : "idle";
+        now += (player.UsingTool ? "" : "/free") + (player.CanMove ? "" : "/held") + (menu.Length > 0 ? $"[{menu}]" : "") + (Game1.eventUp ? "/event" : "") + (Game1.dialogueUp ? "/talk" : "");
+        if (now == fishWas || fishTimeline.Count >= 600)
+            return;
+        fishWas = now;
+        fishTimeline.Add($"{Game1.ticks - scenarioStart}:{now}");
     }
 
     private void FinishFishing(string? note)
@@ -162,15 +192,30 @@ internal sealed partial class LabEntry
             ["lost"] = fishLost,
             ["caught"] = caught,
             ["note"] = note,
+            ["message"] = fishMessage,
+            ["timeline"] = string.Join(" ", fishTimeline),
         };
         if (plan.Out.Length > 0)
             File.AppendAllText(plan.Out, JsonConvert.SerializeObject(result) + "\n");
-        Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {fishBars} bites, {fishLanded} landed ({fishPerfect} perfect, {fishTreasure} with the chest), {fishLost} lost, in {ticks} ticks{(note is null ? "" : "; " + note)}.", LogLevel.Info);
+        Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {fishBars} bites, {fishLanded} landed ({fishPerfect} perfect, {fishTreasure} with the chest), {fishLost} lost, in {ticks} ticks{(note is null ? "" : "; " + note)}{(fishMessage is null ? "" : "; the game stopped it with a message: " + fishMessage)}.", LogLevel.Info);
 
         if (Game1.activeClickableMenu is not null)
             Game1.exitActiveMenu();
         if (player.UsingTool)
             player.completelyStopAnimatingOrDoingAction();
+        // A scenario can end in the second between a catch and its chest opening. The chest's opening is
+        // queued on the rod, and left there it would open its menu a few ticks into the next scenario,
+        // undoing that one's only cast. So every rod is put back to rest.
+        foreach (Item? item in player.Items)
+        {
+            if (item is FishingRod rod)
+            {
+                rod.animations.Clear();
+                rod.resetState();
+            }
+        }
+        player.freezePause = 0;
+        Game1.dialogueUp = false;
         player.CanMove = true;
         fishBar = null;
         phase = Phase.Between;
