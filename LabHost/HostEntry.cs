@@ -46,6 +46,26 @@ internal sealed class HostPlan
     public bool CrabsWait { get; set; } = true;
 
     /// <summary>
+    /// A festival to go to ("spring13"): once a farmhand has joined and the clock has reached its opening
+    /// hour, the host walks in (the game then holds everyone at a ready check until all are there), and
+    /// starts its contest when the farmhand's lab says it's in place. Set <see cref="Season"/>,
+    /// <see cref="Day"/> and <see cref="ClockStop"/> to match.
+    /// </summary>
+    public string Festival { get; set; } = "";
+
+    /// <summary>The time of day the farm starts at (0 = six in the morning, as any day does): for a festival that opens at night.</summary>
+    public int Time { get; set; }
+
+    /// <summary>A file the farmhand's lab makes once it's standing in the festival: the signal to start the contest.</summary>
+    public string Go { get; set; } = "";
+
+    /// <summary>
+    /// The egg hunt: every this many ticks, go to the egg nearest the host and pick it up, as a rival
+    /// player would (0 = stand still). The egg goes the way any picked-up egg goes, and counts for the host.
+    /// </summary>
+    public int Take { get; set; }
+
+    /// <summary>
     /// What to do with what a new farm is strewn with (it's strewn differently every time, and now and then
     /// so that a cabin's door is walled in): "clear" takes the weeds, stones, twigs, grass, trees, stumps and
     /// boulders away, so the ways across the farm are open; "box" does that and then rings every cabin
@@ -186,16 +206,20 @@ internal sealed class HostEntry : Mod
             }
             if (plan.Farm.Length > 0)
                 PrepareFarm(plan.Farm.Equals("box", StringComparison.OrdinalIgnoreCase));
+            if (plan.Time > 0)
+                Game1.timeOfDay = plan.Time;
             ready = true;
             if (plan.Ready.Length > 0)
                 File.WriteAllText(plan.Ready, "ready");
             Monitor.Log($"Host: farm is up on {plan.Season} {plan.Day}, cabins {Game1.getFarm().buildings.Count}, taking connections.", LogLevel.Info);
         }
 
-        // The host just stands in the farmhouse and stays well.
+        // The host just stands in the farmhouse and stays well (or goes to the festival it's been told to).
         player.health = player.maxHealth;
         player.Stamina = player.MaxStamina;
-        if (Game1.activeClickableMenu is not null && Game1.activeClickableMenu is not TitleMenu)
+        if (plan.Festival.Length > 0)
+            HoldFestival();
+        else if (Game1.activeClickableMenu is not null && Game1.activeClickableMenu is not TitleMenu)
             Game1.exitActiveMenu();
         // The day waits for the farmhand, and never ends.
         if (Game1.otherFarmers.Count == 0)
@@ -257,6 +281,78 @@ internal sealed class HostEntry : Mod
                 placed++;
             }
             Monitor.Log($"Host: floor {mine.mineLevel} (must kill: {mine.mustKillAllMonstersToAdvance()}) now has {placed} {name}s, waiting: {plan.CrabsWait}; the farmhand is at {at}.", LogLevel.Info);
+        }
+    }
+
+    private bool festivalEntered, festivalStarted;
+    private int festivalGoSeen, festivalLastTake, festivalTaken;
+
+    /// <summary>Go to the festival with the farmhand, start its contest, click through what's said, and (in an egg hunt) take eggs as a rival would.</summary>
+    private void HoldFestival()
+    {
+        Event? fest = Game1.CurrentEvent is { isFestival: true } ev ? ev : null;
+        if (fest is null)
+        {
+            if (festivalEntered || Game1.activeClickableMenu is ReadyCheckDialog)
+                return;
+            if (!Event.tryToLoadFestivalData(plan.Festival, out _, out _, out string place, out int start, out _))
+                throw new InvalidOperationException($"The game has no festival '{plan.Festival}'");
+            if (Game1.timeOfDay < start || Game1.getOnlineFarmers().Count < 2 || !Context.IsPlayerFree || Game1.fadeToBlack)
+                return;
+            festivalEntered = true;
+            Game1.weatherIcon = 1;
+            Game1.whereIsTodaysFest = place;
+            Monitor.Log($"Host: going to the festival in {place}.", LogLevel.Info);
+            Game1.warpFarmer(place, 20, 20, 2);
+            return;
+        }
+
+        // What's said is clicked through, as a player would.
+        if (Game1.activeClickableMenu is DialogueBox box && Game1.ticks % 20 == 0 && !box.transitioning)
+            box.receiveLeftClick(0, 0);
+
+        // The contest starts when the farmhand's lab says it's standing in the festival too.
+        if (!festivalStarted && fest.playerControlSequence && plan.Go.Length > 0 && File.Exists(plan.Go))
+        {
+            if (festivalGoSeen == 0)
+                festivalGoSeen = Game1.ticks;
+            if (Game1.ticks - festivalGoSeen > 180 && Game1.activeClickableMenu is null)
+            {
+                festivalStarted = true;
+                var host = AccessTools.Field(typeof(Event), "festivalHost")?.GetValue(fest) as NPC;
+                Monitor.Log("Host: starting the contest.", LogLevel.Info);
+                fest.answerDialogueQuestion(host, "yes");
+            }
+        }
+
+        // A rival in the egg hunt: the egg nearest the farmhand, every so often.
+        if (plan.Take > 0 && fest.playerControlSequence && fest.playerControlSequenceID == "eggHunt" && fest.festivalTimer > 0
+            && fest.festivalProps.Count > 0 && Game1.ticks - festivalLastTake >= plan.Take)
+        {
+            festivalLastTake = Game1.ticks;
+            // (The egg nearest the host itself, which then stands beside it: a player going from egg to egg.)
+            FieldInfo bounds = AccessTools.Field(typeof(Prop), "boundingRect");
+            Prop? nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (Prop prop in fest.festivalProps)
+            {
+                float far = Vector2.Distance(((Rectangle)bounds.GetValue(prop)!).Center.ToVector2(), Game1.player.getStandingPosition());
+                if (far < best)
+                {
+                    best = far;
+                    nearest = prop;
+                }
+            }
+            if (nearest is null)
+                return;
+            // (What the game does when a player presses the action button on an egg.)
+            var box2 = (Rectangle)bounds.GetValue(nearest)!;
+            Game1.player.Position = new Vector2(box2.X, box2.Y + 64);
+            Game1.player.festivalScore++;
+            fest.festivalProps.Remove(nearest);
+            Game1.player.team.FestivalPropsRemoved(box2);
+            festivalTaken++;
+            Monitor.Log($"Host: took the egg at {box2.X / 64},{box2.Y / 64} ({festivalTaken} so far).", LogLevel.Info);
         }
     }
 

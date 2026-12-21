@@ -610,6 +610,25 @@ WATERING_CAN = [
 CAN_PAL = {'o': '#1b3566', 'b': '#7fb9d6', 'B': '#e3f4fb', 'd': '#4a86a8', 'h': '#a9d6ea'}
 
 
+EGG = [
+    '....oooo....',
+    '...oppppo...',
+    '..oppwpppo..',
+    '.oppwpppppo.',
+    '.oyyyyyyyyo.',
+    'oyyYyyYyyYyo',
+    'obbbbbbbbbbo',
+    'obBbbBbbBbbo',
+    'obbbbbbbbbbo',
+    'oggggggggggo',
+    '.ogGggGggGo.',
+    '.oggggggggo.',
+    '..oggggggo..',
+    '...oooooo...',
+]
+EGG_PAL = {'o': '#5a2b0c', 'p': '#ff9ec4', 'w': '#fff1f6', 'y': '#ffd447', 'Y': '#e89f1e', 'b': '#7fd0f5', 'B': '#3a8de0', 'g': '#8bd45c', 'G': '#4a9e3a'}
+
+
 def tile(content, size=28):
     """A square slot, like a pocket in a backpack, with something in the middle."""
     c = Canvas(size, size)
@@ -735,6 +754,7 @@ def main():
         'combat': sprite(SWORD, SWORD_PAL),
         'mines': sprite(PICKAXE, PICKAXE_PAL),
         'farming': sprite(WATERING_CAN, CAN_PAL),
+        'festival': sprite(EGG, EGG_PAL),
         'people': sprite(BIG_HEART, HEART_PAL),
         'coop': pair(),
         'auto': sprite(KEY, KEY_PAL),

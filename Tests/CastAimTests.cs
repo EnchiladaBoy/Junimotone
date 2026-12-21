@@ -138,4 +138,75 @@ public class CastAimTests
         CastChoice cast = CastAim.BestDirection(Standing, Left, 3, Tiles((_, _) => 0));
         Assert.Equal(new CastChoice(Left, 1f, 0), cast);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void QuickestPower_WaterTwoTilesOut_IsNoPowerAtAll(int added)
+    {
+        // The shortest cast there is lands two tiles out, whatever the Fishing level: no need to wait for the meter.
+        CastChoice cast = CastAim.QuickestPower(Standing, Right, added, Tiles((x, _) => x >= 11 ? 1 : 0));
+        Assert.Equal(new CastChoice(Right, 0f, 1), cast);
+        Assert.Equal(12, TileX(CastAim.Landing(Standing, Right, 0f, added)));
+    }
+
+    [Fact]
+    public void QuickestPower_WaterFurtherOut_IsJustEnoughToReachIt()
+    {
+        // Dry land for three tiles, then water: the least power that clears the bank, half a step either way.
+        CastChoice cast = CastAim.QuickestPower(Standing, Right, 3, Tiles((x, _) => x >= 14 ? 1 : 0));
+        Assert.Equal(1, cast.Score);
+        Assert.Equal(14, TileX(CastAim.Landing(Standing, Right, cast.Power - CastAim.PowerPerTick / 2f, 3)));
+        Assert.Equal(13, TileX(CastAim.Landing(Standing, Right, cast.Power - 0.01f - CastAim.PowerPerTick / 2f, 3)));
+        // The best-water cast from here would be full power: this one is much shorter.
+        Assert.True(cast.Power < CastAim.BestPower(Standing, Right, 3, Tiles((x, _) => x >= 14 ? 1 : 0)).Power - 0.3f);
+    }
+
+    [Fact]
+    public void QuickestPower_ShallowWaterNear_IsTakenOverDeepWaterFar()
+    {
+        CastChoice cast = CastAim.QuickestPower(Standing, Right, 3, Tiles((x, _) => x >= 15 ? 5 : x >= 12 ? 1 : 0));
+        Assert.Equal(0f, cast.Power);
+        Assert.Equal(1, cast.Score);
+    }
+
+    [Fact]
+    public void QuickestPower_NoWater_IsAnOrdinaryFullPowerCast()
+    {
+        Assert.Equal(new CastChoice(Up, 1f, 0), CastAim.QuickestPower(Standing, Up, 3, Tiles((_, _) => 0)));
+    }
+
+    [Fact]
+    public void QuickestPower_WaterOnlyOneTileWideRightBeside_CantBeReached()
+    {
+        // One tile of water next to the bank: every cast, the shortest included, flies over it.
+        CastChoice cast = CastAim.QuickestPower(Standing, Right, 0, Tiles((x, _) => x == 11 ? 1 : 0));
+        Assert.Equal(0, cast.Score);
+    }
+
+    [Fact]
+    public void QuickestDirection_KeepsYourFacing_WhenWaterIsAsNearAsAnyOtherWay()
+    {
+        Func<Vec, int> waterAllRound = Tiles((x, y) => Math.Abs(x - 10) >= 2 || Math.Abs(y - 10) >= 2 ? 1 : 0);
+        foreach (int facing in new[] { Up, Right, Down, Left })
+            Assert.Equal(new CastChoice(facing, 0f, 1), CastAim.QuickestDirection(Standing, facing, 0, waterAllRound));
+    }
+
+    [Fact]
+    public void QuickestDirection_TurnsToNearerWater()
+    {
+        // Water four tiles off the way you face, and two tiles off to the left.
+        Func<Vec, int> water = Tiles((x, y) => (y == 10 && x >= 14) || (y == 10 && x <= 8) ? 1 : 0);
+        CastChoice cast = CastAim.QuickestDirection(Standing, Right, 3, water);
+        Assert.Equal(Left, cast.Direction);
+        Assert.Equal(0f, cast.Power);
+    }
+
+    [Fact]
+    public void QuickestDirection_TurnsToTheOnlyWater_AndLeavesYouAsYouAreWithNone()
+    {
+        Func<Vec, int> below = Tiles((_, y) => y >= 12 ? 1 : 0);
+        Assert.Equal(Down, CastAim.QuickestDirection(Standing, Up, 0, below).Direction);
+        Assert.Equal(new CastChoice(Left, 1f, 0), CastAim.QuickestDirection(Standing, Left, 3, Tiles((_, _) => 0)));
+    }
 }

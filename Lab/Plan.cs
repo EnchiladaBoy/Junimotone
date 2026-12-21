@@ -132,6 +132,48 @@ internal sealed class Scenario
     /// <summary>Farming: build the plot on ground that can't be dug (to see that it's never hoed).</summary>
     public bool Undiggable { get; set; }
 
+    /// <summary>Festival: which one, by the game's name for it ("spring13" the Egg Festival, "fall16" the fair, "fall27" Spirit's Eve, "winter8" the Festival of Ice).</summary>
+    public string Festival { get; set; } = "";
+
+    /// <summary>Festival: the year it's held in (Spirit's Eve hides a different prize in even years).</summary>
+    public int Year { get; set; } = 1;
+
+    /// <summary>Festival: start its main event, as saying yes to the host does (the egg hunt, the ice-fishing contest).</summary>
+    public bool Main { get; set; }
+
+    /// <summary>
+    /// Festival: play one of the Stardew Valley Fair's games, started the way its booth starts it:
+    /// "fishing" (the fishing booth, once), or "strength:20" (the strength test, twenty times over).
+    /// </summary>
+    public string Game { get; set; } = "";
+
+    /// <summary>Festival: after the contest, let the festival run on to its end (the winner is announced and the prize handed over).</summary>
+    public bool After { get; set; }
+
+    /// <summary>Festival: where to put the farmer before anything starts, as "x,y" (the maze from somewhere other than the entrance).</summary>
+    public string StandAt { get; set; } = "";
+
+    /// <summary>The game's Zoom Level and UI Scale options for this scenario (0 = 1, the lab's usual). A bar on screen is drawn at one and the world at the other.</summary>
+    public float Zoom { get; set; }
+
+    /// <inheritdoc cref="Zoom"/>
+    public float UiScale { get; set; }
+
+    /// <summary>
+    /// Festival: keep the test save's "Fish bite fast" switch on (a bite half a second after every cast). Off
+    /// by default: a contest is measured with the game's own wait for a bite, which is most of its two minutes.
+    /// </summary>
+    public bool FastBites { get; set; }
+
+    /// <summary>Festival: the farmer's Fishing level for the contest (-1 = as it is: 10 in the test save). A beginner's bar is small.</summary>
+    public int FishingLevel { get; set; } = -1;
+
+    /// <summary>Festival: run this scenario at the game's real speed, every frame drawn, whatever the plan's speed is.</summary>
+    public bool RealTime { get; set; }
+
+    /// <summary>Festival: write down what the festival is made of (its script, who stands where, the props) and do nothing else.</summary>
+    public bool Dump { get; set; }
+
     /// <summary>Walk: who to walk to (the game's name for a villager).</summary>
     public string Target { get; set; } = "";
 

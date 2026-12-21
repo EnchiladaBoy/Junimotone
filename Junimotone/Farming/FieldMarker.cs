@@ -243,7 +243,8 @@ internal sealed class FieldMarker
         // A click on the bar is for the bar, never for the ground behind it.
         if (e.Button == SButton.MouseLeft)
         {
-            Vector2 at = e.Cursor.GetScaledScreenPixels();
+            // (The bar is drawn in the interface's pixels, which aren't the world's when Zoom and UI Scale differ.)
+            var at = new Vector2(Game1.getMouseX(ui_scale: true), Game1.getMouseY(ui_scale: true));
             Bar bar = Layout(state);
             if (bar.Panel.Contains((int)at.X, (int)at.Y))
             {

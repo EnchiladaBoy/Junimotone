@@ -15,6 +15,7 @@ internal static class TestPages
         Addons.AddTab(new AddonTab("test-fishing", "Fishing tests", "(O)166", title => !title && TestSave.IsActive, Fishing));
         Addons.AddTab(new AddonTab("test-combat", "Combat tests", "(O)766", title => !title && TestSave.IsActive, Combat));
         Addons.AddTab(new AddonTab("test-farming", "Farming tests", "(O)472", title => !title && TestSave.IsActive, Farming));
+        Addons.AddTab(new AddonTab("test-festivals", "Festival tests", "(O)176", title => !title && TestSave.IsActive, Festivals));
         // Anywhere else: how to get a test save.
         Addons.AddTab(new AddonTab("test", "Test save", "(O)166", title => title || !TestSave.IsActive, page =>
         {
@@ -96,6 +97,25 @@ internal static class TestPages
         }, $"Puts weeds, stones, twigs, grass, saplings and two trees on the open ground to your right. Mark a field over it (Farming tab), then press {Addons.FarmKey} with seeds in your backpack: it clears the field, digs it, plants and waters.");
         page.Button("Heal", tools.Heal, "Refill health and energy.");
         page.Note("Both plots only use ground that can be dug and has nothing on it, so stand somewhere open.");
+    }
+
+    private static void Festivals(IAddonPage page)
+    {
+        TestTools tools = TestAddon.Tools;
+
+        page.Header("Festival tests");
+        page.Note("Each button turns the calendar to the festival's day and takes you there, so the festival helper (the Festivals tab) can be tried without waiting for the date.");
+        page.Button("Hold the Egg Festival", () => { page.CloseMenu(); tools.HoldFestival("spring13"); },
+            "Spring 13, in town. Talk to Lewis and say yes to start the egg hunt: the helper hunts the eggs for you. Nine wins it.");
+        page.Button("Hold Spirit's Eve", () => { page.CloseMenu(); tools.HoldFestival("fall27", 1); },
+            "Fall 27 of year 1, in town at night. The bar at the top of the screen has a button that walks you through the maze to the Golden Pumpkin.");
+        page.Button("Hold Spirit's Eve, an even year", () => { page.CloseMenu(); tools.HoldFestival("fall27", 2); },
+            "The same in year 2, when the maze's chest is somewhere else and holds a Prize Ticket.");
+        page.Button("Hold the Festival of Ice", () => { page.CloseMenu(); tools.HoldFestival("winter8"); },
+            "Winter 8, in the forest. Talk to Lewis and say yes to start the fishing contest: the helper walks to a hole in the ice and fishes. Five fish wins it.");
+        page.Button("Hold the Stardew Valley Fair", () => { page.CloseMenu(); tools.HoldFestival("fall16"); },
+            "Fall 16, in town, with at least 1,000g in your pocket. The fishing booth (50g a play) is in the bottom left of the square, and the strength test at its far right: start either as usual and the helper plays it.");
+        page.Note("A festival ends the way it always does: the game sends you home that evening. The date stays where the button put it.");
     }
 
     private static void Combat(IAddonPage page)

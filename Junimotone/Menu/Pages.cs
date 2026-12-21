@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Core;
 using Junimotone.Farming;
+using Junimotone.Festivals;
 using Junimotone.Mining;
 using Junimotone.People;
 using Junimotone.Walking;
@@ -89,6 +90,7 @@ internal static class Pages
             new("combat", "Combat", (b, p) => ItemTab(b, p, "(W)4"), Combat),
             new("mining", "Mining", (b, p) => ItemTab(b, p, "(T)Pickaxe"), Mine),
             new("farming", "Farming", (b, p) => ItemTab(b, p, "(T)WateringCan"), Farm),
+            new("festivals", "Festivals", (b, p) => ItemTab(b, p, "(O)373"), Festivals),
         };
         // The list of where everyone is needs a farm to be loaded.
         if (!titleMode)
@@ -416,6 +418,64 @@ internal static class Pages
         page.Add(new SliderRow("Stop by", 12, 26, 1, () => f.StopByTime <= 0 ? 26 : Math.Clamp(f.StopByTime / 100, 12, 25), v => { f.StopByTime = v >= 26 ? 0 : v * 100; Changed(); }, ClockLabel),
             "It stops when the clock gets to this time. Default midnight.");
         page.Note("It also stops if you're hurt, if you leave, and when there's nothing left to do.");
+    }
+
+    private static void Festivals(PageBuilder page)
+    {
+        ModConfig c = Assist.Config;
+        FestivalSettings f = c.Festivals;
+        AssistMenu menu = page.Menu;
+        void Changed() => Assist.Changed();
+
+        page.Header("Festival helper");
+        page.Note("At a festival it plays the contests for you, with the game's own buttons.");
+        if (!page.Menu.IsTitleMode)
+        {
+            if (FestivalPilot.ActiveHere)
+            {
+                page.Add(new ButtonRow("Stop playing for me", () =>
+                {
+                    FestivalPilot.Instance?.Stop();
+                    menu.Refresh();
+                }));
+            }
+            else
+            {
+                Contest offered = FestivalPilot.Instance?.OnOffer ?? Contest.None;
+                string? label = offered switch
+                {
+                    Contest.Maze => "Walk me to the maze's prize",
+                    Contest.EggHunt => "Hunt the eggs for me",
+                    Contest.IceFishing => "Fish the contest for me",
+                    _ => null,
+                };
+                if (label is not null)
+                {
+                    page.Add(new ButtonRow(label, () =>
+                    {
+                        menu.Close(playSound: false);
+                        FestivalPilot.Instance?.Start();
+                    }), "Closes this menu and starts. The same button is on the bar at the top of the screen.");
+                }
+            }
+        }
+
+        page.Header("Contests with a clock");
+        page.Note("These start by themselves the moment the contest does, because the clock is running. Esc stops one.");
+        page.Add(new CheckboxRow("Egg Festival: the egg hunt", () => f.EggHunt, v => { f.EggHunt = v; Changed(); }),
+            "When Lewis says go, it works out the order that collects the most eggs in the 52 seconds, walks it, and picks each egg up with the action button. If someone else takes an egg it was going for, it plans again.\n\nYou start the hunt yourself, by talking to Lewis. Your movement keys take over while you hold them.");
+        page.Add(new CheckboxRow("Festival of Ice: the fishing contest", () => f.IceFishing, v => { f.IceFishing = v; Changed(); }),
+            "When the contest begins it walks to the nearest hole in the ice and casts, and the fishing helper hooks, reels and casts again until the two minutes are up. Only the number of fish counts, so every cast is the shortest that reaches the water.\n\nFive fish win it. How long a fish takes to bite is the game's dice, and there's time for five or six, so it isn't won every year.\n\nEvery part of the fishing help is on for the contest, whatever the Fishing tab says, and goes back to your settings afterwards.");
+        page.Add(new CheckboxRow("Fair: the fishing booth", () => f.FairFishing, v => { f.FairFishing = v; Changed(); }),
+            "Pay at the booth as usual, and it casts, hooks and reels until the game's time is up, going for Perfect catches, which the booth pays extra star tokens for.\n\nEvery part of the fishing help is on for the game, whatever the Fishing tab says.");
+        page.Add(new CheckboxRow("Fair: the strength test", () => f.StrengthTest, v => { f.StrengthTest = v; Changed(); }),
+            "Walk up to the strength test and start it as usual. It swings the hammer at the moment that has the bar at the top when the hammer lands, which rings the bell.");
+
+        page.Header("Spirit's Eve");
+        page.Note("The maze has no clock, so it waits for you: a bar at the top of the screen has a button, and so does this tab.");
+        page.Add(new CheckboxRow("Show the bar when there's a contest to play", () => f.ShowButton, v => { f.ShowButton = v; Changed(); }),
+            "At Spirit's Eve, while the maze's chest still has its prize in it: a bar with a button that walks you through the maze (the hidden way included) to the chest and opens it. A Golden Pumpkin, or in even years a Prize Ticket.\n\nThe same bar offers to carry on with an egg hunt or a fishing contest you've stopped, or one whose switch above is off.");
+        page.Note("The Trout Derby, SquidFest and the Night Market are ordinary fishing: the Fishing tab's helper does those.");
     }
 
     private static void Controls(PageBuilder page)

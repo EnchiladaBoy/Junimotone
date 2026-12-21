@@ -306,6 +306,13 @@ internal static class RodAssist
         Point standing = who.StandingPixel;
         var from = new Vec(standing.X, standing.Y);
         int added = CastAim.AddedDistance(who.FishingLevel);
+        // In a contest that only counts the fish, the quickest cast is the best one.
+        if (ModConfig.ContestQuickCasts)
+        {
+            return anyDirection
+                ? CastAim.QuickestDirection(from, facing, added, Score)
+                : CastAim.QuickestPower(from, facing, added, Score);
+        }
         return anyDirection
             ? CastAim.BestDirection(from, facing, added, Score)
             : CastAim.BestPower(from, facing, added, Score);

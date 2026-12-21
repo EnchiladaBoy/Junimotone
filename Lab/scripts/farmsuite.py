@@ -842,6 +842,18 @@ case('Mouse', 'a real click on Start farming', BARE, Mouse=['drag:0,0,4,2', 'but
     ('the field that was dragged out is planted', all_planted('0,0,5,3')),
     ('and only that field', unchanged_outside('0,0,5,3')),
 ])
+case('Mouse', 'a real drag and a real click on Start farming, with Zoom at 75% and UI Scale at 125%', BARE, Zoom=0.75, UiScale=1.25,
+     Mouse=['drag:0,0,4,2', 'button:Start farming'], Give=f'{PARSNIP}*15', checks=[
+    ('the click started the chores', started_itself),
+    ('it finishes', done),
+    ('the field that was dragged out is planted', all_planted('0,0,5,3')),
+    ('and only that field', unchanged_outside('0,0,5,3')),
+])
+case('Mouse', 'a real click on a field, then on Remove, with Zoom at 125% and UI Scale at 80%', BARE, Zoom=1.25, UiScale=0.8,
+     fields=['0,0,3,2', '5,1,2,2'], Mouse=['click:6,2', 'button:Remove'], NoStart=True, checks=[
+    ('the field that was chosen is gone, the other is left', marks_are('0,0,3,2')),
+    ('the click on the button marked nothing on the ground behind the bar', marking_on),
+])
 case('Mouse', 'a real click on Done', BARE, Mouse=['drag:0,0,4,2', 'button:Done'], NoStart=True, checks=[
     ('marking mode is over', marking_over),
     ('the field is kept', marks_are('0,0,5,3')),

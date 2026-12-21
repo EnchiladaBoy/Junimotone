@@ -562,9 +562,13 @@ internal sealed class AssistMenu : IClickableMenu
 
         Game1.drawDialogueBox(xPositionOnScreen, yPositionOnScreen, width, height, speaker: false, drawOnlyBox: true);
 
-        // Title on a scroll, in the empty space right of the tabs.
-        int titleCenter = xPositionOnScreen + 64 * (pages.Count + 1) + (width - 64 * (pages.Count + 1) - 64) / 2 + 16;
-        SpriteText.drawStringWithScrollCenteredAt(b, Title, titleCenter, yPositionOnScreen + 4);
+        // Title on a scroll, in the empty space right of the tabs; or, when the tabs leave no room for it
+        // (an add-on has added several), above them, if the screen has room there.
+        int room = width - 64 * (pages.Count + 1) - 64;
+        if (room >= SpriteText.getWidthOfString(Title) + 64)
+            SpriteText.drawStringWithScrollCenteredAt(b, Title, xPositionOnScreen + 64 * (pages.Count + 1) + room / 2 + 16, yPositionOnScreen + 4);
+        else if (yPositionOnScreen >= 72)
+            SpriteText.drawStringWithScrollCenteredAt(b, Title, xPositionOnScreen + width / 2, yPositionOnScreen - 60);
 
         b.End();
         b.Begin(SpriteSortMode.FrontToBack, BlendState.AlphaBlend, SamplerState.PointClamp);

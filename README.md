@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A wind-up helper for Stardew Valley.</b><br>
-  It fishes, fights, farms, climbs down the mines and walks you to people by pressing the game's own buttons for you.<br>
+  It fishes, fights, farms, climbs down the mines, walks you to people and plays the festival contests by pressing the game's own buttons for you.<br>
   It never sets your health, money or damage.
 </p>
 
@@ -72,8 +72,17 @@ the same buttons you would press, at the right moments:
       <b>Where everyone is, and a walk to them</b> &nbsp;<kbd>F6</kbd><br>
       A list of every villager and every other player with the place they're in and where they're walking to.
       Click <b>Go</b> on someone's line and it walks you to them: along the roads, through the doors, and up
-      to where they stand, following them if they move on. The mine descent, the farm chores and this walk
-      are the three parts of the mod that walk for you.
+      to where they stand, following them if they move on.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/icon-festival.png" width="56" alt=""></td>
+    <td>
+      <b>Festival helper</b><br>
+      At a festival it plays the contests: it hunts the eggs at the Egg Festival, fishes the Festival of
+      Ice's contest, plays the fair's fishing booth and rings the bell at its strength test, and walks
+      you through the Spirit's Eve maze to the chest. The ones with a clock start by themselves the
+      moment the contest does; the maze starts from a button.
     </td>
   </tr>
   <tr>
@@ -108,9 +117,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.13.1 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.13.1 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.13.1 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.14.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.14.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.14.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -179,7 +188,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.13.1.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.14.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -187,7 +196,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.13.1.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.14.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -228,12 +237,13 @@ saves. The keys and every setting are the same.
 | Combat (sword) | Combat assist (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: lock range and lock angle. |
 | Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): whether to go straight down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
 | Farming (watering can) | Start/stop button, Mark a field, Clear an area, and everything in [Farm chores](#farm-chores): which jobs to do, flowers, fertilizer, and the eating and stopping rules. |
+| Festivals (golden pumpkin) | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
 | People (heart) | In game only. The list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
 | Controls (gamepad) | The six keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
-In a test save the add-on's tools get a tab each (Fishing tests, Combat tests, Farming tests) instead of
-the one Test save tab.
+In a test save the add-on's tools get a tab each (Fishing tests, Combat tests, Farming tests, Festival
+tests) instead of the one Test save tab.
 
 ### Fishing
 
@@ -686,8 +696,9 @@ that says what a clearing left.
 without a screen, builds a patch of ground from a little map, hands over tools and seeds, marks fields
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
-that, not against the mod's own count. 90 cases, 316 checks. Up to 1.13.0 they were run on the Mac
-build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and all 316 pass:
+that, not against the mod's own count. 92 cases, 322 checks. Up to 1.13.0 they were run on the Mac
+build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab) and 1.14.0 on the Mac
+build again, and all 322 pass:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -701,7 +712,7 @@ build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), a
 | Safety | 11 | It eats when energy is low and finishes. With nothing to eat it stops, and energy never goes more than one swing under the limit. Eating switched off. The set time. While the movement keys are held it walks nowhere and uses no tool, and afterwards finishes. The farming key, Esc, a menu and being hurt each stop it within a tenth of a second. One of the game's message boxes is clicked away and the work finished; a question from the game stops it. |
 | Clear an area | 12 | Weeds, stones, twigs, grass and a tree in the area gone and their drops picked up, while the crops in it stay dry and unpicked, nothing is dug or planted with seeds in the backpack, and debris right beside the area is untouched. A boulder and a large stump with plain tools: the rest is cleared, both are left, and the message names each with the tool it needs. A chest, sprinkler, fruit tree and the rest untouched. A field marked elsewhere is not farmed. The farming key and Esc stop it. Marking the area starts it, and the area is not kept as a field. Clear it now, on a chosen field. A 12 by 7 patch with no way in: all cleared, nothing left lying, in no more than 60 tiles of walking (30 to 36 over four runs; 1.13.0 walked 80). A fence across the area: no more than 55 (28 to 32; 1.13.0 walked 56). A wall of stones: broken through (17 to 20 tiles; 1.13.0 walked 25). Running out of energy part way: it stops, and nothing it broke is left lying (1.13.0 left 4 things). |
 | Marking | 8 | What each thing a player does comes to: two clicks mark a field, one click marks nothing, Esc takes a corner back, the bar's buttons follow what is chosen (and with one corner set there is only "Take the corner back"), Done, Start farming, and the farming key while marking. |
-| Mouse | 11 | **A real pointer and real keys** on the lab's display (below): a drag in both directions, two clicks, Control held while the pointer slides, a right-click, clicks on Remove, Start farming and Done, the F10 and Esc keys, and Clear an area with a drag. |
+| Mouse | 13 | **A real pointer and real keys** on the lab's display (below): a drag in both directions, two clicks, Control held while the pointer slides, a right-click, clicks on Remove, Start farming and Done, a drag and clicks on the bar with the game's Zoom and UI Scale set differently (new in 1.14.0: until then a click on the bar missed its button at such settings), the F10 and Esc keys, and Clear an area with a drag. |
 | Layouts | 5 | Tools, seeds and food on three different rows of the backpack (and the toolbar is back on its row afterwards). Crops walled off: left, and counted. Two patches with ten tiles between them. The greenhouse, where seeds out of season outdoors are planted. A gold hoe and can: one tile a swing. |
 
 The suite found six faults while it was being written, all fixed before this version: a trellis seed
@@ -847,6 +858,127 @@ showed that the Go buttons were first drawn without their label (the menu sorts 
 and the label was behind the button's face): no check of where the farmer ends up would have noticed.
 And the lab isn't a Mac: how it feels is for the [checklist](#in-game-test-checklist).
 
+## Festival helper
+
+<img src="assets/icon-festival.png" width="56" align="right" alt="">
+
+*New in 1.14.0.* Four of the game's festivals have a contest in them, and the helper plays each one. Like
+the rest of the mod it only presses buttons: the movement keys, the action button on an egg or on the
+maze's chest, the tool button to cast, and the one click the strength test waits for. It never sets a
+score.
+
+| Festival | What it plays | It starts |
+|---|---|---|
+| Egg Festival (spring 13) | The egg hunt | By itself, when Lewis starts the hunt |
+| Stardew Valley Fair (fall 16) | The fishing booth, and the strength test | By itself, when you've started a game at either |
+| Spirit's Eve (fall 27) | The walk through the maze to the chest | From a button |
+| Festival of Ice (winter 8) | The ice-fishing contest | By itself, when Lewis starts the contest |
+
+The ones with a clock start by themselves because the clock is already running; each has a switch on the
+**Festivals** tab (F7) if you'd rather play it yourself. You still do the talking: you go to the festival,
+talk to Lewis and say yes, or pay at the booth, as always.
+
+- **The egg hunt.** As the hunt begins it measures the walk from every egg to every other, and then keeps
+  choosing the order that collects the most eggs in the time that's left. It walks that order and picks
+  each egg up with the action button, any other egg it passes within reach included. When an egg goes
+  (someone else took it) it works the order out again. In co-op it leaves to another player the eggs
+  they're close to and nearer than you are, and looks again every second or so as they move.
+- **The ice-fishing contest.** It walks to the nearest hole in the ice, in the part of the lake where the
+  game counts a catch, and casts. From there the [fishing helper](#fishing) does what it always does:
+  hooks, reels and casts again until the two minutes are up. Every part of the fishing help is on for the
+  contest, whatever the Fishing tab says. Only the number of fish counts here, so each cast is the
+  shortest that reaches the water (the meter has less far to climb and the bobber less far to fly), and
+  the next one follows the moment the rod is free. Five fish win, and how long a fish takes to bite is
+  the game's dice: see [the odds](#the-fishing-contests-odds).
+- **The fair's fishing booth.** The same, standing where the booth puts you: a cast the moment the rod
+  is free, and the fishing helper for the rest. The booth pays for bigger fish and for Perfect catches,
+  so here the casts are the fishing helper's usual ones, to the best water in reach.
+- **The fair's strength test.** The bar there bounces between empty and full, and the hammer comes down
+  a fixed moment after you click. It reads the bar each frame and clicks on the one from which the
+  hammer lands at the top.
+- **The Spirit's Eve maze.** While the chest still has its prize, a bar at the top of the screen says so,
+  with a button: **Walk me to it**. Click it (or the same button on the Festivals tab) and it walks the
+  whole way, the hidden passage at the end included, and opens the chest with the action button. In odd
+  years that's the Golden Pumpkin; in even years the chest is somewhere else in the maze and holds a
+  Prize Ticket.
+
+**Stopping** is as everywhere else in the mod. Your own movement keys win while you hold them, and it
+carries on a second after you let go. Esc stops it, and so does opening a menu. Once stopped it stays
+stopped: the bar at the top then offers a button (**Hunt for me**, **Fish for me**) to take it up again.
+The bar can be switched off on the Festivals tab, which has the same buttons.
+
+**What it leaves alone.** The fair's slingshot booth and its wheel aren't played. The Trout Derby,
+SquidFest and the Night Market have no contest to start: they're ordinary fishing, and the fishing helper
+works there as it does anywhere.
+
+### How the festivals were tested
+
+`Lab/scripts/fest-suite.sh` runs it in the real game. The lab turns the calendar to the festival's day,
+walks the farmer in, starts the contest the way saying yes to Lewis does (or pays at the booth), and
+leaves the playing to the mod. The checks go by the game's own count (eggs, fish, star tokens), by what's
+in the backpack afterwards and by what Lewis says, not by anything the mod says about itself. 45 cases,
+148 checks, all passing on the build that's published:
+
+| | Cases | What's checked |
+|---|---|---|
+| Egg hunt | 12 | It collects 18 of the 32 eggs in year 1 and 21 in year 2, where nine win, at eight times speed and at the game's real speed, and every egg the game counted is one it picked up with the action button. Played to the end of the festival: Lewis names the farmer, the Straw Hat is in the backpack, and the game has the hunt marked as won. With a rival it can't see taking an egg every four seconds (14 of them), it plans again each time and still collects 11. Switched off, the farmer never moves. Started by the bar's button, by a real click on it, and by a real click with Zoom at 75% and UI Scale at 125%. Esc stops it for the rest of the hunt, a menu stops it, and the movement keys take over and give it back (17 eggs, with three seconds of the hunt spent steering). |
+| Maze | 11 | To the Golden Pumpkin in year 1 (153 tiles, half a minute) and to the Prize Ticket in year 2, in another part of the maze (236 tiles). It waits to be asked. A real click starts it, at two settings of Zoom and UI Scale. From the middle of the festival. From a part of town the festival has shut off, it says there's no way and doesn't move. Esc stops it and the button starts it again; the movement keys; a menu. |
+| Ice fishing | 8 | The contest with the game's own wait for a bite, as a farmer at Fishing level 10 and as one who has never fished. With fish that bite at once (a test save's switch), ten or more: no fish lost and no time lost between them. Played to the end: Lewis names the farmer, the game marks the contest won and the prize is handed over. In year 2. With the fishing helper switched off on the Fishing tab: the contest switches it on for itself and gives it back afterwards. Switched off: no cast is made. Esc. |
+| Fair | 8 | The fishing booth with the game's own bite times, with fish that bite at once (8 fish, all Perfect), with the fishing helper switched off, as someone who has never fished, and switched off (50g paid, no fish). The strength test: the bell rings 30 times out of 30, and 6 out of 6 at the game's real speed, for a star token each; switched off, nobody swings. |
+| Co-op | 6 | As a farmhand, on a farm whose host has no mods. The egg hunt against another player who goes from egg to egg, taking one every five seconds: 16 to their 11, the eggs they were nearer left to them, and Lewis names the farmhand. The hunt with another player who just stands there: 18, the eggs around them included. The ice contest, the maze to the Golden Pumpkin, the strength test (6 of 6) and the fishing booth. |
+
+The unit tests cover the parts with no game in them: the order to collect eggs in (`Tests/StopOrderTests.cs`:
+it matches trying every order on small fields, and is never worse than nearest-first on large ones), the
+strength test's timing (`Tests/HammerTimingTests.cs`) and the shortest cast that reaches water
+(`Tests/CastAimTests.cs`).
+
+#### The fishing contests' odds
+
+Five fish win the ice contest, and a fish takes anything from half a second to about twenty to bite: that
+part is the game's dice, and no helper changes it. So one contest says little about the next, and
+`fest-suite.sh --odds 24` plays the two fishing contests 24 times each, as a farmer who has never fished
+and as one at Fishing level 10, with the game's own bite times:
+
+| | Fishing level 0 | Fishing level 10 |
+|---|---|---|
+| Ice contest: won | 24 of 24 | 24 of 24 |
+| Ice contest: fish | 6.0 on average (5 four times, 6 fifteen times, 7 five times) | 6.5 on average (5 twice, 6 nine times, 7 thirteen times) |
+| Fishing booth: fish | 5.6 on average, 4.2 of them Perfect | 6.4 on average, 6.0 of them Perfect |
+| Fishing booth: star tokens for the 50g | 397 on average (96 to 636) | 766 on average (540 to 972) |
+
+All 48 ice contests were won, six of them with exactly the five fish it takes. That's a good chance, not
+a certainty: a year with slow bites can end on four.
+
+#### What the tests found
+
+- **The lab's fish bit too fast.** A test save makes fish bite half a second after every cast (its
+  "Fish bite fast" switch), and the lab plays in a test save. So the first runs of the ice contest showed
+  ten fish every time, while a co-op farmhand, whose game is nobody's test save, caught 5, 6 and 5: on
+  the line. The lab now holds festivals at the game's own bite times, and the contest was looked at
+  again tick by tick. Of the twelve seconds a fish took that weren't waiting for the bite, the fight is
+  the game's (eight seconds at the least), and the rest was the helper's: a cast aimed at the best water
+  in reach, and half a second's pause before it. The contest doesn't care how good the water is, so the
+  casts became the shortest that reach it and the pause went. That's about a second less per fish at
+  Fishing level 10 and up to two for a beginner, and the table above is the result.
+- **The strength test's hammer lands sooner than it looks.** The first version lost every time. The bar
+  keeps moving after the click, for nine of its steps and not the forty the animation suggests, which
+  was measured in the game (a click at 22 going down by 3 lands at 3).
+- **The fair's booth never cast a second time.** The farmer there isn't free to walk between casts,
+  which is what the keep-fishing loop waits for, so it caught one fish. The helper makes those casts itself.
+- **The town has two chests of its own.** The first walk through the maze set off for a gift box tucked
+  away on the town's map and found no way to it. The maze's chest is the plain one.
+- **A click on a bar's button missed when Zoom and UI Scale differ.** The bar is drawn in the
+  interface's pixels and the click was read in the world's. This was true of the farm chores' bar since
+  1.12.0 as well, and both are fixed and tested at two mixed settings.
+- **Another player's eggs.** Against a rival, the first version kept walking to eggs that were taken
+  before it got there. It now leaves an egg to a player who's close to it and nearer than you are, and
+  looks again every three quarters of a second.
+
+What the lab can't show: two players on one screen (each has their own helper there, which hasn't been
+run), a controller, and how it looks and feels on your own computer; those are in the
+[checklist](#in-game-test-checklist). The rival in the co-op hunt is the lab's own, moving from egg to
+egg every five seconds. A quick friend takes more than that.
+
 ## Test save (optional add-on)
 
 A separate farm for trying everything out. It comes as a second mod, **Junimotone Test Save**, which is
@@ -854,7 +986,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.13.1.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.14.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -877,8 +1009,8 @@ from the defaults.
    you within a second, and more come a couple of seconds after the last one falls. Walk back to the pond
    and they vanish, so nothing bothers you while you fish.
 
-In a test save the **F7** menu has three extra tabs, **Fishing tests** (the treasure chest), **Combat
-tests** (the slime) and **Farming tests** (the parsnip seeds):
+In a test save the **F7** menu has four extra tabs, **Fishing tests** (the treasure chest), **Combat
+tests** (the slime), **Farming tests** (the parsnip seeds) and **Festival tests** (the egg):
 
 | Fishing tests | Combat tests |
 |---|---|
@@ -904,6 +1036,13 @@ tests** (the slime) and **Farming tests** (the parsnip seeds):
 - **Heal** refills health and energy.
 
 Both plots only use ground that can be dug and has nothing on it, so stand somewhere open first.
+
+**Festival tests** holds a festival on the spot, so the [festival helper](#festival-helper) can be tried
+without waiting for the date. Each button turns the calendar to the festival's day and takes you there:
+**Hold the Egg Festival**, **Hold Spirit's Eve** (year 1, the Golden Pumpkin), **Hold Spirit's Eve, an
+even year** (year 2, where the chest is somewhere else), **Hold the Festival of Ice** and **Hold the
+Stardew Valley Fair** (with at least 1,000g in your pocket for the booth). The festival then runs as it
+always does, and the game sends you home when it ends; the date stays where the button put it.
 
 The test pond and meadow are a copy of the Secret Woods map that only exists while the test save is
 loaded: the pond is in its south-west corner, and everywhere well away from the water counts as the
@@ -1044,6 +1183,9 @@ game's normal networked actions. So:
   [Mine descent](#mine-descent)), and where villagers outside your area are (so the People list falls
   back on the schedule; see [Where everyone is](#where-everyone-is)). Fishing, the ladder rock and
   everything else are the same as for a host.
+- At a festival the helper plays for your own farmer only, with the same button presses the other
+  players make. In the egg hunt it leaves the eggs another player is close to (see
+  [Festival helper](#festival-helper)).
 - Split-screen: both local players share the same settings, but each player's tracking and decisions are
   separate.
 
@@ -1264,6 +1406,27 @@ are 100%, 99.7% and 94%.
 you about. For the rest, on a farmhand's game, `Core/DayPlan.cs` walks today's schedule (loaded with the
 game's `NPC.TryLoadSchedule`) to the current time and gives the place and whether they're between two.
 
+**Festival helper** (`Festivals/FestivalPilot.cs`) looks each tick at what the game is holding: an event
+whose `playerControlSequenceID` is `eggHunt`, `iceFishing` or `halloween`, a `FishingGame` as the
+current minigame, or a `StrengthGame` as the open menu.
+
+- The eggs are the event's `festivalProps`. `Core/StopOrder.cs` chooses the order: a beam search for the
+  most stops within a budget (the time left, as tiles of walking), over walking distances measured with
+  `Core/MineRoute.cs` from every egg, and never worse than taking the nearest each time. An egg is
+  picked up with `Game1.tryToCheckAt`, which is what the action button calls.
+- The ground is read with the same scanner the walk to a person uses (`Walking/GroundScanner.cs`), with
+  the tiles of villagers, other players and props asked of the game afresh at each look, and the outer
+  ring of the map closed (stepping off the edge is how the game asks whether to leave the festival).
+- The strength test's bar is `StrengthGame.power`, moving by `changeSpeed` each update.
+  `Core/HammerTiming.cs` says where it will be nine moves on, turns at the ends included, and the click
+  (`receiveLeftClick`) is made when that's 99 or more.
+- The fishing contests set a switch that turns every part of the fishing help on, and the ice contest
+  a second one that makes `Core/CastAim.cs` choose the lowest power that lands in water
+  (`QuickestPower`) and not the best water in reach. The casts are `Farmer.BeginUsingTool`, after
+  asking the event's own `canPlayerUseTool`; at the booth, the click the booth waits for.
+- The maze's chest is the one chest in the festival's place that isn't a player's and isn't a gift box.
+  The way to it is one `MineRoute` over the whole map.
+
 ## Build and test
 
 Requires the .NET SDK (6 or later).
@@ -1281,8 +1444,9 @@ dotnet build Junimotone -c Release
 dotnet build TestSave -c Release
 
 # Unit tests for the cast choice, the keep-fishing loop, combat (hit prediction, slingshot lead, swing timing,
-# the block and swing decisions), the mine descent's rules, and the farm chores' planning (marked fields,
-# where to stand and in what order, which tiles to dig, which seed goes where)
+# the block and swing decisions), the mine descent's rules, the farm chores' planning (marked fields,
+# where to stand and in what order, which tiles to dig, which seed goes where), the routes between places,
+# the order to collect eggs in and the strength test's timing
 dotnet test Tests
 
 # The farm chores in the real game: every job, checked against the ground afterwards (needs the lab below;
@@ -1292,6 +1456,10 @@ Lab/scripts/farm-suite.sh
 # The walk to a person in the real game: where the farmer ends up, and by which places. --join runs the
 # co-op cases.
 Lab/scripts/walk-suite.sh
+
+# The festival contests in the real game: each one played, to its prize. --join runs the co-op cases,
+# --times 3 the lot three times over (fish bite when they like).
+Lab/scripts/fest-suite.sh
 
 # Installer tests: run the real setup scripts against fake game, Steam and settings folders
 # The Windows installer (on Windows, also try powershell.exe):
@@ -1359,7 +1527,11 @@ the lab's virtual display, and `shot:name` among them takes a picture of the scr
 `import`; both come from the system's packages (`apt-get install xdotool imagemagick`). And it walks
 (`"Kind": "walk"`, `Lab/Walking.cs`): it puts the farmer and a villager where the scenario says, starts
 the walk to them, and writes down where the farmer ends up; `walksuite.py` and `walk-suite.sh` are its
-cases and runner.
+cases and runner. And it goes to festivals (`"Kind": "festival"`, `Lab/Festival.cs`): it turns the
+calendar to the day, walks in, starts the contest by saying yes to Lewis (or pays at the fair's booth),
+and writes down the score, what Lewis said at the end, the prize and the backpack; `festsuite.py` and
+`fest-suite.sh` are its cases and runner. A scenario's `Zoom` and `UiScale` set the game's two display
+options for it, for the cases that click a button on screen.
 
 **Two-copy lab.** `LabHost/` is a third developer-only mod for the other side of a co-op game. It goes in
 a second copy of the game that has no Junimotone: it starts a co-op farm with one cabin, opens it to
@@ -1390,8 +1562,8 @@ Mac game's code but not a Mac: playing it there is the [checklist](#in-game-test
 
 ## In-game test checklist
 
-The fishing numbers are from the simulator, and the combat, mine descent, farm chores and People numbers
-from the lab: the real game with real monsters, but run without a screen and with nobody at the controls. The
+The fishing numbers are from the simulator, and the combat, mine descent, farm chores, People and festival
+numbers from the lab: the real game with real monsters, but run without a screen and with nobody at the controls. The
 aiming, casting, hooking and keep-fishing help have run in the lab too, on the Mac build of the game
 (see [Build and test](#build-and-test)); the menu has only been checked against the game's code (and
 every patch applied to the real game DLL, the Windows one and the Mac one). The installers are tested
@@ -1494,6 +1666,16 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | P8 | During a walk: hold a movement key, then let go; then press Esc | You walk where you like; a second after you let go it carries on; Esc ends it with "Walking stopped" |
 | P9 | Go on Sandy (in the desert) | "Can't walk to Sandy: there's no way on foot ..." and the farmer doesn't move |
 | P10 | Co-op: Go on the other player | It walks to them, wherever they are that can be walked to |
+| E1 | Test save: Festival tests > Hold the Egg Festival, then talk to Lewis and say yes | When the hunt starts the farmer sets off by itself; the bar at the top says "Hunting eggs for you" with the count; it ends with 15 or more eggs, Lewis names you and you get the Straw Hat |
+| E2 | During the hunt: hold a movement key, let go, then press Esc | You walk where you like; a second after you let go it carries on; Esc stops it, and the bar offers **Hunt for me**, which takes it up again |
+| E3 | Festival tests > Hold Spirit's Eve | The bar says "The maze has a prize at the end of it" with **Walk me to it**; click it and the farmer walks the maze (about half a minute) and opens the chest: a Golden Pumpkin |
+| E4 | Festival tests > Hold Spirit's Eve, an even year | The same, to a different part of the maze: a Prize Ticket |
+| E5 | Festival tests > Hold the Festival of Ice, then talk to Lewis and say yes (Fishing tests > Fish bite fast switched off first) | The farmer walks a step or two to a hole in the ice, makes short casts and fishes until the time is up: five to seven fish, and Lewis names you. With Fish bite fast left on: ten or more |
+| E6 | Festival tests > Hold the Stardew Valley Fair; pay 50g at the fishing booth (bottom left of the square) | It casts and fishes by itself until the booth's time is up, and star tokens are paid out |
+| E7 | The fair's strength test (far right of the square) | The hammer swings by itself, the bell rings, and you get a star token |
+| E8 | F7 > Festivals: switch a contest off, then start it | Nothing plays for you; for the hunt and the ice contest the bar offers its button |
+| E9 | Set Zoom Level and UI Scale to different values in the game's options; click **Walk me to it**, and the farm chores' **Start farming** | Each click lands on the button |
+| E10 | Co-op: the egg hunt with a friend | It collects eggs, and leaves the ones your friend is nearer to |
 
 If something's off, send the SMAPI log (`%appdata%\StardewValley\ErrorLogs\SMAPI-latest.txt` on Windows,
 `~/.config/StardewValley/ErrorLogs/SMAPI-latest.txt` on a Mac or Linux) and say

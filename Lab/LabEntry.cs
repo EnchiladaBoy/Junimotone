@@ -106,7 +106,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk || IsFestival)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -140,7 +140,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsFestival))
             KeepClear();
 
         switch (phase)
@@ -200,10 +200,15 @@ internal sealed partial class LabEntry : Mod
                     break;
                 }
                 scenario = plan.Scenarios[scenarioIndex];
+                // (The game takes these up at its next update.)
+                Game1.options.desiredBaseZoomLevel = scenario.Zoom > 0f ? scenario.Zoom : 1f;
+                Game1.options.desiredUIScale = scenario.UiScale > 0f ? scenario.UiScale : 1f;
                 Travel();
                 break;
 
             case Phase.Travelling:
+                if (IsFestival)
+                    WatchFestivalArrive();
                 if (Context.IsPlayerFree && !Game1.fadeToBlack && Game1.ticks >= waitUntil && InPlace())
                     Begin();
                 break;
@@ -252,6 +257,10 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToWalk();
         }
+        else if (IsFestival)
+        {
+            TravelToFestival();
+        }
         else if (scenario.MineLevel > 0)
         {
             if (Game1.currentLocation is not StardewValley.Locations.MineShaft shaft || shaft.mineLevel != scenario.MineLevel)
@@ -279,6 +288,8 @@ internal sealed partial class LabEntry : Mod
             return FarmingInPlace();
         if (IsWalk)
             return WalkInPlace();
+        if (IsFestival)
+            return FestivalInPlace();
         if (IsDescent)
             return DescentInPlace();
         if (scenario.MineLevel > 0)
@@ -323,6 +334,11 @@ internal sealed partial class LabEntry : Mod
         if (IsWalk)
         {
             BeginWalk();
+            return;
+        }
+        if (IsFestival)
+        {
+            BeginFestival();
             return;
         }
         ClearField(arena);
@@ -391,7 +407,8 @@ internal sealed partial class LabEntry : Mod
     {
         if (!Joined)
             Game1.currentLocation?.debris.Clear();
-        if (Game1.activeClickableMenu is not null)
+        // (A farmhand on the way into a festival is held at the game's ready check until the host is there too.)
+        if (Game1.activeClickableMenu is not null && !(Joined && Game1.activeClickableMenu is ReadyCheckDialog))
             Game1.exitActiveMenu();
         if (Game1.dialogueUp)
         {
@@ -444,6 +461,11 @@ internal sealed partial class LabEntry : Mod
         if (IsWalk)
         {
             RunWalk();
+            return;
+        }
+        if (IsFestival)
+        {
+            RunFestival();
             return;
         }
         Farmer player = Game1.player;

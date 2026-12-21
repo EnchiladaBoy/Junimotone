@@ -79,5 +79,43 @@ public static class CastAim
         return best;
     }
 
+    /// <summary>
+    /// The quickest cast in one direction that lands in water: the lowest power that does, since the meter
+    /// has less far to climb and the bobber less far to fly. For when only the number of fish counts and
+    /// not how good the water is (the Festival of Ice's contest). A score of 0 (and full power) means no
+    /// cast in this direction lands in water.
+    /// </summary>
+    /// <param name="score">0 if a landing pixel isn't fishable water, anything higher if it is.</param>
+    public static CastChoice QuickestPower(Vec standing, int direction, int addedDistance, Func<Vec, int> score)
+    {
+        for (int i = 0; i <= 100; i++)
+        {
+            float power = i / 100f;
+            // (As in BestPower: the meter moves in steps, so both sides of the plan have to land in water.)
+            int here = Math.Min(
+                score(Landing(standing, direction, MathF.Min(1f, power + PowerPerTick / 2f), addedDistance)),
+                score(Landing(standing, direction, MathF.Max(0f, power - PowerPerTick / 2f), addedDistance)));
+            if (here > 0)
+                return new CastChoice(direction, power, here);
+        }
+        return new CastChoice(direction, 1f, 0);
+    }
+
+    /// <summary>
+    /// The way to face for the quickest cast that lands in water, and its power. The way you're already
+    /// facing wins a tie; after that, a quarter turn beats turning right round.
+    /// </summary>
+    public static CastChoice QuickestDirection(Vec standing, int facing, int addedDistance, Func<Vec, int> score)
+    {
+        CastChoice best = QuickestPower(standing, facing, addedDistance, score);
+        foreach (int turn in QuarterTurnsFirst)
+        {
+            CastChoice other = QuickestPower(standing, ((facing + turn) % 4 + 4) % 4, addedDistance, score);
+            if (other.Score > 0 && (best.Score == 0 || other.Power < best.Power))
+                best = other;
+        }
+        return best;
+    }
+
     private static readonly int[] QuarterTurnsFirst = { 1, 3, 2 };
 }

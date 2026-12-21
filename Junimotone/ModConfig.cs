@@ -57,29 +57,59 @@ internal sealed class ModConfig
     /// </summary>
     public bool KeepFishing { get; set; } = true;
 
+    /// <summary>
+    /// Set while the festival helper is fishing a contest for you: every part of the fishing help is on then,
+    /// whatever the Fishing tab says (as blocking and attacking are during a mine descent).
+    /// </summary>
+    [JsonIgnore]
+    public static bool ContestFishing
+    {
+        get => contestFishing.Value;
+        set => contestFishing.Value = value;
+    }
+
+    /// <summary>(Each player on a split screen plays their own contest.)</summary>
+    private static readonly PerScreen<bool> contestFishing = new();
+
+    /// <summary>
+    /// Set while the festival helper fishes a contest where only the number of fish counts (the Festival of
+    /// Ice's): casts are then the quickest that reach water, not the ones that reach the best water.
+    /// </summary>
+    [JsonIgnore]
+    public static bool ContestQuickCasts
+    {
+        get => contestQuickCasts.Value;
+        set => contestQuickCasts.Value = value;
+    }
+
+    private static readonly PerScreen<bool> contestQuickCasts = new();
+
     /// <summary>Whether you're turned to face the best water as a cast starts right now.</summary>
     [JsonIgnore]
-    public bool AimsForYou => AutoFishing && (FishingMode == FishingMode.Auto || AimCast);
+    public bool AimsForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AimCast));
 
     /// <summary>Whether casts are released for you right now.</summary>
     [JsonIgnore]
-    public bool CastsForYou => AutoFishing && (FishingMode == FishingMode.Auto || PerfectCast);
+    public bool CastsForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || PerfectCast));
 
     /// <summary>Whether bites are hooked for you right now.</summary>
     [JsonIgnore]
-    public bool HooksForYou => AutoFishing && (FishingMode == FishingMode.Auto || AutoHook);
+    public bool HooksForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AutoHook));
 
     /// <summary>Whether the reeling minigame is played for you right now.</summary>
     [JsonIgnore]
-    public bool ReelsForYou => AutoFishing && (FishingMode == FishingMode.Auto || AutoReel);
+    public bool ReelsForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AutoReel));
 
     /// <summary>Whether fishing carries on by itself after your first cast right now.</summary>
     [JsonIgnore]
-    public bool KeepsFishing => AutoFishing && (FishingMode == FishingMode.Auto || KeepFishing);
+    public bool KeepsFishing => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || KeepFishing));
 
-    /// <summary>The treasure priority in use right now (Auto mode always puts treasure before a Perfect catch).</summary>
+    /// <summary>
+    /// The treasure priority in use right now (Auto mode always puts treasure before a Perfect catch; a
+    /// contest puts the Perfect catch first, which is what the fair's fishing booth scores).
+    /// </summary>
     [JsonIgnore]
-    public TreasureMode TreasureInUse => FishingMode == FishingMode.Auto ? TreasureMode.Always : Treasure;
+    public TreasureMode TreasureInUse => ContestFishing ? TreasureMode.KeepPerfect : FishingMode == FishingMode.Auto ? TreasureMode.Always : Treasure;
 
     /// <summary>Setting from version 1.1 and earlier, read once and replaced by <see cref="Treasure"/>.</summary>
     [Obsolete("Replaced by Treasure.")]
@@ -166,6 +196,12 @@ internal sealed class ModConfig
     public FarmingSettings Farming { get; set; } = new();
 
     /*********
+    ** Festivals
+    *********/
+    /// <summary>Which of the festivals' contests are played for you.</summary>
+    public FestivalSettings Festivals { get; set; } = new();
+
+    /*********
     ** Where everyone is
     *********/
     /// <summary>The order of the list of where everyone is.</summary>
@@ -225,6 +261,7 @@ internal sealed class ModConfig
         changed |= Clamp(Mining.EatEnergy, 5, 150, v => Mining.EatEnergy = v);
         changed |= Clamp(Mining.LeaveEnergy, 0, 100, v => Mining.LeaveEnergy = v);
         changed |= Clamp(Mining.LeaveByTime, 0, 2550, v => Mining.LeaveByTime = v);
+        Festivals ??= new FestivalSettings();
         Farming ??= new FarmingSettings();
         changed |= Clamp(Farming.FoodPriceCap, 0, 2000, v => Farming.FoodPriceCap = v);
         changed |= Clamp(Farming.EatEnergy, 5, 150, v => Farming.EatEnergy = v);
@@ -391,4 +428,23 @@ internal sealed class FarmingSettings
 
     /// <summary>Stop once the clock reaches this (2400 = midnight; 0 = never).</summary>
     public int StopByTime { get; set; } = 2400;
+}
+
+/// <summary>Settings for the festival helper.</summary>
+internal sealed class FestivalSettings
+{
+    /// <summary>Egg Festival: when the egg hunt begins, hunt the eggs for you.</summary>
+    public bool EggHunt { get; set; } = true;
+
+    /// <summary>Festival of Ice: when the fishing contest begins, walk to a hole in the ice and fish for you.</summary>
+    public bool IceFishing { get; set; } = true;
+
+    /// <summary>Stardew Valley Fair: fish the fishing booth's game for you.</summary>
+    public bool FairFishing { get; set; } = true;
+
+    /// <summary>Stardew Valley Fair: time the strength test's hammer for you.</summary>
+    public bool StrengthTest { get; set; } = true;
+
+    /// <summary>Show a bar with a button when there's a contest the helper could play and isn't (the maze at Spirit's Eve, or one you stopped).</summary>
+    public bool ShowButton { get; set; } = true;
 }

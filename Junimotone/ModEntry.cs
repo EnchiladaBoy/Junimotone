@@ -4,6 +4,7 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Junimotone.Combat;
 using Junimotone.Farming;
+using Junimotone.Festivals;
 using Junimotone.Walking;
 using Junimotone.Fishing;
 using Junimotone.Menu;
@@ -24,6 +25,7 @@ internal sealed class ModEntry : Mod
     private FarmPilot farmPilot = null!;
     private FieldMarker fieldMarker = null!;
     private WalkPilot walkPilot = null!;
+    private FestivalPilot festivalPilot = null!;
 
     /// <summary>The tick a key-binding row took a button (so that press doesn't also trigger a hotkey).</summary>
     private int bindingTick = -1;
@@ -83,6 +85,11 @@ internal sealed class ModEntry : Mod
         helper.Events.Display.RenderedWorld += (_, e) => fieldMarker.DrawWorld(e.SpriteBatch);
         helper.Events.Display.RenderedHud += (_, e) => fieldMarker.DrawHud(e.SpriteBatch);
 
+        // The festivals' contests.
+        festivalPilot = new FestivalPilot(helper, () => config, Monitor);
+        helper.Events.GameLoop.UpdateTicking += (_, _) => festivalPilot.Update();
+        helper.Events.Display.RenderedHud += (_, e) => festivalPilot.DrawHud(e.SpriteBatch);
+
         // The walk to someone picked on the People list.
         walkPilot = new WalkPilot(Monitor);
         helper.Events.GameLoop.UpdateTicking += (_, _) => walkPilot.Update();
@@ -111,7 +118,7 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
         helper.Events.GameLoop.SaveLoaded += (_, _) => People.Whereabouts.Remember();
         helper.Events.GameLoop.DayStarted += (_, _) => People.Whereabouts.Remember();
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); walkPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); walkPilot.Reset(); festivalPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
         helper.Events.Display.RenderedActiveMenu += OnRenderedActiveMenu;
     }
 
@@ -122,6 +129,9 @@ internal sealed class ModEntry : Mod
     {
         // Marking fields: the clicks and Esc are the marker's.
         if (fieldMarker.OnButtonPressed(e))
+            return;
+        // A click on the festival helper's button.
+        if (festivalPilot.OnButtonPressed(e))
             return;
 
         // A key-binding row is waiting: it gets the button, and the game doesn't.

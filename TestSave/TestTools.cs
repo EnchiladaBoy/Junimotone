@@ -172,6 +172,72 @@ internal sealed class TestTools
         return Game1.currentLocation.characters.RemoveWhere(npc => npc is Monster);
     }
 
+    /// <summary>The festivals with a contest in them, by the game's name for each.</summary>
+    public static readonly (string Id, string Name)[] Festivals =
+    {
+        ("spring13", "Egg Festival"),
+        ("fall16", "Stardew Valley Fair"),
+        ("fall27", "Spirit's Eve"),
+        ("winter8", "Festival of Ice"),
+    };
+
+    /// <summary>
+    /// Hold a festival now: the calendar is turned to its day and the clock to its opening hour, and the
+    /// farmer is sent to where it's held, which is what starts it. Returns false (with a message) if it can't.
+    /// </summary>
+    /// <param name="year">The year to hold it in (0 = leave the year as it is). Spirit's Eve hides a different prize in even years.</param>
+    public bool HoldFestival(string id, int year = 0)
+    {
+        if (!TestSave.IsActive)
+            return false;
+        if (Game1.eventUp || Game1.CurrentEvent is not null)
+        {
+            Game1.addHUDMessage(new HUDMessage("Something is going on here already: leave it first") { noIcon = true });
+            return false;
+        }
+        int split = 0;
+        while (split < id.Length && char.IsLetter(id[split]))
+            split++;
+        if (!Enum.TryParse(id.Substring(0, split), ignoreCase: true, out Season season) || !int.TryParse(id.Substring(split), out int day)
+            || !Event.tryToLoadFestivalData(id, out _, out _, out string place, out int start, out int end))
+        {
+            Game1.addHUDMessage(new HUDMessage($"The game has no festival '{id}'") { noIcon = true });
+            return false;
+        }
+
+        Game1.season = season;
+        Game1.dayOfMonth = day;
+        if (year > 0)
+            Game1.year = year;
+        Game1.timeOfDay = start + 10 < end ? start + 10 : start;
+        Game1.gameTimeInterval = 0;
+        Game1.isRaining = false;
+        Game1.isLightning = false;
+        Game1.isSnowing = false;
+        Game1.isDebrisWeather = false;
+        Game1.isGreenRain = false;
+        Game1.weatherIcon = 1;
+        Game1.whereIsTodaysFest = place;
+        Game1.setGraphicsForSeason();
+        // The fair's booths cost money, and a contest is no time to be tired.
+        if (Game1.player.Money < 1000)
+            Game1.player.Money = 1000;
+        Game1.player.health = Game1.player.maxHealth;
+        Game1.player.Stamina = Game1.player.MaxStamina;
+
+        // Walking in is what starts a festival, so from where it's held it's out and back in.
+        if (Game1.currentLocation?.Name == place)
+        {
+            LocationRequest away = Game1.getLocationRequest("Farm");
+            away.OnWarp += () => Game1.warpFarmer(place, 20, 20, 2);
+            Point door = Game1.getFarm().GetMainFarmHouseEntry();
+            Game1.warpFarmer(away, door.X, door.Y + 2, 2);
+        }
+        else
+            Game1.warpFarmer(place, 20, 20, 2);
+        return true;
+    }
+
     public void GoToFarm()
     {
         if (!TestSave.IsActive)
