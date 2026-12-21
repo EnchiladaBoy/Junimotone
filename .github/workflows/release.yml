@@ -36,8 +36,12 @@ jobs:
         include:
           - name: Linux
             os: ubuntu-latest
+          # An Intel Mac, on purpose. "macos-latest" is an Apple Silicon one, and GitHub is short of those:
+          # a job that no runner takes within fifteen minutes is dropped ("The job was not acquired by
+          # Runner of type hosted"), which stopped 1.13.0 once and 1.14.0 twice. Nothing tested here
+          # depends on the processor: it's the same macOS, with the same bash 3.2 and BSD tools.
           - name: macOS
-            os: macos-latest
+            os: macos-26-intel
           - name: Windows
             os: windows-latest
     runs-on: ${{ matrix.os }}
