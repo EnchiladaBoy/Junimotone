@@ -36,6 +36,8 @@ internal sealed partial class LabEntry
     private readonly List<string> floorTimes = new();
     private readonly List<string> descentLog = new();
     private int itemsAtStart;
+    private Dictionary<string, int> packAtStart = new();
+    private int fullEnergyAtStart;
     private Item? firstItemAtStart;
 
     /// <summary>
@@ -102,6 +104,21 @@ internal sealed partial class LabEntry
     private void TravelToDescent()
     {
         SkipFirstVisitEvents();
+        if (scenario.Rewards)
+        {
+            // (For someone who has been to floor 120, the game swaps a floor's layout now and then: for one with no cart, say.)
+            if (!Joined)
+                MineShaft.lowestLevelReached = Math.Min(MineShaft.lowestLevelReached, 119);
+            Game1.player.chestConsumedMineLevels.Clear();
+            Game1.player.hasSkullKey = false;
+            Game1.player.mailReceived.Remove("CF_Mines");
+            if (!Joined)
+                MineShaft.permanentMineChanges.Clear();
+        }
+        else if (scenario.RewardsTaken)
+            Game1.player.chestConsumedMineLevels[scenario.MineLevel] = true;
+        if (scenario.RewardsTaken)
+            Game1.player.hasSkullKey = true;
         if (!Joined && Game1.currentLocation is MineShaft)
         {
             leavingMinesFirst = true;
@@ -130,6 +147,8 @@ internal sealed partial class LabEntry
 
     private void BeginDescent()
     {
+        if (scenario.ShutIn && Game1.currentLocation is MineShaft shut)
+            ShutIn(shut);
         Farmer player = Game1.player;
 
         // Every descent starts from the mod's own default mining settings.
@@ -169,6 +188,12 @@ internal sealed partial class LabEntry
             string[] parts = entry.Split('*');
             player.Items[slot++] = ItemRegistry.Create(parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 1);
         }
+        if (scenario.PackFull)
+        {
+            for (int i = 0; i < player.Items.Count; i++)
+                player.Items[i] ??= ItemRegistry.Create("(O)388", 999);
+        }
+        packAtStart = PackCounts(player);
         player.CurrentToolIndex = 0;
         itemsAtStart = player.Items.Count(item => item is not null);
         firstItemAtStart = player.Items[0];
@@ -179,6 +204,7 @@ internal sealed partial class LabEntry
             player.maxStamina.Value = scenario.MaxEnergy;
         player.health = player.maxHealth;
         player.Stamina = player.MaxStamina;
+        fullEnergyAtStart = player.maxStamina.Value;
         player.temporarilyInvincible = false;
         player.temporaryInvincibilityTimer = 0;
         player.ClearBuffs();
@@ -188,6 +214,7 @@ internal sealed partial class LabEntry
             Game1.gameTimeInterval = 0;
         }
 
+        Game1.hudMessages.Clear();
         settleUntil = 0;
         barrelTiles.Clear();
         barrelTicks.Clear();
@@ -310,6 +337,71 @@ internal sealed partial class LabEntry
             FinishDescent("time limit");
     }
 
+    /// <summary>Whether a spot is within eight tiles of a coal cart, full or empty.</summary>
+    private static bool ByCart(MineShaft mine, Vector2 at)
+    {
+        for (int x = (int)(at.X / 64f) - 8; x <= at.X / 64f + 8; x++)
+        {
+            for (int y = (int)(at.Y / 64f) - 8; y <= at.Y / 64f + 8; y++)
+            {
+                if (mine.getTileIndexAt(x, y, "Buildings", "mine") is 194 or 195)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Put a big boulder on every open tile next to the floor's reward chests and coal carts.</summary>
+    private static void ShutIn(MineShaft mine)
+    {
+        var things = mine.overlayObjects.Where(pair => pair.Value is StardewValley.Objects.Chest).Select(pair => pair.Key).ToList();
+        for (int x = 0; x < mine.map.Layers[0].LayerWidth; x++)
+        {
+            for (int y = 0; y < mine.map.Layers[0].LayerHeight; y++)
+            {
+                if (mine.getTileIndexAt(x, y, "Buildings", "mine") == 194)
+                    things.Add(new Vector2(x, y));
+            }
+        }
+        foreach (Vector2 thing in things)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var tile = new Vector2(thing.X + dx, thing.Y + dy);
+                    if (tile == thing || !mine.isTilePassable(tile) || mine.resourceClumps.Any(clump => clump.occupiesTile((int)tile.X, (int)tile.Y)))
+                        continue;
+                    // (Reaching away from the chest, so as not to stand on it.)
+                    var corner = new Vector2(dx < 0 ? tile.X - 1 : tile.X, dy < 0 ? tile.Y - 1 : tile.Y);
+                    if (dx == 0 && dy != 0 && corner.X <= thing.X && corner.X + 1 >= thing.X && corner.Y <= thing.Y && corner.Y + 1 >= thing.Y)
+                        continue;
+                    if (dy == 0)
+                        corner.Y = dx < 0 ? tile.Y - 1 : tile.Y;
+                    for (int i = 0; i < 4; i++)
+                        mine.objects.Remove(new Vector2(corner.X + i % 2, corner.Y + i / 2));
+                    mine.resourceClumps.Add(new StardewValley.TerrainFeatures.ResourceClump(752, 2, 2, corner));
+                }
+            }
+        }
+    }
+
+    private static int CartsOn(MineShaft? mine)
+    {
+        if (mine is null)
+            return 0;
+        int carts = 0;
+        for (int x = 0; x < mine.map.Layers[0].LayerWidth; x++)
+        {
+            for (int y = 0; y < mine.map.Layers[0].LayerHeight; y++)
+            {
+                if (mine.getTileIndexAt(x, y, "Buildings", "mine") == 194)
+                    carts++;
+            }
+        }
+        return carts;
+    }
+
     private void FinishDescent(string? note)
     {
         if (settleUntil == 0)
@@ -380,6 +472,21 @@ internal sealed partial class LabEntry
             ["collected"] = Get<int>("Collected"),
             ["leftBehind"] = Get<int>("LeftBehind"),
             ["outOfReach"] = Get<int>("OutOfReach"),
+            ["told"] = Game1.hudMessages.Select(message => message.message).Where(text => text is not null && text.Contains("ine")).ToList(),
+            ["chestsOpened"] = Get<int>("ChestsOpened"),
+            ["cartsEmptied"] = Get<int>("CartsEmptied"),
+            ["chestsLeft"] = Get<int>("ChestsLeft"),
+            // What the game has down as taken, and what's still on the last floor.
+            ["chestFloorsTaken"] = player.chestConsumedMineLevels.Keys.OrderBy(level => level).ToList(),
+            ["chestsShut"] = (Game1.currentLocation as MineShaft)?.overlayObjects.Values.Count(o => o is StardewValley.Objects.Chest { Items.Count: > 0 }) ?? 0,
+            ["cartsFull"] = CartsOn(Game1.currentLocation as MineShaft),
+            // (Only what lies about a cart: a monster killed on the way there may have dropped some of its own.)
+            ["coalLying"] = (Game1.currentLocation as MineShaft)?.debris.Count(d => (d.itemId.Value is "(O)382" or "382" || d.item?.QualifiedItemId == "(O)382") && ByCart((MineShaft)Game1.currentLocation, d.Chunks[0].position.Value + new Vector2(32f, 32f))) ?? 0,
+            ["coalAt"] = (Game1.currentLocation as MineShaft)?.debris.Where(d => d.itemId.Value is "(O)382" or "382" || d.item?.QualifiedItemId == "(O)382")
+                .Select(d => { Vector2 at = d.Chunks[0].position.Value + new Vector2(32f, 32f); return $"{at.X / 64f:0.0},{at.Y / 64f:0.0} ({(Game1.currentLocation.isTilePassable(new Vector2((int)(at.X / 64f), (int)(at.Y / 64f))) ? "floor" : "wall")}), {Vector2.Distance(at, player.getStandingPosition()) / 64f:0.0} away, bouncing done {d.chunksMoveTowardPlayer} {d.timeSinceDoneBouncing:0}"; }).ToList(),
+            ["skullKey"] = player.hasSkullKey,
+            ["fullEnergyGained"] = player.maxStamina.Value - fullEnergyAtStart,
+            ["gained"] = PackCounts(player).Select(pair => (pair.Key, More: pair.Value - packAtStart.GetValueOrDefault(pair.Key))).Where(pair => pair.More > 0).ToDictionary(pair => pair.Key, pair => pair.More),
             ["ladderRight"] = Get<int>("LadderCallsRight"),
             ["ladderWrong"] = Get<int>("LadderCallsWrong"),
             ["firstFloorTicks"] = crabFloorTicks,

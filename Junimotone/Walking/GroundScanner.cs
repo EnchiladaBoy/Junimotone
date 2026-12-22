@@ -117,11 +117,33 @@ internal sealed class GroundScanner
                 }
                 int index = y * width + x;
                 if (ground[index] == 0)
-                    ground[index] = MineScanner.IsOpenGround(location, player, x, y) ? (sbyte)1 : (sbyte)-1;
+                {
+                    bool open = MineScanner.IsOpenGround(location, player, x, y);
+                    if (!open && AnimalOn(location, x, y))
+                    {
+                        // (Shut only while it stands there: ask again next time.)
+                        Grid[x, y] = MineGrid.Closed;
+                        continue;
+                    }
+                    ground[index] = open ? (sbyte)1 : (sbyte)-1;
+                }
                 if (ground[index] < 0)
                     Grid[x, y] = MineGrid.Closed;
             }
         }
+    }
+
+    private static bool AnimalOn(GameLocation location, int x, int y)
+    {
+        if (location.animals.Length == 0)
+            return false;
+        var tile = new Rectangle(x * 64, y * 64, 64, 64);
+        foreach (FarmAnimal animal in location.animals.Values)
+        {
+            if (animal.GetBoundingBox().Intersects(tile))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>Close the tiles that are to be kept off for now, and let go of the ones whose time is up.</summary>

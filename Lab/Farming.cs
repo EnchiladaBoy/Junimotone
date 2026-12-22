@@ -26,7 +26,8 @@ namespace JunimotoneLab;
 /// <item><c>.</c> bare ground; <c>e</c> empty tilled soil; <c>u</c> a growing crop that needs water; <c>w</c> one that's been watered;</item>
 /// <item><c>R</c> a ripe crop picked by hand (parsnip); <c>G</c> a ripe one that grows back (blueberry); <c>S</c> a ripe one that needs a scythe (wheat); <c>F</c> a ripe flower (tulip); <c>D</c> a dead crop; <c>T</c> a growing trellis crop (hops);</item>
 /// <item><c>x</c> weeds; <c>s</c> a stone; <c>t</c> a twig; <c>g</c> grass; <c>p</c> a sapling; <c>Y</c> a tree; <c>M</c> a large stump; <c>L</c> a large log; <c>B</c> a boulder (the last three cover this tile and the three right of and below it);</item>
-/// <item><c>C</c> a chest; <c>f</c> a fence; <c>P</c> a path; <c>K</c> a sprinkler; <c>A</c> a scarecrow; <c>U</c> a fruit tree; <c>Z</c> a tree with a tapper on it; <c>O</c> a garden pot with a thirsty crop.</item>
+/// <item><c>v</c> a growing crop that has sprouted (cauliflower, watered); <c>a</c> a keg with something finished in it, <c>m</c> one that's still working; <c>z</c> a tapper that's full; <c>E</c> a fruit tree with three apricots, <c>b</c> a tea bush to pick (from day 22 of the month), <c>&amp;</c> one in a garden pot; <c>o</c> wild horseradish lying about; <c>d</c> an artifact spot; <c>#</c> soil with quality fertilizer in it;</item>
+/// <item><c>C</c> a chest; <c>f</c> a fence; <c>P</c> a path; <c>K</c> a sprinkler, <c>Q</c> a quality sprinkler; <c>W</c> an egg on the floor; <c>%</c> a crab pot with a crab in it; <c>A</c> a scarecrow; <c>U</c> a fruit tree; <c>Z</c> a tree with a tapper on it; <c>O</c> a garden pot with a thirsty crop.</item>
 /// </list>
 /// The map written afterwards uses the same letters, with <c>c</c> for any growing crop, <c>y</c> for a tree's stump and <c>?</c> for anything else.
 /// </summary>
@@ -67,30 +68,46 @@ internal sealed partial class LabEntry
     *********/
     private void TravelToFarming()
     {
-        GameLocation place = Game1.getLocationFromName(scenario.Place) ?? throw new InvalidOperationException($"No place called '{scenario.Place}'");
+        GameLocation place = InAnimalHouse ? HouseFor(scenario.House) : Game1.getLocationFromName(scenario.Place) ?? throw new InvalidOperationException($"No place called '{scenario.Place}'");
         farmPlace = place;
         farmHeight = scenario.Plot.Count;
         farmWidth = scenario.Plot.Count == 0 ? 0 : scenario.Plot.Max(row => row.Length);
         if (farmWidth == 0)
             throw new InvalidOperationException("A farming scenario needs a Plot");
-        farmOrigin = FindGround(place, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2, !scenario.Undiggable);
-        farmOrigin = new Point(farmOrigin.X + FarmMargin, farmOrigin.Y + FarmMargin);
+        if (InAnimalHouse)
+        {
+            int[] corner = scenario.HouseTile.Split(',').Select(int.Parse).ToArray();
+            farmOrigin = new Point(corner[0], corner[1]);
+        }
+        else
+        {
+            farmOrigin = FindGround(place, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2, !scenario.Undiggable);
+            farmOrigin = new Point(farmOrigin.X + FarmMargin, farmOrigin.Y + FarmMargin);
+        }
         // The farmer starts in the margin, at the plot's top-left corner.
         Point start = new(farmOrigin.X - 1, farmOrigin.Y - 1);
-        ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        if (!InAnimalHouse)
+            ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
         if (!ReferenceEquals(Game1.currentLocation, place))
             Game1.warpFarmer(place.NameOrUniqueName, start.X, start.Y, 2);
         else
             Game1.player.Position = new Vector2(start.X * 64f, start.Y * 64f);
     }
 
-    private bool FarmingInPlace() => ReferenceEquals(Game1.currentLocation, farmPlace);
+    private bool FarmingInPlace()
+    {
+        if (Game1.currentLocation is not { } here || here.NameOrUniqueName != farmPlace?.NameOrUniqueName)
+            return false;
+        // (A farmhand's copy of a place comes from the host on arriving: it isn't the one there was before.)
+        farmPlace = here;
+        return true;
+    }
 
     /// <summary>
     /// The top-left tile of a block of open ground this big with nothing built on it (the same one every
     /// time): ground that can be dug, or, to test that it's left alone, ground that can't.
     /// </summary>
-    private Point FindGround(GameLocation place, int width, int height, bool diggable)
+    private Point FindGround(GameLocation place, int width, int height, bool diggable, bool last = false)
     {
         xTile.Layers.Layer back = place.map.RequireLayer("Back");
         int mapWidth = back.LayerWidth, mapHeight = back.LayerHeight;
@@ -110,6 +127,7 @@ internal sealed partial class LabEntry
             }
             farmGround[key] = good;
         }
+        Point? found = null;
         for (int y = 2; y + height < mapHeight - 2; y++)
         {
             for (int x = 2; x + width < mapWidth - 2; x++)
@@ -120,10 +138,14 @@ internal sealed partial class LabEntry
                     for (int dx = 0; dx < width && fits; dx++)
                         fits = good[x + dx, y + dy];
                 }
-                if (fits)
+                if (fits && !last)
                     return new Point(x, y);
+                if (fits)
+                    found = new Point(x, y);
             }
         }
+        if (found is Point end)
+            return end;
         throw new InvalidOperationException($"No {width} by {height} block of {(diggable ? "diggable" : "undiggable")} ground in {place.NameOrUniqueName}");
     }
 
@@ -161,7 +183,12 @@ internal sealed partial class LabEntry
             SetConfig(pair.Key, pair.Value);
 
         // The ground.
-        ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        if (!InAnimalHouse)
+            ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        // What the game has strewn about the rest of the place would be collected too: only what's in the plot counts.
+        foreach (Vector2 at in place.objects.Keys.Where(at => place.objects[at].isSpawnedObject.Value || place.objects[at].QualifiedItemId is "(O)590" or "(O)SeedSpot").ToList())
+            place.objects.Remove(at);
+        StockAnimals(place);
         for (int y = 0; y < farmHeight; y++)
         {
             string row = scenario.Plot[y];
@@ -242,6 +269,9 @@ internal sealed partial class LabEntry
         player.Stamina = scenario.Energy > 0 ? scenario.Energy : player.MaxStamina;
         player.temporarilyInvincible = false;
         player.ClearBuffs();
+        player.professions.Remove(Farmer.agriculturist);
+        if (scenario.Agriculturist)
+            player.professions.Add(Farmer.agriculturist);
         player.Position = new Vector2((farmOrigin.X - 1) * 64f, (farmOrigin.Y - 1) * 64f);
         player.faceDirection(2);
         Game1.timeOfDay = scenario.StartTime;
@@ -393,6 +423,8 @@ internal sealed partial class LabEntry
             "pickaxe" => ItemRegistry.Create($"(T){metal}Pickaxe"),
             "axe" => ItemRegistry.Create($"(T){metal}Axe"),
             "scythe" => ItemRegistry.Create("(W)47"),
+            "pail" => ItemRegistry.Create("(T)MilkPail"),
+            "shears" => ItemRegistry.Create("(T)Shears"),
             _ => throw new InvalidOperationException($"No tool called '{name}'"),
         };
     }
@@ -460,6 +492,53 @@ internal sealed partial class LabEntry
             case 'T':
                 Plant(Soil(), "302", ripe: false);
                 break;
+            case 'v':
+                Plant(Soil(watered: true), "474", ripe: false).currentPhase.Value = 2;
+                break;
+            case '#':
+                Soil().fertilizer.Value = "(O)369";
+                break;
+            case 'a':
+            case 'm':
+                Put("(BC)12");
+                place.objects[tile].heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)348");
+                place.objects[tile].readyForHarvest.Value = what == 'a';
+                place.objects[tile].MinutesUntilReady = what == 'a' ? 0 : 5000;
+                break;
+            case 'z':
+                place.terrainFeatures[tile] = new Tree("1", Tree.treeStage);
+                ((Tree)place.terrainFeatures[tile]).tapped.Value = true;
+                Put("(BC)105");
+                place.objects[tile].heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)725");
+                place.objects[tile].readyForHarvest.Value = true;
+                break;
+            case 'E':
+                var bearing = new FruitTree("629", FruitTree.treeStage);
+                for (int i = 0; i < 3; i++)
+                    bearing.fruit.Add(ItemRegistry.Create("(O)634"));
+                place.terrainFeatures[tile] = bearing;
+                break;
+            case 'b':
+                var tea = new Bush(tile, Bush.greenTeaBush, place);
+                tea.datePlanted.Value = -100;
+                tea.tileSheetOffset.Value = 1;
+                place.terrainFeatures[tile] = tea;
+                break;
+            case '&':
+                var teaPot = new IndoorPot(tile);
+                teaPot.hoeDirt.Value.crop = null;
+                teaPot.bush.Value = new Bush(tile, Bush.greenTeaBush, place) { inPot = { Value = true } };
+                teaPot.bush.Value.datePlanted.Value = -100;
+                teaPot.bush.Value.tileSheetOffset.Value = 1;
+                place.objects[tile] = teaPot;
+                break;
+            case 'o':
+                Put("(O)16");
+                place.objects[tile].IsSpawnedObject = true;
+                break;
+            case 'd':
+                Put("(O)590");
+                break;
             case 'x':
                 Put("(O)784");
                 break;
@@ -498,6 +577,18 @@ internal sealed partial class LabEntry
                 break;
             case 'K':
                 Put("(O)599");
+                break;
+            case 'Q':
+                Put("(O)621");
+                break;
+            case 'W':
+                Put("(O)176");
+                place.objects[tile].IsSpawnedObject = true;
+                break;
+            case '%':
+                place.objects[tile] = new CrabPot { TileLocation = tile, Location = place, tileIndexToShow = 714 };
+                place.objects[tile].heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)717");
+                place.objects[tile].readyForHarvest.Value = true;
                 break;
             case 'A':
                 Put("(BC)8");
@@ -541,8 +632,10 @@ internal sealed partial class LabEntry
                 char what = '.';
                 if (place.objects.TryGetValue(tile, out StardewValley.Object? obj))
                 {
-                    what = obj is IndoorPot ? 'O' : obj is Chest ? 'C' : obj is Fence ? 'f' : obj.IsSprinkler() ? 'K' : obj.IsScarecrow() ? 'A'
+                    what = obj is CrabPot ? (obj.readyForHarvest.Value ? '%' : '_') : obj is IndoorPot { bush.Value: { } potted } ? (potted.readyForHarvest() ? '&' : '+') : obj is IndoorPot ? 'O' : obj is Chest ? 'C' : obj is Fence ? 'f' : obj.IsSprinkler() ? 'K' : obj.IsScarecrow() ? 'A'
                         : obj.IsWeeds() ? 'x' : obj.IsTwig() ? 't' : obj.IsBreakableStone() ? 's'
+                        : obj.QualifiedItemId == "(BC)12" ? (obj.readyForHarvest.Value ? 'a' : 'm') : obj.QualifiedItemId == "(O)590" ? 'd' : obj.isSpawnedObject.Value ? 'o'
+                        : obj.QualifiedItemId == "(BC)105" && obj.readyForHarvest.Value ? 'z'
                         : obj.QualifiedItemId == "(BC)105" && place.terrainFeatures.TryGetValue(tile, out TerrainFeature? under) && under is Tree { tapped.Value: true, stump.Value: false } ? 'Z' : '?';
                     if (obj is IndoorPot pot)
                         dirt = pot.hoeDirt.Value;
@@ -561,8 +654,11 @@ internal sealed partial class LabEntry
                         case Tree tree:
                             what = tree.stump.Value ? 'y' : tree.growthStage.Value < Tree.treeStage ? 'p' : 'Y';
                             break;
-                        case FruitTree:
-                            what = 'U';
+                        case FruitTree fruitTree:
+                            what = fruitTree.fruit.Count > 0 ? 'E' : 'U';
+                            break;
+                        case Bush bush:
+                            what = bush.readyForHarvest() ? 'b' : 'q';
                             break;
                         case Flooring:
                             what = 'P';
@@ -757,6 +853,19 @@ internal sealed partial class LabEntry
                 gained[id] = change;
         }
         int fertilized = 0;
+        var fertilizers = new Dictionary<string, string>();
+        var placed = new Dictionary<string, string>();
+        for (int y = 0; y < farmHeight; y++)
+        {
+            for (int x = 0; x < farmWidth; x++)
+            {
+                var tile = new Vector2(farmOrigin.X + x, farmOrigin.Y + y);
+                if (place.terrainFeatures.TryGetValue(tile, out TerrainFeature? ground) && ground is HoeDirt fed && fed.HasFertilizer())
+                    fertilizers[$"{x},{y}"] = ItemRegistry.QualifyItemId(fed.fertilizer.Value) ?? "";
+                if (place.objects.TryGetValue(tile, out StardewValley.Object? put) && (put.IsSprinkler() || put.IsScarecrow()))
+                    placed[$"{x},{y}"] = put.QualifiedItemId;
+            }
+        }
         foreach (TerrainFeature feature in place.terrainFeatures.Values)
         {
             if (feature is HoeDirt dirt && dirt.HasFertilizer() && dirt.Tile.X >= farmOrigin.X && dirt.Tile.X < farmOrigin.X + farmWidth && dirt.Tile.Y >= farmOrigin.Y && dirt.Tile.Y < farmOrigin.Y + farmHeight)
@@ -781,6 +890,15 @@ internal sealed partial class LabEntry
             ["wet"] = wet,
             ["crops"] = crops,
             ["fertilized"] = fertilized,
+            ["fertilizers"] = fertilizers,
+            ["placed"] = placed,
+            ["growDays"] = place.terrainFeatures.Pairs.Where(pair => pair.Value is HoeDirt { crop: not null }).ToDictionary(pair => $"{(int)pair.Key.X - farmOrigin.X},{(int)pair.Key.Y - farmOrigin.Y}", pair => ((HoeDirt)pair.Value).crop.phaseDays.Where(days => days < 9999).Sum()),
+            ["animals"] = AnimalsAfter(),
+            ["hayOut"] = place is AnimalHouse barn ? barn.numberOfObjectsWithName("Hay") : 0,
+            ["silo"] = Game1.getFarm().piecesOfHay.Value,
+            ["indoors"] = InAnimalHouse ? place.objects.Pairs.Select(pair => $"{pair.Value.Name}@{(int)pair.Key.X},{(int)pair.Key.Y}").ToList() : new List<string>(),
+            ["root"] = InAnimalHouse ? $"{place.GetRootLocation()?.NameOrUniqueName}: {place.GetRootLocation()?.piecesOfHay.Value}, free {Game1.player.freeSpotsInInventory()}" : "",
+            ["lying"] = place.objects.Values.Count(o => o.isSpawnedObject.Value),
             ["pack"] = gained,
             ["waterings"] = FarmWatch.Waterings,
             ["wasted"] = FarmWatch.Wasted,
@@ -823,7 +941,10 @@ internal sealed partial class LabEntry
         // Leave things as they were found: marking mode off, and the ground.
         object marking = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
         AccessTools.Method(marking.GetType(), "Forget")!.Invoke(marking, null);
-        ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        RemoveAnimals(place);
+        player.professions.Remove(Farmer.agriculturist);
+        if (!InAnimalHouse)
+            ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
         player.health = player.maxHealth;
         phase = Phase.Between;
         waitUntil = Game1.ticks + 30;

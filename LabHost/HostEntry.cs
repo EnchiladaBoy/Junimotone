@@ -72,6 +72,9 @@ internal sealed class HostPlan
     /// with stones, so there's no way out of one on foot. Empty leaves the farm as the game made it.
     /// </summary>
     public string Farm { get; set; } = "";
+
+    /// <summary>Buildings to have on the farm from the start ("Big Barn", "Big Coop"): only the host's game can make the inside of one.</summary>
+    public List<string> Houses { get; set; } = new();
 }
 
 /// <summary>Hosts a bare co-op farm with one cabin. It has no Junimotone: that's the point.</summary>
@@ -206,6 +209,8 @@ internal sealed class HostEntry : Mod
             }
             if (plan.Farm.Length > 0)
                 PrepareFarm(plan.Farm.Equals("box", StringComparison.OrdinalIgnoreCase));
+            foreach (string house in plan.Houses)
+                Build(house);
             if (plan.Time > 0)
                 Game1.timeOfDay = plan.Time;
             ready = true;
@@ -234,6 +239,43 @@ internal sealed class HostEntry : Mod
         }
         if (plan.Crabs > 0)
             PlaceCrabs();
+    }
+
+    /// <summary>Put up a building on the last block of open ground there is (the farmhand's lab uses the first ones).</summary>
+    private void Build(string type)
+    {
+        Farm farm = Game1.getFarm();
+        xTile.Layers.Layer back = farm.map.GetLayer("Back"), walls = farm.map.GetLayer("Buildings");
+        const int width = 9, height = 8;
+        for (int y = back.LayerHeight - height - 3; y > 2; y--)
+        {
+            for (int x = back.LayerWidth - width - 3; x > 2; x--)
+            {
+                bool fits = true;
+                for (int i = 0; i < width * height && fits; i++)
+                {
+                    int tx = x + i % width, ty = y + i / width;
+                    fits = farm.doesTileHaveProperty(tx, ty, "Diggable", "Back") is not null && walls.Tiles[tx, ty] is null && farm.getBuildingAt(new Vector2(tx, ty)) is null;
+                }
+                if (!fits)
+                    continue;
+                var area = new Rectangle(x, y, width, height);
+                foreach (Vector2 tile in new List<Vector2>(farm.objects.Keys))
+                {
+                    if (area.Contains((int)tile.X, (int)tile.Y))
+                        farm.objects.Remove(tile);
+                }
+                foreach (Vector2 tile in new List<Vector2>(farm.terrainFeatures.Keys))
+                {
+                    if (area.Contains((int)tile.X, (int)tile.Y))
+                        farm.terrainFeatures.Remove(tile);
+                }
+                bool built = farm.buildStructure(type, new Vector2(x + 1, y + 2), Game1.player, out _, magicalConstruction: true, skipSafetyChecks: true);
+                Monitor.Log($"Host: a {type} at {x + 1},{y + 2}: {(built ? "built" : "couldn't be built")}.", LogLevel.Info);
+                return;
+            }
+        }
+        throw new InvalidOperationException($"No room on the farm for a {type}");
     }
 
     /// <summary>When a farmhand arrives on the crab floor: every monster off it, and crabs of the floor's kind on.</summary>

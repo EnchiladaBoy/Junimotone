@@ -14,6 +14,9 @@ public enum FetchKind
 
     /// <summary>A kind of fertilizer.</summary>
     Fertilizer,
+
+    /// <summary>Sprinklers and scarecrows to put down in the fields.</summary>
+    Placed,
 }
 
 /// <summary>One thing the chests have that the farm work could use.</summary>
@@ -32,6 +35,9 @@ public sealed class FetchRow
 
     /// <summary>How many of the same are in the backpack already.</summary>
     public int Held;
+
+    /// <summary>For something to put down: how many more of it there's a place for than are in the backpack.</summary>
+    public int Need;
 
     /// <summary>It grows on a trellis, which only goes on every other row.</summary>
     public bool Raised;
@@ -55,7 +61,8 @@ public sealed class FetchRow
 /// <summary>
 /// What to offer to take out of the chests before the farm work starts, and how many of each: never more
 /// than the work has a use for. Seeds share the soil that would otherwise stay empty; fertilizer is
-/// counted by the tiles that will be planted; a tool is one. No game types, so it can be tested on its own.
+/// counted by the tiles that will be planted; sprinklers and scarecrows by the places there are for them; a
+/// tool is one. No game types, so it can be tested on its own.
 /// </summary>
 public sealed class FetchList
 {
@@ -94,14 +101,14 @@ public sealed class FetchList
     }
 
     /// <summary>
-    /// Tick what to suggest: every tool that's missing, and as few kinds of seed and fertilizer as cover
+    /// Tick what to suggest: every tool that's missing, every sprinkler and scarecrow there's a place for, and as few kinds of seed and fertilizer as cover
     /// what's needed (what the backpack already has some of first, then what there's most of). Nothing
     /// that was turned down today, and no seed that may not ripen in time.
     /// </summary>
     public void Suggest()
     {
         foreach (FetchRow row in Rows)
-            row.Ticked = row.Kind == FetchKind.Tool && !row.TurnedDown;
+            row.Ticked = row.Kind is FetchKind.Tool or FetchKind.Placed && !row.TurnedDown;
         TickUntilCovered(FetchKind.Seed);
         // (How much fertilizer is needed depends on how much gets planted.)
         TickUntilCovered(FetchKind.Fertilizer);
@@ -167,7 +174,7 @@ public sealed class FetchList
     public void Recount()
     {
         int slots = FreeSlots;
-        foreach (FetchKind kind in new[] { FetchKind.Tool, FetchKind.Seed, FetchKind.Fertilizer })
+        foreach (FetchKind kind in new[] { FetchKind.Tool, FetchKind.Seed, FetchKind.Fertilizer, FetchKind.Placed })
         {
             var ticked = new List<FetchRow>();
             foreach (FetchRow row in Rows)
@@ -198,6 +205,10 @@ public sealed class FetchList
                     break;
                 case FetchKind.Seed:
                     ShareOut(Math.Max(0, Soil - SeedsHeld), Math.Max(0, TrellisSoil), ticked);
+                    break;
+                case FetchKind.Placed:
+                    foreach (FetchRow row in ticked)
+                        row.Take = Math.Min(row.Need, row.Available);
                     break;
                 case FetchKind.Fertilizer:
                     ShareOut(FertilizerNeed(), int.MaxValue, ticked);

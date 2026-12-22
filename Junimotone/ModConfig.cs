@@ -350,6 +350,9 @@ internal sealed class MiningSettings
     /// <summary>Break barrels and crates.</summary>
     public bool MineBarrels { get; set; } = true;
 
+    /// <summary>Open the reward chests (floors 10, 20 and so on, and treasure rooms) and empty the coal carts, however far out of the way.</summary>
+    public bool OpenChests { get; set; } = true;
+
     /// <summary>Walk over what monsters and rocks drop, and pick up quartz, mushrooms and the like.</summary>
     public bool PickUpItems { get; set; } = true;
 
@@ -407,6 +410,30 @@ internal sealed class FarmingSettings
 
     /// <summary>Put fertilizer from the backpack down before planting.</summary>
     public bool Fertilize { get; set; } = true;
+
+    /// <summary>Which kind of fertilizer to use first.</summary>
+    public Core.FertilizerFirst FertilizerFirst { get; set; } = Core.FertilizerFirst.Best;
+
+    /// <summary>What fertilizer is left over goes on crops that are growing already, where it still helps them.</summary>
+    public bool FertilizeGrowing { get; set; } = true;
+
+    /// <summary>Put the sprinklers in the backpack where they water the most of the marked fields.</summary>
+    public bool PlaceSprinklers { get; set; } = true;
+
+    /// <summary>Put the scarecrows in the backpack where they guard the most of the marked fields.</summary>
+    public bool PlaceScarecrows { get; set; } = true;
+
+    /// <summary>Pick up what lies on the player's own ground (forage, truffles, eggs), and dig up the spots with something buried.</summary>
+    public bool Gather { get; set; } = true;
+
+    /// <summary>Take what's finished out of machines, tappers, bee houses and crab pots.</summary>
+    public bool Machines { get; set; } = true;
+
+    /// <summary>Shake the fruit off fruit trees, and pick tea bushes.</summary>
+    public bool FruitTrees { get; set; } = true;
+
+    /// <summary>Pet, milk and shear the animals here, and fill their trough with hay.</summary>
+    public bool Animals { get; set; } = true;
 
     /// <summary>When the work is short of something a chest here has (a tool, seeds, fertilizer), offer to fetch it. It always asks first.</summary>
     public bool UseChests { get; set; } = true;

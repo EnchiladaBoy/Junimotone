@@ -16,7 +16,8 @@ import json, os, sys
 S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 PARSNIP, BEAN, MELON, CAULI, FERT, SNACK = '(O)472', '(O)473', '(O)479', '(O)474', '(O)368', '(O)403'
 ID = dict(parsnip=PARSNIP, bean=BEAN, melon=MELON, cauli=CAULI, fert=FERT, tree_fert='(O)805', can='(T)WateringCan', hoe='(T)Hoe', axe='(T)Axe',
-          copper_axe='(T)CopperAxe', pickaxe='(T)Pickaxe', scythe='(W)47')
+          copper_axe='(T)CopperAxe', pickaxe='(T)Pickaxe', scythe='(W)47',
+          quality_fert='(O)369', speed='(O)465', faster='(O)466', retaining='(O)370', sprinkler='(O)599', quality='(O)621', iridium='(O)645', scarecrow='(BC)8')
 DEBRIS = 'xstgpYyMLB'      # weeds, stone, twig, grass, sapling, tree, tree stump, large stump, log, boulder
 KEPT = 'CfPKAUZ'           # chest, fence, path, sprinkler, scarecrow, fruit tree, tapped tree
 
@@ -302,6 +303,91 @@ def bar_had(*seen):
     def check(r):
         if r['bar'] != list(seen):
             return f"the bar: {r['bar']}"
+    return check
+
+
+REACH = {'(O)599': [(0, -1), (1, 0), (0, 1), (-1, 0)],
+         '(O)621': [(x, y) for x in (-1, 0, 1) for y in (-1, 0, 1) if x or y],
+         '(O)645': [(x, y) for x in range(-2, 3) for y in range(-2, 3) if x or y]}
+GUARD = {'(BC)8': 9, '(BC)167': 17}
+
+
+def put_down(r, *ids):
+    """The sprinklers or scarecrows standing now that weren't there before, by tile."""
+    return {tuple(int(n) for n in at.split(',')): thing for at, thing in r['placed'].items()
+            if (not ids or thing in ids) and r['before'][int(at.split(',')[1])][int(at.split(',')[0])] not in 'KQA'}
+
+
+def places(n, *ids):
+    return count_is('put down', lambda r: len(put_down(r, *ids)), n)
+
+
+def places_at(*tiles):
+    def check(r):
+        if set(put_down(r)) != set(tiles):
+            return f"put down at {show(put_down(r))}; expected {show(tiles)}"
+    return check
+
+
+def watered_by_sprinklers(r):
+    return {(int(at.split(',')[0]) + dx, int(at.split(',')[1]) + dy) for at, thing in r['placed'].items() for dx, dy in REACH.get(thing, [])}
+
+
+def field_covered(field, dry=0):
+    """Every tile of a field is in reach of a sprinkler, or has one (or a scarecrow) standing on it, but for so many."""
+    def check(r):
+        out = rect(field) - watered_by_sprinklers(r) - {tuple(int(n) for n in at.split(',')) for at in r['placed']}
+        if len(out) > dry:
+            return f"out of reach: {show(out)}"
+    return check
+
+
+def crops_sprinkled(r):
+    """Whatever it planted is where a sprinkler reaches."""
+    out = planted(r) - watered_by_sprinklers(r)
+    if out:
+        return f"planted out of a sprinkler's reach: {show(out)}"
+
+
+def all_guarded(field):
+    def check(r):
+        guards = [(tuple(int(n) for n in at.split(',')), GUARD[thing]) for at, thing in r['placed'].items() if thing in GUARD]
+        out = {t for t in rect(field) if not any((t[0] - x) ** 2 + (t[1] - y) ** 2 < reach ** 2 for (x, y), reach in guards)}
+        if out:
+            return f"not guarded: {show(out)}"
+    return check
+
+
+def fed_with(**kinds):
+    """How many tiles of soil have each fertilizer in them now."""
+    def check(r):
+        got = {}
+        for thing in r['fertilizers'].values():
+            got[thing] = got.get(thing, 0) + 1
+        want = {ID[k]: n for k, n in kinds.items() if n}
+        if got != want:
+            return f"fertilizer in the soil: {got}, expected {want}"
+    return check
+
+
+def fed_at(kind, *tiles):
+    def check(r):
+        got = {at for at, thing in r['fertilizers'].items() if thing == ID[kind]}
+        if got != set(tiles):
+            return f"{kind} at {sorted(got)}, expected {sorted(tiles)}"
+    return check
+
+
+def grows_in(days):
+    return count_is('days to grow', lambda r: sorted({r['growDays'][f'{x},{y}'] for x, y in planted(r)}), [days])
+
+
+def animals(petted=None, carrying=None):
+    def check(r):
+        if petted is not None and sum(a['petted'] for a in r['animals'].values()) != petted:
+            return f"animals: {r['animals']}"
+        if carrying is not None and sum(bool(a['carries']) for a in r['animals'].values()) != carrying:
+            return f"animals: {r['animals']}"
     return check
 
 
@@ -1173,6 +1259,366 @@ case('Chests', 'more lines than fit, with a controller', SOIL, Chests=['6,0:' + 
     ('all 8 tiles are planted', planted_count(8)),
 ])
 
+def open_ground(width, height):
+    return ['.' * width] * height
+
+
+QUALITY, IRIDIUM, SPRINKLER, SCARECROW, DELUXE = '(O)621', '(O)645', '(O)599', '(BC)8', '(BC)167'
+SPEED, FASTER, QFERT, RETAIN = '(O)465', '(O)466', '(O)369', '(O)370'
+
+case('Sprinklers', 'nine for a nine by nine field, then planted', open_ground(9, 9), fields=['0,0,9,9'], Give=f'{QUALITY}*9,{PARSNIP}*72,{SNACK}*20', Ticks=16000, checks=[
+    ('it finishes', done),
+    ('all nine are put down', places(9)),
+    ('every tile is in reach of one', field_covered('0,0,9,9')),
+    ('every other tile is planted', planted_count(72)),
+    ('nothing outside the field is touched', unchanged_outside('0,0,9,9')),
+])
+case('Sprinklers', 'more than it takes: the rest stay in the backpack', open_ground(6, 6), fields=['0,0,6,6'], Give=f'{QUALITY}*9', checks=[
+    ('it finishes', done),
+    ('four are put down', places(4)),
+    ('they reach all of the field', field_covered('0,0,6,6')),
+    ('five stay in the backpack', pack(QUALITY, -4)),
+])
+case('Sprinklers', 'iridium ones', open_ground(10, 5), fields=['0,0,10,5'], Give=f'{IRIDIUM}*3,{PARSNIP}*20', checks=[
+    ('it finishes', done),
+    ('two are put down', places_at((2, 2), (7, 2))),
+    ('the seeds go where they reach', crops_sprinkled),
+    ('all 20 are planted', planted_count(20)),
+])
+case('Sprinklers', 'basic ones', open_ground(6, 6), fields=['0,0,6,6'], Give=f'{SPRINKLER}*7', checks=[
+    ('it finishes', done),
+    ('all seven are put down', places(7)),
+    ('they leave few tiles dry', field_covered('0,0,6,6', dry=8)),
+])
+case('Sprinklers', 'the best first, smaller ones fill in', open_ground(8, 5), fields=['0,0,8,5'], Give=f'{QUALITY}*6,{IRIDIUM}*1', checks=[
+    ('it finishes', done),
+    ('the iridium one is put down', places(1, IRIDIUM)),
+    ('with quality ones beside it', count_is('quality sprinklers', lambda r: len(put_down(r, QUALITY)), lambda n: 1 <= n <= 3)),
+    ('at most six tiles stay dry', field_covered('0,0,8,5', dry=6)),
+])
+case('Sprinklers', 'fewer than it takes: together, and the seeds round them', open_ground(12, 8), fields=['0,0,12,8'], Give=f'{QUALITY}*2,{PARSNIP}*16', checks=[
+    ('it finishes', done),
+    ('both are put down', places(2)),
+    ('the seeds go where they reach', crops_sprinkled),
+    ('all 16 are planted', planted_count(16)),
+])
+case('Sprinklers', 'in the gap a growing crop leaves', ['uuu......', 'u.u......', 'uuu......'], fields=['0,0,9,3'], Give=f'{QUALITY}*1', checks=[
+    ('it finishes', done),
+    ('it goes in the middle of the crops', places_at((1, 1))),
+])
+case('Sprinklers', 'on soil that is dug but empty', ['eee', 'eee', 'eee'], fields=['0,0,3,3'], Give=f'{QUALITY}*1,{PARSNIP}*20', checks=[
+    ('it finishes', done),
+    ('it goes in the middle', places_at((1, 1))),
+    ('the eight round it are planted', planted_count(8)),
+    ('it gives up on nothing', count_is('given up on', lambda r: r['said']['GaveUp'], 0)),
+])
+case('Sprinklers', 'weeds and stones on the spot are cleared first', ['xsx', 'xsx', 'xtx'], fields=['0,0,3,3'], Give=f'{QUALITY}*1,{PARSNIP}*8', checks=[
+    ('it finishes', done),
+    ('it goes in the middle', places_at((1, 1))),
+    ('the eight round it are planted', planted_count(8)),
+])
+case('Sprinklers', 'where one stands already', ['......', '.Q....', '......'], fields=['0,0,6,3'], Give=f'{QUALITY}*2', checks=[
+    ('it finishes', done),
+    ('the old one stays, one new one goes beside its reach', places_at((4, 1))),
+    ('the old one is untouched', still_there('Q')),
+    ('the other stays in the backpack', pack(QUALITY, -1)),
+])
+case('Sprinklers', 'a second go puts down nothing more', open_ground(6, 6), fields=['0,0,6,6'], Give=f'{QUALITY}*9,{SCARECROW}*4', Again=True, checks=[
+    ('it finishes', done),
+    ('it did run twice', count_is('runs', lambda r: r['runs'], 2)),
+    ('four sprinklers', places(4, QUALITY)),
+    ('one scarecrow', places(1, SCARECROW)),
+])
+case('Sprinklers', 'nowhere to stand: a field full of crops', ['uuu', 'uuu', 'uuu'], fields=['0,0,3,3'], Give=f'{QUALITY}*1', checks=[
+    ('it finishes', done),
+    ('it stays in the backpack', pack(QUALITY, 0)),
+    ('the crops are watered', all_wet),
+])
+case('Sprinklers', 'no field marked', SOIL, Give=f'{QUALITY}*2', checks=[
+    ('it finishes', done),
+    ('nothing is put down', places(0)),
+    ('it says to mark a field', said('mark a field')),
+])
+case('Sprinklers', 'switched off', open_ground(6, 6), fields=['0,0,6,6'], Give=f'{QUALITY}*4', Config={'Farming.PlaceSprinklers': 'false'}, checks=[
+    ('it finishes', done),
+    ('nothing is changed', unchanged),
+    ('they stay in the backpack', pack_same),
+])
+case('Sprinklers', 'in the greenhouse', open_ground(6, 3), fields=['0,0,6,3'], Place='Greenhouse', Margin=1, Give=f'{QUALITY}*4,{PARSNIP}*16', checks=[
+    ('it finishes', done),
+    ('two are put down', places_at((1, 1), (4, 1))),
+    ('the rest is planted', planted_count(16)),
+])
+case('Sprinklers', 'a field with a boulder the pickaxe can not break', ['BB....', 'BB....', '......'], fields=['0,0,6,3'], Give=f'{QUALITY}*2', checks=[
+    ('it finishes', done),
+    ('nothing is put down in it', unchanged),
+    ('it says why', said('boulder')),
+])
+case('Sprinklers', 'never outside the field', ['...uuu', '...u.u', '...uuu'], fields=['0,0,3,3'], Give=f'{QUALITY}*5', checks=[
+    ('it finishes', done),
+    ('whatever is put down is in the field', lambda r: None if put_down(r) and set(put_down(r)) <= rect('0,0,3,3') else f"put down at {show(put_down(r))}"),
+    ('at most two of the five', count_is('put down', lambda r: len(put_down(r)), lambda n: n <= 2)),
+])
+
+case('Scarecrows', 'one for a small field', ['uuuuuu', 'uuuuuu', 'uuu.uu', 'uuuuuu', 'uuuuuu'], fields=['0,0,6,5'], Give=f'{SCARECROW}*3', checks=[
+    ('it finishes', done),
+    ('one is put down, where there is room', places_at((3, 2))),
+    ('every crop is guarded', all_guarded('0,0,6,5')),
+    ('two stay in the backpack', pack(SCARECROW, -2 + 1)),
+])
+case('Scarecrows', 'a big field', open_ground(24, 14), fields=['0,0,24,14'], Give=f'{SCARECROW}*9', Ticks=12000, checks=[
+    ('it finishes', done),
+    ('two to four of the nine are put down', count_is('put down', lambda r: len(put_down(r)), lambda n: 2 <= n <= 4)),
+    ('all of it is guarded but for a few corner tiles', lambda r: (lambda wrong: wrong if wrong and wrong.count(',') > 8 else None)(all_guarded('0,0,24,14')(r))),
+])
+case('Scarecrows', 'a deluxe one does the work of several', open_ground(20, 12), fields=['0,0,20,12'], Give=f'{SCARECROW}*5,{DELUXE}*1', checks=[
+    ('it finishes', done),
+    ('only the deluxe one is put down', count_is('put down', lambda r: list(put_down(r).values()), [DELUXE])),
+    ('all of the field is guarded', all_guarded('0,0,20,12')),
+])
+case('Scarecrows', 'guarded already', ['uuuuuu', 'uuuAuu', 'uu.uuu', 'uuuuuu'], fields=['0,0,6,4'], Give=f'{SCARECROW}*2', checks=[
+    ('it finishes', done),
+    ('none is put down', pack(SCARECROW, 0)),
+])
+case('Scarecrows', 'too few crops for a crow to come', ['uuuu', 'u..u', 'uuuu'], fields=['0,0,4,3'], Give=f'{SCARECROW}*2', checks=[
+    ('it finishes', done),
+    ('none is put down', pack(SCARECROW, 0)),
+])
+case('Scarecrows', 'not in the greenhouse', open_ground(8, 4), fields=['0,0,8,4'], Place='Greenhouse', Margin=1, Give=f'{SCARECROW}*2', checks=[
+    ('it finishes', done),
+    ('none is put down', pack(SCARECROW, 0)),
+])
+case('Scarecrows', 'with sprinklers, then planted', open_ground(6, 6), fields=['0,0,6,6'], Give=f'{QUALITY}*4,{SCARECROW}*1,{PARSNIP}*40,{SNACK}*10', Ticks=12000, checks=[
+    ('it finishes', done),
+    ('four sprinklers and a scarecrow', places(5)),
+    ('everything else is planted', planted_count(31)),
+    ('every crop is guarded', all_guarded('0,0,6,6')),
+    ('it says what it put down', lambda r: None if '4 sprinklers placed' in r['ended'] and '1 scarecrow placed' in r['ended'] else r['ended']),
+    ('and does not list them as left alone', lambda r: None if not note(r, 'left alone') else f"notes: {r['notes']}"),
+])
+case('Scarecrows', 'switched off', open_ground(6, 6), fields=['0,0,6,6'], Give=f'{SCARECROW}*1', Config={'Farming.PlaceScarecrows': 'false'}, checks=[
+    ('it finishes', done),
+    ('nothing is changed', unchanged),
+])
+
+case('Which fertilizer', 'time enough: the best quality', ['eeee'], FarmDay=5, Give=f'{CAULI}*4,{SPEED}*4,{FERT}*4,{QFERT}*4', checks=[
+    ('it finishes', done),
+    ('Quality Fertilizer under all four', fed_with(quality_fert=4)),
+    ('nothing else is used up', pack(SPEED, 0)),
+])
+case('Which fertilizer', 'it would not ripen in time: Speed-Gro', ['eeee'], FarmDay=18, Give=f'{CAULI}*4,{QFERT}*4,{SPEED}*4', checks=[
+    ('it finishes', done),
+    ('Speed-Gro under all four', fed_with(speed=4)),
+    ('the game now grows them in the 10 days that are left', grows_in(10)),
+])
+case('Which fertilizer', 'one more picking: Deluxe Speed-Gro', ['eeee'], FarmDay=2, Give=f'{BEAN}*4,{QFERT}*4,{FASTER}*4', checks=[
+    ('it finishes', done),
+    ('Deluxe Speed-Gro under the beans', fed_with(faster=4)),
+    ('they are ripe after 7 days, not 10', grows_in(7)),
+])
+case('Which fertilizer', 'an agriculturist counts their own speed', ['eeee'], FarmDay=18, Agriculturist=True, Give=f'{CAULI}*4,{QFERT}*4,{SPEED}*4', checks=[
+    ('it finishes', done),
+    ('they ripen in time anyway, so quality it is', fed_with(quality_fert=4)),
+    ('10 days', grows_in(10)),
+])
+case('Which fertilizer', 'the setting decides', ['eeee'], FarmDay=5, Give=f'{CAULI}*4,{QFERT}*4,{SPEED}*4', Config={'Farming.FertilizerFirst': 'Speed'}, checks=[
+    ('it finishes', done),
+    ('Speed-Gro first', fed_with(speed=4)),
+])
+case('Which fertilizer', 'one kind runs out: the next best', ['eeeeee'], FarmDay=5, Give=f'{CAULI}*6,{QFERT}*2,{FERT}*4', checks=[
+    ('it finishes', done),
+    ('two with Quality, four with Basic', fed_with(quality_fert=2, fert=4)),
+])
+case('Which fertilizer', 'Retaining Soil only out of a sprinkler\'s reach', ['eeeee', 'eQeee', 'eeeee'], FarmDay=5, Give=f'{PARSNIP}*20,{RETAIN}*20', checks=[
+    ('it finishes', done),
+    ('under the six the sprinkler does not reach', fed_at('retaining', '3,0', '4,0', '3,1', '4,1', '3,2', '4,2')),
+    ('everything is planted', planted_count(14)),
+])
+case('Which fertilizer', 'growing crops get what is left', ['eeeuu', 'vv...'], FarmDay=5, Give=f'{CAULI}*3,{FERT}*20', checks=[
+    ('it finishes', done),
+    ('under the new ones and those not sprouted yet, not the sprouted ones', fed_at('fert', '0,0', '1,0', '2,0', '3,0', '4,0')),
+])
+case('Which fertilizer', 'planting comes first', ['eee.uuu'], FarmDay=5, Give=f'{CAULI}*3,{FERT}*4', checks=[
+    ('it finishes', done),
+    ('three for planting, one left for a growing crop', fed_at('fert', '0,0', '1,0', '2,0', '4,0')),
+])
+case('Which fertilizer', 'Speed-Gro on sprouted crops', ['vvv'], FarmDay=5, Give=f'{SPEED}*5', checks=[
+    ('it finishes', done),
+    ('under all three', fed_with(speed=3)),
+    ('two stay in the backpack', pack(SPEED, -3)),
+])
+case('Which fertilizer', 'growing crops left alone when switched off', ['uuu'], Give=f'{FERT}*5', Config={'Farming.FertilizeGrowing': 'false'}, checks=[
+    ('it finishes', done),
+    ('none is used', pack(FERT, 0)),
+])
+
+EVERYTHING_OFF = {'Farming.Machines': 'false', 'Farming.FruitTrees': 'false', 'Farming.Gather': 'false', 'Farming.Animals': 'false'}
+case('Collecting', 'finished machines', ['a..a..m', '.......', 'a.%....'], checks=[
+    ('it finishes', done),
+    ('the finished kegs and the crab pot are emptied, the working one is not', none_left('a%')),
+    ('three wines and a crab in the backpack', lambda r: None if r['pack'] == {'(O)348': 3, '(O)717': 1} else f"backpack: {r['pack']}"),
+    ('it says so', lambda r: None if '4 machines emptied' in r['ended'] else r['ended']),
+])
+case('Collecting', 'never puts anything in a machine', ['a.a'], Tools='', Give='(O)398*9', checks=[
+    ('it finishes', done),
+    ('both are emptied', none_left('a')),
+    ('all nine grapes are still there', pack('(O)398', 0)),
+])
+case('Collecting', 'a full tapper', ['.....', '..z..', '.....'], Margin=4, checks=[
+    ('it finishes', done),
+    ('the maple syrup is in the backpack', count_is('syrup', lambda r: r['pack'].get('(O)725', 0) + r['pack'].get('(O)724', 0), 1)),
+    ('the tree and its tapper still stand', lambda r: None if r['after'][1][2] == 'Z' else r['after']),
+])
+case('Collecting', 'fruit trees, a tea bush and one in a pot', ['.........', '..E...E..', '.........', '.........', '....b...&'], Margin=4, FarmDay=24, checks=[
+    ('it finishes', done),
+    ('six apricots', pack('(O)634', 6)),
+    ('two tea leaves', pack('(O)815', 2)),
+    ('the trees still stand', lambda r: None if r['after'][1].count('U') == 2 else r['after']),
+    ('nothing is left lying', nothing_dropped),
+])
+case('Collecting', 'forage and buried spots', ['o..o..d', '.......', '...o...'], checks=[
+    ('it finishes', done),
+    ('three horseradishes', pack('(O)16', 3)),
+    ('the spot is dug up', none_left('od')),
+])
+case('Collecting', 'the hole a buried thing leaves is not planted', ['ee...', '.....', '....d'], Give=f'{PARSNIP}*9', checks=[
+    ('it finishes', done),
+    ('the spot is dug up', none_left('d')),
+    ('the two tiles of soil are planted, the hole is not', count_is('planted', lambda r: sorted(planted(r)), [(0, 0), (1, 0)])),
+    ('seven seeds stay in the backpack', pack(PARSNIP, -2)),
+])
+case('Collecting', 'the hole is planted if it is in a field', ['.d.'], fields=['0,0,3,1'], Give=f'{PARSNIP}*9', checks=[
+    ('it finishes', done),
+    ('all three are planted', planted_count(3)),
+])
+case('Collecting', 'no hoe: the buried spot is left', ['o.d'], Tools='can', checks=[
+    ('it finishes', done),
+    ('the forage is picked up', none_left('o')),
+    ('the spot is still there', still_there('d')),
+])
+case('Collecting', 'forage in a field, then planted there', ['.o.', 'o..'], fields=['0,0,3,2'], Give=f'{PARSNIP}*6', checks=[
+    ('it finishes', done),
+    ('both picked up', pack('(O)16', 2)),
+    ('all six tiles are planted', planted_count(6)),
+])
+case('Collecting', 'a full backpack', ['o.a'], FullPack=True, checks=[
+    ('it finishes', done),
+    ('nothing is changed', unchanged),
+    ('it says why', said('the backpack is full')),
+])
+case('Collecting', 'everything switched off', ['o.a.d..', '.......', '..E..b.', '.......'], Margin=4, Config=EVERYTHING_OFF, checks=[
+    ('it finishes', done),
+    ('nothing is changed', unchanged),
+    ('nothing in the backpack', pack_same),
+])
+case('Collecting', 'clearing an area leaves them all', ['xo.ax', 'x.d.x'], Clear='0,0,5,2', checks=[
+    ('it finishes', cleared),
+    ('the weeds are gone', none_left('x')),
+    ('the forage, the keg and the spot are left', still_there('oad')),
+])
+case('Collecting', 'only on your own ground', ['o..o'], Place='Forest', checks=[
+    ('it finishes', done),
+    ('nothing is picked up', unchanged),
+])
+case('Collecting', 'with the rest of the work', ['RRuu.o', 'eexx.a', 'uuuu..'], fields=['0,0,4,3'], Give=f'{PARSNIP}*10', checks=[
+    ('it finishes', done),
+    ('all of it is collected', none_left('Roa')),
+    ('everything is planted and watered', all_wet),
+    ('the field is full of crops', all_planted('0,0,4,3')),
+])
+
+
+def barn(name, animals_, checks, **options):
+    case('Animals', name, ['.'], Animals=animals_, checks=checks, **dict(dict(House='Big Barn', Hay=0, Ticks=9000), **options))
+
+
+barn('petted and milked', ['White Cow@2,1:ready', 'White Cow@6,2:ready:petted', 'Goat@4,4', 'White Cow@8,1:baby'], Tools='pail', checks=[
+    ('it finishes', done),
+    ('all four are petted', animals(petted=4)),
+    ('both are milked', animals(carrying=0)),
+    ('two milk', count_is('milk', lambda r: r['pack'].get('(O)184', 0) + r['pack'].get('(O)186', 0), 2)),
+    ('it says so', lambda r: None if '3 petted' in r['ended'] and '2 milked or shorn' in r['ended'] else r['ended']),
+])
+barn('shorn', ['Sheep@2,1:ready', 'Sheep@6,2:ready'], Tools='shears,pail', checks=[
+    ('it finishes', done),
+    ('both are petted and shorn', animals(petted=2, carrying=0)),
+    ('two wool', pack('(O)440', 2)),
+])
+barn('no pail', ['White Cow@2,1:ready'], Tools='can', checks=[
+    ('it finishes', done),
+    ('it is petted', animals(petted=1)),
+    ('the milk stays', animals(carrying=1)),
+])
+barn('hay from the silo', ['White Cow@2,1', 'White Cow@5,2', 'Goat@4,4'], Tools='', Hay=50, checks=[
+    ('it finishes', done),
+    ('three hay in the trough', count_is('hay', lambda r: r['hayOut'], 3)),
+    ('out of the silo', count_is('silo', lambda r: r['silo'], 47)),
+    ('none left in the backpack', pack('(O)178', 0)),
+])
+barn('hay from the backpack', ['White Cow@2,1', 'White Cow@5,2'], Tools='', Give='(O)178*5', checks=[
+    ('it finishes', done),
+    ('two hay in the trough', count_is('hay', lambda r: r['hayOut'], 2)),
+    ('three stay in the backpack', pack('(O)178', -2)),
+])
+barn('no hay anywhere', ['White Cow@2,1'], Tools='', checks=[
+    ('it finishes', done),
+    ('it is petted all the same', animals(petted=1)),
+    ('no hay appears', count_is('hay', lambda r: r['hayOut'], 0)),
+])
+barn('in the evening they are not woken', ['White Cow@2,1:ready', 'White Cow@6,2'], Tools='pail', StartTime=2000, checks=[
+    ('it finishes', done),
+    ('neither is petted', animals(petted=0)),
+    ('the milk is taken', animals(carrying=0)),
+])
+barn('a full barn', [f'White Cow@{2 + i * 2},{1 + i % 3}:ready' for i in range(8)], Tools='pail', Hay=100, Ticks=14000, checks=[
+    ('it finishes', done),
+    ('all eight are petted and milked', animals(petted=8, carrying=0)),
+    ('eight hay in the trough', count_is('hay', lambda r: r['hayOut'], 8)),
+])
+barn('eggs in a coop', ['White Chicken@2,1', 'White Chicken@4,2'], House='Big Coop', HouseTile='3,5', Tools='can', checks=[
+    ('it finishes', done),
+    ('both are petted', animals(petted=2)),
+    ('no egg is left', count_is('lying', lambda r: r['lying'], 0)),
+    ('three eggs in the backpack', pack('(O)176', 3)),
+])
+CASES[-1]['plot'] = ['W.W', '...', '.W.']
+barn('a golden cracker in hand is not fed to them', ['White Cow@2,1'], Tools='', Give='(O)GoldenAnimalCracker', checks=[
+    ('it finishes', done),
+    ('it is petted', animals(petted=1)),
+    ('the cracker stays', pack_same),
+])
+barn('switched off', ['White Cow@2,1:ready'], Tools='pail', Hay=10, Config={'Farming.Animals': 'false'}, checks=[
+    ('it finishes', done),
+    ('nothing is done', animals(petted=0, carrying=1)),
+    ('no hay is put out', count_is('hay', lambda r: r['hayOut'], 0)),
+])
+case('Animals', 'out on the farm, and the cat', open_ground(8, 5), Animals=['White Cow@3,2:ready', 'White Chicken@6,1', 'Cat@1,3'], Tools='pail', Fence=True, checks=[
+    ('it finishes', done),
+    ('all three are petted', animals(petted=3)),
+    ('the cow is milked', animals(carrying=0)),
+])
+
+case('Chests', 'sprinklers and scarecrows there is a place for', open_ground(7, 6), fields=['0,0,6,6'], Chests=[f'6,0:{QUALITY}*10,{SCARECROW}*5'], Answer=['take'], checks=[
+    ('it suggests four sprinklers and a scarecrow', suggested(quality=4, scarecrow=1)),
+    ('it finishes', done),
+    ('all five are put down', places(5)),
+    ('the rest stays in the chest', chest_has('6,0', quality=6, scarecrow=4)),
+])
+case('Chests', 'some sprinklers in the backpack already', open_ground(7, 6), fields=['0,0,6,6'], Give=f'{QUALITY}*3', Chests=[f'6,0:{QUALITY}*10'], Answer=['take'], checks=[
+    ('it suggests the one that is missing', suggested(quality=1)),
+    ('it finishes', done),
+    ('all four are put down', places(4)),
+])
+case('Chests', 'a field that has its sprinklers: it does not ask', ['.......', '.Q.....', '.......'], fields=['0,0,3,3'], Chests=[f'6,0:{QUALITY}*10,{SCARECROW}*5'], checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+])
+case('Chests', 'sprinklers, and seeds for the ground that is left', open_ground(5, 3), fields=['0,0,3,3'], Chests=[f'4,0:{QUALITY}*2,{PARSNIP}*30'], Answer=['take'], checks=[
+    ('one sprinkler and eight seeds', suggested(quality=1, parsnip=8)),
+    ('it finishes', done),
+    ('eight planted round it', planted_count(8)),
+])
+
 # ---------------------------------------------------------------- plan, check, list
 def label(c):
     return f"{c['group']}: {c['name']}"
@@ -1198,7 +1644,8 @@ def plan(name, speed, only, join=False):
               open(path, 'w'), indent=1)
     if join:
         # The host's copy of the game (which has no Junimotone): it holds the clock in the morning.
-        host = dict(Out=f'{S}/lab/out/{name}-host.jsonl', Ready=f'{S}/lab/out/{name}.ready', Speed=speed, DrawEvery=30, Season='spring', Day=5, ClockStop=700)
+        host = dict(Out=f'{S}/lab/out/{name}-host.jsonl', Ready=f'{S}/lab/out/{name}.ready', Speed=speed, DrawEvery=30, Season='spring', Day=5, ClockStop=700,
+                    Houses=sorted({c['options']['House'] for c in chosen(only) if 'House' in c['options']}))
         json.dump(host, open(f'{S}/lab/plans/{name}-host.json', 'w'), indent=1)
     print(path)
 

@@ -141,6 +141,22 @@ internal sealed class Scenario
     public bool Again { get; set; }
     public List<string> AnswerAgain { get; set; } = new();
 
+    /// <summary>Descent: big boulders on every open tile round the floor's reward chest or coal cart, so there's no way to it but through one.</summary>
+    public bool ShutIn { get; set; }
+
+    /// <summary>Farming: do it inside a building of this type ("Big Barn", "Big Coop"), with the plot's top-left tile at <see cref="HouseTile"/>.</summary>
+    public string House { get; set; } = "";
+    public string HouseTile { get; set; } = "5,7";
+
+    /// <summary>Farming: animals, each as "White Cow@x,y:ready" from the plot's top-left tile ("ready" = has milk or wool, "petted", "baby"; "Cat" and "Dog" too).</summary>
+    public List<string> Animals { get; set; } = new();
+
+    /// <summary>Farming: how much hay is in the silo (-1 = leave it).</summary>
+    public int Hay { get; set; } = -1;
+
+    /// <summary>Farming: the farmer is a level 10 farmer who chose Agriculturist.</summary>
+    public bool Agriculturist { get; set; }
+
     /// <summary>Farming: the day of the month (0 = leave it as it is).</summary>
     public int FarmDay { get; set; }
 
@@ -270,6 +286,15 @@ internal sealed class Scenario
     /// weapon on the second, everything else on the third) instead of all on the first.
     /// </summary>
     public bool Spread { get; set; }
+
+    /// <summary>Descent: put the mines' rewards back first: every chest shut, every coal cart full, no Skull Key, no stardrop had from floor 100.</summary>
+    public bool Rewards { get; set; }
+
+    /// <summary>Descent: the starting floor's chest has been had already (and the Skull Key).</summary>
+    public bool RewardsTaken { get; set; }
+
+    /// <summary>Descent: fill every empty backpack slot, so nothing more fits.</summary>
+    public bool PackFull { get; set; }
 
     /// <summary>Descent: the time on the clock at the start.</summary>
     public int StartTime { get; set; } = 600;

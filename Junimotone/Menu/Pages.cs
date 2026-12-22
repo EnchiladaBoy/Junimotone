@@ -268,6 +268,8 @@ internal static class Pages
             "Gem nodes (diamond, ruby, emerald and the rest) and mystic stones.");
         page.Add(new CheckboxRow("Geodes", () => m.MineGeodes, v => { m.MineGeodes = v; Changed(); }));
         page.Add(new CheckboxRow("Barrels and crates", () => m.MineBarrels, v => { m.MineBarrels = v; Changed(); }));
+        page.Add(new CheckboxRow("Reward chests and coal carts", () => m.OpenChests, v => { m.OpenChests = v; Changed(); }),
+            "Opens the chests on floors 10, 20, 40 and so on and in the Skull Cavern's treasure rooms, and empties the coal carts, however far out of the way they are. The chest on the last floor is opened before it stops.\n\nA chest is left shut when your backpack has no room for what's in it, so nothing is lost: the game keeps it for the next visit.");
         page.Add(new CheckboxRow("Pick things up", () => m.PickUpItems, v => { m.PickUpItems = v; Changed(); }),
             "Walk over what rocks and monsters drop, and pick up quartz, mushrooms and the like. Things your backpack has no room for are left.");
         page.Add(new SliderRow("How far out of the way", 0, 60, 5, () => m.DetourTiles, v => { m.DetourTiles = v; Changed(); }, v => v == 0 ? "Not at all" : $"{v} tiles", () => m.EachFloor == EachFloor.GoDown),
@@ -400,11 +402,35 @@ internal static class Pages
         page.Add(new CheckboxRow("Plant", () => f.Plant, v => { f.Plant = v; Changed(); }),
             "Seeds from your backpack go into empty tilled soil, one kind after another. Seeds the game won't plant here this season stay in the backpack. Trellis crops, which can't be walked through, go on every other row so each can still be reached.\n\nOnly the kinds of seed you're carrying when you start are planted: mixed seeds that weeds drop on the way are left for you.");
         page.Add(new CheckboxRow("Fertilize first", () => f.Fertilize, v => { f.Fertilize = v; Changed(); }, () => f.Plant),
-            "If you carry fertilizer, it goes down before the seed.");
+            "If you carry fertilizer, it goes down before the seed, the kind that does the crop the most good.\n\nSpeed-Gro when it brings one more picking before the season ends, or gets a crop ripe that otherwise wouldn't be. If it doesn't, the best quality fertilizer you have. Retaining Soil only where no sprinkler reaches.");
+        page.Add(new DropDownRow("Use first", new[]
+                {
+                    (nameof(FertilizerFirst.Best), "What's best"),
+                    (nameof(FertilizerFirst.Quality), "Quality"),
+                    (nameof(FertilizerFirst.Speed), "Speed-Gro"),
+                    (nameof(FertilizerFirst.Water), "Retaining Soil"),
+                },
+                () => f.FertilizerFirst.ToString(),
+                v => { f.FertilizerFirst = Enum.Parse<FertilizerFirst>(v); Changed(); }, () => f.Fertilize),
+            "Which kind of fertilizer to use first when you carry more than one. \"What's best\" decides for each crop.");
+        page.Add(new CheckboxRow("Also feed growing crops", () => f.FertilizeGrowing, v => { f.FertilizeGrowing = v; Changed(); }, () => f.Fertilize),
+            "What planting leaves over goes on crops that are growing already, where the kind you carry still helps them: Speed-Gro if it saves at least a day, Retaining Soil where no sprinkler reaches, Basic and Quality Fertilizer only before the seed has sprouted (the game's own rule).");
+        page.Add(new CheckboxRow("Place sprinklers", () => f.PlaceSprinklers, v => { f.PlaceSprinklers = v; Changed(); }),
+            "Sprinklers in your backpack are put down inside the fields you've marked, laid out so they water the most ground with the fewest: crops first, then soil, then ground still to be dug. New ground is then dug and planted where they reach.\n\nOne that would water next to nothing stays in your backpack, and sprinklers that are there already are never moved.");
+        page.Add(new CheckboxRow("Place scarecrows", () => f.PlaceScarecrows, v => { f.PlaceScarecrows = v; Changed(); }),
+            "Scarecrows in your backpack are put down inside the fields you've marked, where they guard the most crops that no scarecrow guards yet, on ground that costs the least growing room. Only on the farm itself: crows go nowhere else.");
         page.Add(new CheckboxRow("Water", () => f.Water, v => { f.Water = v; Changed(); }),
             "Every crop and garden pot that needs it, skipping what sprinklers or rain have done. When the can is empty it walks to the nearest water and fills it.");
+        page.Add(new CheckboxRow("Empty machines", () => f.Machines, v => { f.Machines = v; Changed(); }),
+            "Takes what's finished out of kegs, jars, bee houses, tappers, crab pots and every other machine it can walk up to, anywhere in the place you're in. It never puts anything in one.");
+        page.Add(new CheckboxRow("Pick fruit and tea", () => f.FruitTrees, v => { f.FruitTrees = v; Changed(); }),
+            "Shakes fruit trees that have fruit on them, picks tea bushes, and gathers what falls.");
+        page.Add(new CheckboxRow("Pick things up", () => f.Gather, v => { f.Gather = v; Changed(); }),
+            "Forage, truffles and eggs lying on your own ground (the farm, a barn or coop, the greenhouse, the farm's cave). With a hoe in your backpack it also digs up the spots where something's buried.");
+        page.Add(new CheckboxRow("Look after animals", () => f.Animals, v => { f.Animals = v; Changed(); }),
+            "In a barn or a coop, or for the animals out on the farm: pets each one (and your cat or dog), milks and shears with the pail and shears you carry, and fills the trough with hay from your backpack or the hopper.\n\nIt sees to the place you're standing in. Animals want to sleep from 7pm: after that they aren't petted.");
         page.Add(new CheckboxRow("Offer to fetch from chests", () => f.UseChests, v => { f.UseChests = v; Changed(); }),
-            "Before it starts, it looks for what the work could use and you don't carry: a tool that's needed, seeds for soil that would stay empty, fertilizer for what will be planted. If a chest here has some, it asks, with a tick box for each thing and how many it would take. Nothing leaves a chest unless you say yes.\n\nThen it walks to the chest, opens it and takes them, and starts work. What you say no to isn't suggested again that day.\n\nIt only looks in chests in the place you're standing in that it can walk up to.");
+            "Before it starts, it looks for what the work could use and you don't carry: a tool that's needed, seeds for soil that would stay empty, fertilizer for what will be planted, sprinklers and scarecrows there's a place for in your fields. If a chest here has some, it asks, with a tick box for each thing and how many it would take. Nothing leaves a chest unless you say yes.\n\nThen it walks to the chest, opens it and takes them, and starts work. What you say no to isn't suggested again that day.\n\nIt only looks in chests in the place you're standing in that it can walk up to.");
         page.Add(new CheckboxRow("Show the fields while it works", () => f.ShowFields, v => { f.ShowFields = v; Changed(); }),
             "Draws the outlines of the fields you've marked while the chores are being done.");
 

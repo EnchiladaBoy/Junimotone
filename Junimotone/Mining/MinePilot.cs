@@ -112,7 +112,15 @@ internal sealed class MinePilot
     /// <summary>Clearing a floor: this long spent collecting with nothing collected means it isn't getting anywhere (ticks).</summary>
     private const int SweepStallTicks = 3600;
 
-    private enum GoalKind { None, Ladder, Hole, LadderUp, Thing, Drop }
+    /// <summary>How long a chest may take to hand over what's in it after the action button (ticks), and how often to press.</summary>
+    private const int LootWait = 150;
+
+    /// <summary>What spills out of a cart is in the air for a moment before it can be picked up (ticks), and may roll this far (tiles).</summary>
+    private const int SpillWait = 240;
+    private const float SpillReach = 10f;
+    private const int LootTries = 3;
+
+    private enum GoalKind { None, Ladder, Hole, LadderUp, Thing, Drop, Loot }
 
     /// <summary>What the pilot is working toward.</summary>
     private struct Goal
@@ -151,6 +159,9 @@ internal sealed class MinePilot
         public int OutOfReach;
         public int LadderCallsRight, LadderCallsWrong;
         public string Ended = "";
+
+        /// <summary>Reward chests opened, coal carts emptied, and chests left shut because the backpack had no room.</summary>
+        public int ChestsOpened, CartsEmptied, ChestsLeft;
     }
 
     /// <summary>One screen's descent.</summary>
@@ -219,6 +230,17 @@ internal sealed class MinePilot
 
         /// <summary>What's left on this floor has been counted (once, when the way down is used).</summary>
         public bool LeftCounted;
+
+        /// <summary>The chest or cart that was pressed last, when, and how often; and the ones on this floor given up on.</summary>
+        public Loot? LootPressed;
+        public int LootPressedAt, LootPresses;
+        public readonly HashSet<Point> LootSkip = new();
+
+        /// <summary>This is the last floor, and only what's to be opened on it is still being done.</summary>
+        public bool LastFloor;
+
+        /// <summary>When something on this floor was last opened (0 = not yet).</summary>
+        public int LootedAt;
 
         /// <summary>Distances from one stop of a clearing trip to the others.</summary>
         public readonly MineRoute Hop = new();
@@ -354,7 +376,8 @@ internal sealed class MinePilot
         Farmer player = Game1.player;
         if (Game1.currentLocation is not MineShaft mine)
             return Refuse("Go into the Mines or the Skull Cavern first");
-        if (!mine.shouldCreateLadderOnThisLevel())
+        // (On the last floor there may still be its chest to open.)
+        if (!mine.shouldCreateLadderOnThisLevel() && !(getConfig().Mining.OpenChests && MineScanner.HasChest(mine)))
             return Refuse("There's nothing below this floor");
         if (!PilotInput.Available || run.Input.SlotTaken)
             return Refuse("This version of the game doesn't let the mod walk for you");
@@ -443,7 +466,19 @@ internal sealed class MinePilot
         t.RowTurns = MineActions.Turns - run.TurnsAtStart;
         string floors = t.Floors == 1 ? "1 floor" : $"{t.Floors} floors";
         string collected = run.Clearing && t.Collected > 0 ? $", {t.Collected} collected" : "";
-        Say(byPlayer || t.Floors == 0 ? message : $"{message} ({floors} down{collected})");
+        CountShut(run);
+        var opened = new List<string>();
+        if (t.ChestsOpened > 0)
+            opened.Add(t.ChestsOpened == 1 ? "1 chest opened" : $"{t.ChestsOpened} chests opened");
+        if (t.CartsEmptied > 0)
+            opened.Add(t.CartsEmptied == 1 ? "1 coal cart emptied" : $"{t.CartsEmptied} coal carts emptied");
+        if (t.ChestsLeft > 0)
+            opened.Add($"{(t.ChestsLeft == 1 ? "1 chest" : $"{t.ChestsLeft} chests")} left shut: no room in your backpack");
+        string loot = string.Join(", ", opened);
+        if (byPlayer || t.Floors == 0)
+            Say(loot.Length > 0 ? $"{message} ({loot})" : message);
+        else
+            Say($"{message} ({floors} down{collected}{(loot.Length > 0 ? ", " + loot : "")})");
     }
 
     private void Say(string message)
@@ -693,12 +728,22 @@ internal sealed class MinePilot
                 return;
             }
 
+            case Verdict.Leave when reason == LeaveReason.PackFull && StillToOpen(run, mine, player, config, tick, busy):
+                // (A stardrop or the Skull Key takes no room: that chest first, then out.)
+                run.LastFloor = true;
+                break;
+
             case Verdict.Leave:
                 run.Leaving = true;
                 run.Why = reason;
                 run.Goal = default;
                 run.Path.Clear();
                 Say($"Leaving the mine: {Reason(reason)}");
+                break;
+
+            case Verdict.Arrived when StillToOpen(run, mine, player, config, tick, busy):
+                // (The Skull Key is in a chest on the very last floor.)
+                run.LastFloor = true;
                 break;
 
             case Verdict.Arrived:
@@ -717,19 +762,10 @@ internal sealed class MinePilot
         }
 
         // Look at the floor.
-        Pickaxe? pickaxe = MineActions.FindPickaxe(player) is int slot and >= 0 ? player.Items[slot] as Pickaxe : null;
+        Pickaxe? pickaxe = Pickaxe(player);
         if (run.Dirty || tick - run.LastScan >= ScanEvery)
-        {
-            float speed = Math.Max(1f, player.getMovementSpeed());
-            float swingCost = Math.Max(1f, run.SwingTicks * speed / 64f);
-            run.Scanner.Scan(mine, player, config, pickaxe, swingCost, tick);
-            Point at = player.TilePoint;
-            run.Route.Build(run.Scanner.Grid, at.X, at.Y);
-            run.LastScan = tick;
-            run.Dirty = false;
-            if (!PathStillGood(run))
-                run.Path.Clear();
-        }
+            Look(run, mine, player, config, tick);
+        CountOpened(run);
 
         // Fight what's close.
         bool mustKill = mine.mustKillAllMonstersToAdvance() && run.Scanner.Ladders.Count == 0;
@@ -792,6 +828,156 @@ internal sealed class MinePilot
         Pursue(run, mine, player, pickaxe, tick);
     }
 
+    private static Pickaxe? Pickaxe(Farmer player) =>
+        MineActions.FindPickaxe(player) is int slot and >= 0 ? player.Items[slot] as Pickaxe : null;
+
+    /// <summary>Read the floor as it is now, and work out the ways across it from where the farmer stands.</summary>
+    private static void Look(Run run, MineShaft mine, Farmer player, ModConfig config, int tick)
+    {
+        float speed = Math.Max(1f, player.getMovementSpeed());
+        float swingCost = Math.Max(1f, run.SwingTicks * speed / 64f);
+        run.Scanner.Scan(mine, player, config, Pickaxe(player), swingCost, tick);
+        Point at = player.TilePoint;
+        run.Route.Build(run.Scanner.Grid, at.X, at.Y);
+        if (config.Mining.OpenChests && LootShutOff(run) && run.Scanner.OpenBoulders())
+            run.Route.Build(run.Scanner.Grid, at.X, at.Y);
+        run.LastScan = tick;
+        run.Dirty = false;
+        if (!PathStillGood(run))
+            run.Path.Clear();
+    }
+
+    /*********
+    ** Chests and coal carts
+    *********/
+    /// <summary>Whether the floor the descent was to stop on has something left to open (or to pick up from what was opened).</summary>
+    private static bool StillToOpen(Run run, MineShaft mine, Farmer player, ModConfig config, int tick, bool busy)
+    {
+        if (!config.Mining.OpenChests)
+            return false;
+        if (busy)
+            return true;
+        if (run.LastScan < run.FloorTick)
+            Look(run, mine, player, config, tick);
+        return NearestLoot(run, config.Mining, tick, out _).Kind != GoalKind.None
+            || (run.LootedAt != 0 && config.Mining.PickUpItems && NearestDrop(run, tick, "from what was opened", out float away).Kind != GoalKind.None && away <= SpillReach);
+    }
+
+    /// <summary>Whether there's a chest or a cart to open that can't be got to with the large boulders where they are.</summary>
+    private static bool LootShutOff(Run run)
+    {
+        foreach (Loot loot in run.Scanner.Loot)
+        {
+            if (loot.Fits && !run.LootSkip.Contains(loot.Tile) && !run.Route.BestSide(loot.Tile.X, loot.Tile.Y, false, out _, out _))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The nearest chest or cart to open, if any: room for what's in it, a way to it, not given up on.</summary>
+    private static Goal NearestLoot(Run run, MiningSettings settings, int tick, out float cost)
+    {
+        Goal best = default;
+        cost = float.PositiveInfinity;
+        if (!settings.OpenChests)
+            return best;
+        foreach (Loot loot in run.Scanner.Loot)
+        {
+            if (!loot.Fits || run.LootSkip.Contains(loot.Tile) || !run.Route.BestSide(loot.Tile.X, loot.Tile.Y, false, out int x, out int y))
+                continue;
+            float there = run.Route.CostTo(x, y);
+            if (there >= cost)
+                continue;
+            cost = there;
+            best = new Goal { Kind = GoalKind.Loot, Tile = loot.Tile, Since = tick, Why = $"{(loot.Chest ? "chest" : "coal cart")}, {there:0.#} away" };
+        }
+        return best;
+    }
+
+    /// <summary>The nearest thing lying on the ground that can be got to.</summary>
+    private static Goal NearestDrop(Run run, int tick, string why, out float cost)
+    {
+        Goal best = default;
+        cost = float.PositiveInfinity;
+        foreach (Vector2 at in run.Scanner.Drops)
+        {
+            if (Skipped(run, at, tick))
+                continue;
+            int x = (int)(at.X / 64f), y = (int)(at.Y / 64f);
+            if (!(run.Scanner.Grid.IsOpen(x, y) && run.Route.CanReach(x, y)) && !run.Route.BestSide(x, y, false, out x, out y))
+                continue;
+            float there = run.Route.CostTo(x, y);
+            if (there >= cost)
+                continue;
+            cost = there;
+            best = new Goal { Kind = GoalKind.Drop, Tile = new Point((int)(at.X / 64f), (int)(at.Y / 64f)), Pixel = at, Since = tick, Why = $"{why}, {there:0.#} away" };
+        }
+        return best;
+    }
+
+    /// <summary>Beside a chest or a cart: press the action button, and give the lid time to come up and the game to hand over what's in it.</summary>
+    private void Open(Run run, Farmer player, Pickaxe? pickaxe, int tick)
+    {
+        Point tile = run.Goal.Tile;
+        bool pressed = run.LootPressed is Loot last && last.Tile == tile;
+        if (pressed && tick - run.LootPressedAt < LootWait)
+        {
+            run.ProgressTick = tick;
+            return;
+        }
+        if (pressed && run.LootPresses >= LootTries)
+        {
+            Log?.Invoke($"nothing comes of opening {tile}: left alone");
+            run.LootSkip.Add(tile);
+            run.LootPressed = null;
+            run.Goal = default;
+            return;
+        }
+        // (With something that can be put down in hand, the button means something else.)
+        if (player.ActiveObject is not null)
+        {
+            Item? tool = MineActions.FindWeapon(player) is int slot and >= 0 ? player.Items[slot] : pickaxe;
+            if (tool is not null && !TakeInHand(run, player, tool, HandUse.Work))
+                return;
+        }
+        int index = run.Scanner.Loot.FindIndex(loot => loot.Tile == tile);
+        if (index < 0)
+            return;
+        run.LootPresses = pressed ? run.LootPresses + 1 : 1;
+        run.LootPressed = run.Scanner.Loot[index];
+        run.LootPressedAt = tick;
+        run.ProgressTick = tick;
+        run.Dirty = true;
+        Log?.Invoke($"opening the {(run.Scanner.Loot[index].Chest ? "chest" : "coal cart")} at {tile} from {player.TilePoint}");
+        MineActions.Check(player, tile);
+    }
+
+    /// <summary>Count a chest or cart once the floor no longer has it down as something to open.</summary>
+    private static void CountOpened(Run run)
+    {
+        if (run.LootPressed is not Loot pressed || run.LastScan <= run.LootPressedAt || run.Scanner.Loot.Exists(loot => loot.Tile == pressed.Tile))
+            return;
+        run.LootPressed = null;
+        run.LootedAt = run.LastScan;
+        if (pressed.Chest)
+            run.Tally.ChestsOpened++;
+        else
+            run.Tally.CartsEmptied++;
+        Collected(run);
+        Log?.Invoke($"opened: {(pressed.Chest ? "chest" : "coal cart")} at {pressed.Tile}");
+    }
+
+    /// <summary>Leaving a floor: note a chest on it that stays shut for want of room.</summary>
+    private static void CountShut(Run run)
+    {
+        foreach (Loot loot in run.Scanner.Loot)
+        {
+            if (loot.Chest && !loot.Fits)
+                run.Tally.ChestsLeft++;
+        }
+        run.Scanner.Loot.Clear();
+    }
+
     private static DescentLimits LimitsFor(MiningSettings settings, MineShaft mine) => new()
     {
         StopAtFloor = settings.StopAtFloor,
@@ -828,6 +1014,11 @@ internal sealed class MinePilot
     {
         if (run.Floor is not null)
             run.Tally.Floors += Math.Max(1, mine.mineLevel - run.Floor.mineLevel);
+        CountShut(run);
+        run.LootPressed = null;
+        run.LootSkip.Clear();
+        run.LastFloor = false;
+        run.LootedAt = 0;
         run.Floor = mine;
         run.FloorTick = tick;
         run.Tally.Floor = ShownFloor(mine);
@@ -1128,6 +1319,8 @@ internal sealed class MinePilot
                     return false;
                 // A ladder turning up ends the search for one; things worth having are still finished.
                 return thing.Wanted || (scan.Ladders.Count == 0 && scan.Holes.Count == 0);
+            case GoalKind.Loot:
+                return !run.Leaving && !run.LootSkip.Contains(goal.Tile) && scan.Loot.Exists(loot => loot.Tile == goal.Tile && loot.Fits);
             case GoalKind.Drop:
                 if (run.Leaving)
                     return false;
@@ -1136,6 +1329,14 @@ internal sealed class MinePilot
                     if (Vector2.DistanceSquared(drop, goal.Pixel) < 96f * 96f)
                     {
                         run.Goal.Pixel = drop;
+                        var rolledTo = new Point((int)(drop.X / 64f), (int)(drop.Y / 64f));
+                        if (rolledTo != goal.Tile)
+                        {
+                            // (It's still rolling: go where it is, not where it was.)
+                            run.Goal.Tile = rolledTo;
+                            run.Path.Clear();
+                            run.ArrivedTick = 0;
+                        }
                         return true;
                     }
                 }
@@ -1158,6 +1359,8 @@ internal sealed class MinePilot
             if (run.Clearing && !goal.Down)
                 run.SweepSkip.Add(goal.Tile);
         }
+        else if (goal.Kind == GoalKind.Loot)
+            run.LootSkip.Add(goal.Tile);
         run.Tally.GoalsGivenUp++;
         run.Dirty = true;
         Log?.Invoke($"gave up on {goal.Kind} {goal.Tile}");
@@ -1208,6 +1411,15 @@ internal sealed class MinePilot
             return way;
         }
 
+        Goal loot = NearestLoot(run, settings, tick, out float lootCost);
+        if (run.LastFloor)
+        {
+            if (loot.Kind != GoalKind.None)
+                return loot;
+            Goal spilled = settings.PickUpItems ? NearestDrop(run, tick, "from what was opened", out float away) : default;
+            return spilled.Kind != GoalKind.None ? spilled : default;
+        }
+
         // The way down: a hole or a ladder that's already there, or else the rock that will uncover one.
         Goal down = WayDown(run, mine, player, settings, tick, out Point downStand, out float downCost);
         run.DownKnown = down.Kind != GoalKind.None;
@@ -1221,12 +1433,16 @@ internal sealed class MinePilot
         if (run.Clearing)
         {
             Goal next = run.SweepOver ? default : NextToCollect(run, mine, player, settings, tick, packFull, measured);
+            // (A chest or a cart is opened when the trip comes near it, or once the trip is over.)
+            if (loot.Kind != GoalKind.None && (next.Kind == GoalKind.None || lootCost <= DropReach))
+                return loot;
             return next.Kind != GoalKind.None ? next : down;
         }
 
         // Things worth having that aren't far out of the way, nearest first.
-        Goal best = default;
-        float bestCost = float.PositiveInfinity;
+        // (Starting from the nearest chest or cart: those are never too far.)
+        Goal best = loot;
+        float bestCost = lootCost;
         foreach (Thing thing in scan.Things)
         {
             // (A crab to crack needs no room in the backpack, and is never too far out of the way: it's
@@ -1300,24 +1516,8 @@ internal sealed class MinePilot
         MineRoute route = run.Route;
 
         // What's lying on the ground: the nearest of it.
-        Goal drop = default;
         float dropCost = float.PositiveInfinity;
-        if (settings.PickUpItems)
-        {
-            foreach (Vector2 at in scan.Drops)
-            {
-                if (Skipped(run, at, tick))
-                    continue;
-                int x = (int)(at.X / 64f), y = (int)(at.Y / 64f);
-                if (!(scan.Grid.IsOpen(x, y) && route.CanReach(x, y)) && !route.BestSide(x, y, false, out x, out y))
-                    continue;
-                float cost = route.CostTo(x, y);
-                if (cost >= dropCost)
-                    continue;
-                dropCost = cost;
-                drop = new Goal { Kind = GoalKind.Drop, Tile = new Point((int)(at.X / 64f), (int)(at.Y / 64f)), Pixel = at, Since = tick, Why = $"clearing, {cost:0.#} away" };
-            }
-        }
+        Goal drop = settings.PickUpItems ? NearestDrop(run, tick, "clearing", out dropCost) : default;
         // Close by, it's fetched now. Further off, it waits until the trip passes it or is over.
         if (drop.Kind != GoalKind.None && dropCost <= DropReach)
             return drop;
@@ -1515,6 +1715,14 @@ internal sealed class MinePilot
         MineScanner scan = run.Scanner;
         Point at = player.TilePoint;
 
+        if (goal.Kind == GoalKind.Loot && Math.Abs(goal.Tile.X - at.X) <= 1 && Math.Abs(goal.Tile.Y - at.Y) <= 1)
+        {
+            Idle(run);
+            if (MineActions.CanAct(player))
+                Open(run, player, pickaxe, tick);
+            return;
+        }
+
         // Something to use from beside it: close enough already?
         if (goal.Kind is GoalKind.Ladder or GoalKind.Hole or GoalKind.LadderUp
             && Math.Abs(goal.Tile.X - at.X) <= 1 && Math.Abs(goal.Tile.Y - at.Y) <= 1)
@@ -1620,7 +1828,7 @@ internal sealed class MinePilot
             Idle(run);
             if (run.ArrivedTick == 0)
                 run.ArrivedTick = tick;
-            else if (tick - run.ArrivedTick > PickupWait)
+            else if (tick - run.ArrivedTick > PickupWait && (run.LootedAt == 0 || tick - run.LootedAt > SpillWait))
             {
                 GiveUp(run, goal, tick);
                 run.Goal = default;
@@ -1700,7 +1908,7 @@ internal sealed class MinePilot
         // Note what this swing should do, to check afterwards.
         run.SwingStarted = tick;
         run.SwingTile = thing.Tile;
-        run.SwingWasLast = thing.Hits <= 1;
+        run.SwingWasLast = thing.Hits <= 1 && thing.Kind != ThingKind.Boulder;
         run.SwingWanted = thing.Wanted;
         run.SwingCounts = thing.Kind == ThingKind.Rock && run.SwingWasLast && !mine.ladderHasSpawned
             && !mine.mustKillAllMonstersToAdvance() && mine.shouldCreateLadderOnThisLevel();

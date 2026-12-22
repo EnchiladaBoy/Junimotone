@@ -17,7 +17,8 @@ namespace Junimotone.Farming;
 /// <summary>
 /// The part of the farm chores that fetches what the work is short of out of the player's own chests.
 /// Before the first trip it looks at what the work could use that the backpack hasn't got (a tool, seeds
-/// for soil that would stay empty, fertilizer for what will be planted) and whether a chest here has it.
+/// for soil that would stay empty, fertilizer for what will be planted, sprinklers and scarecrows there's a
+/// place for) and whether a chest here has it.
 /// If one does, it asks (<see cref="FetchMenu"/>); nothing is taken without a yes. Then it walks to the
 /// chest, opens it with the action button, and clicks the items in the chest's own menu, a stack with the
 /// left button or one at a time with the right, as a player would.
@@ -176,6 +177,25 @@ internal sealed partial class FarmPilot
                         list.Fertilized++;
                 }
             }
+            // Sprinklers and scarecrows: with the chests' as well, what would go where?
+            var sprinklers = new List<SprinklerStock>();
+            var scarecrows = new List<ScarecrowStock>();
+            CountStock(player.Items, settings, place, sprinklers, scarecrows);
+            var takes = new HashSet<(int X, int Y)>();
+            foreach (ChestHere here in chests)
+                CountStock(here.Chest.GetItemsForPlayer(), settings, place, sprinklers, scarecrows);
+            foreach (IGrouping<string, Placing> kind in Lay(run, place, player, settings, open, sprinklers, scarecrows, CanBreak, new HashSet<Point>()).GroupBy(at => at.Id))
+            {
+                foreach (Placing at in kind)
+                    takes.Add((at.X, at.Y));
+                int held = CountHeld(player, kind.Key), need = kind.Count() - held;
+                if (need <= 0)
+                    continue;
+                Item thing = chests.SelectMany(here => here.Chest.GetItemsForPlayer()).First(item => item?.QualifiedItemId == kind.Key);
+                list.Rows.Add(new FetchRow { Id = kind.Key, Name = thing.DisplayName, Kind = FetchKind.Placed, Need = need, Held = held, Available = chests.Sum(here => here.Chest.GetItemsForPlayer().Where(item => item?.QualifiedItemId == kind.Key).Sum(item => item!.Stack)) });
+                show[kind.Key] = thing;
+            }
+
             var ground = new HashSet<(int X, int Y)>();
             if (settings.Plant && settings.Till && (Has(FarmTool.Hoe) || Offers(FarmTool.Hoe, 0)))
             {
@@ -193,6 +213,8 @@ internal sealed partial class FarmPilot
                     }
                 }
             }
+            soil.RemoveAll(takes.Contains);
+            ground.ExceptWith(takes);
             int inSoil = soil.Count;
             soil.AddRange(ground);
             list.Soil = soil.Count;

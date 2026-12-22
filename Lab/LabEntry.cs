@@ -29,6 +29,9 @@ internal sealed partial class LabEntry : Mod
     internal static bool Joined;
 
     private Plan plan = new();
+    /// <summary>How long getting to where a scenario takes place may last before it's given up (ticks).</summary>
+    private const int TravelLimit = 20000;
+
     private Phase phase = Phase.Off;
     private int scenarioIndex = -1;
     private Scenario scenario = new();
@@ -211,6 +214,13 @@ internal sealed partial class LabEntry : Mod
                     WatchFestivalArrive();
                 if (Context.IsPlayerFree && !Game1.fadeToBlack && Game1.ticks >= waitUntil && InPlace())
                     Begin();
+                else if (Game1.ticks > waitUntil + TravelLimit)
+                {
+                    // (The checks then report a case with no result, and the rest still run.)
+                    Monitor.Log($"Lab: never got to where '{scenario.Name}' takes place; still in {Game1.currentLocation?.NameOrUniqueName}. Leaving it out.", LogLevel.Error);
+                    phase = Phase.Between;
+                    waitUntil = Game1.ticks + 90;
+                }
                 break;
 
             case Phase.Running:

@@ -34,6 +34,12 @@ internal enum ThingKind
     /// a pickaxe cracks the shell (and wakes it up).
     /// </summary>
     Crab,
+
+    /// <summary>
+    /// A boulder four tiles big, on each of them. It holds nothing but stone and is walked round, but now and
+    /// then one shuts off a chest or a coal cart: any pickaxe breaks it.
+    /// </summary>
+    Boulder,
 }
 
 /// <summary>Something on a mine tile that can be cleared or collected.</summary>
@@ -59,6 +65,12 @@ internal sealed class Thing
     public double Roll = 1.0;
 }
 
+/// <summary>Something on a floor to open: a reward chest, or a coal cart.</summary>
+/// <param name="Tile">Where it stands. It stays there when it's empty, so it's used from beside it, like a ladder.</param>
+/// <param name="Chest">A chest (and not a coal cart).</param>
+/// <param name="Fits">Whether the backpack has room for what's in it.</param>
+internal readonly record struct Loot(Point Tile, bool Chest, bool Fits);
+
 /// <summary>
 /// Reads a mine floor into a <see cref="MineGrid"/> and lists of what's on it: rocks and other things to
 /// clear, ladders and holes, and items lying on the ground. Walls and water are asked of the game's own
@@ -72,6 +84,9 @@ internal sealed class MineScanner
     public readonly List<Point> Ladders = new();
     public readonly List<Point> Holes = new();
     public readonly List<Vector2> Drops = new();
+
+    /// <summary>Reward chests with something in them, and coal carts that haven't been emptied.</summary>
+    public readonly List<Loot> Loot = new();
 
     /// <summary>The ladder back up, if the floor has one.</summary>
     public Point? LadderUp;
@@ -99,6 +114,7 @@ internal sealed class MineScanner
         Ladders.Clear();
         Holes.Clear();
         Drops.Clear();
+        Loot.Clear();
         LadderUp = null;
     }
 
@@ -127,8 +143,17 @@ internal sealed class MineScanner
         Ladders.Clear();
         Holes.Clear();
         Drops.Clear();
+        Loot.Clear();
+        boulders.Clear();
         LadderUp = null;
         RockCount = 0;
+
+        // The reward chests (each player's game has its own).
+        foreach (KeyValuePair<Vector2, StardewValley.Object> pair in mine.overlayObjects)
+        {
+            if (pair.Value is Chest { playerChest.Value: false } chest && chest.Items.Count > 0)
+                Loot.Add(new Loot(new Point((int)pair.Key.X, (int)pair.Key.Y), Chest: true, Fits(chest, player)));
+        }
 
         // What stands on the tiles.
         int power = pickaxe is null ? 0 : Math.Max(1, pickaxe.UpgradeLevel + 1) + pickaxe.additionalPower.Value;
@@ -176,13 +201,23 @@ internal sealed class MineScanner
             Grid[tile.X, tile.Y] = (thing.Hits + CrabFightSwings) * swingCost;
         }
 
-        // Boulders too big for one tile: left alone.
+        // Boulders too big for one tile: walls, unless the pilot asks for them (see OpenBoulders). The big stumps
+        // of the deepest floors take an axe: always walls.
         foreach (ResourceClump clump in mine.resourceClumps)
         {
+            bool breaks = clump.parentSheetIndex.Value is 752 or 754 or 756 or 758 && pickaxe is not null;
+            int hits = breaks ? Math.Max(1, (int)Math.Ceiling(clump.health.Value / Math.Max(1f, (pickaxe!.UpgradeLevel + 1) * 0.75f))) : 0;
             for (int x = 0; x < clump.width.Value; x++)
             {
                 for (int y = 0; y < clump.height.Value; y++)
-                    Grid[(int)clump.Tile.X + x, (int)clump.Tile.Y + y] = MineGrid.Closed;
+                {
+                    var tile = new Point((int)clump.Tile.X + x, (int)clump.Tile.Y + y);
+                    if (!Grid.Inside(tile.X, tile.Y))
+                        continue;
+                    Grid[tile.X, tile.Y] = MineGrid.Closed;
+                    if (breaks)
+                        boulders.Add((new Thing { Tile = tile, Kind = ThingKind.Boulder, Hits = hits }, hits * swingCost));
+                }
             }
         }
         foreach (KeyValuePair<Vector2, TerrainFeature> pair in mine.terrainFeatures.Pairs)
@@ -210,6 +245,10 @@ internal sealed class MineScanner
                             break;
                         case 115:
                             LadderUp = new Point(x, y);
+                            break;
+                        case CoalCart:
+                            // (It spills the coal on the ground.)
+                            Loot.Add(new Loot(new Point(x, y), Chest: false, player.couldInventoryAcceptThisItem("(O)382", 1)));
                             break;
                     }
                 }
@@ -273,6 +312,54 @@ internal sealed class MineScanner
     }
 
     private readonly List<Point> expired = new();
+
+    /// <summary>The large boulders' tiles, and the work to break each.</summary>
+    private readonly List<(Thing Thing, float Work)> boulders = new();
+
+    /// <summary>
+    /// Make the large boulders something to break through, until the next scan. Only for when there's no other
+    /// way to something: open all the time, the rocks behind them would count as within reach, and a boulder's
+    /// tiles as rocks broken on the way, when the descent works out which rock to go for.
+    /// </summary>
+    /// <returns>Whether there are any.</returns>
+    public bool OpenBoulders()
+    {
+        bool any = false;
+        foreach ((Thing thing, float work) in boulders)
+        {
+            if (avoid.ContainsKey(thing.Tile))
+                continue;
+            ThingAt[thing.Tile] = thing;
+            Grid[thing.Tile.X, thing.Tile.Y] = work;
+            any = true;
+        }
+        return any;
+    }
+
+    /// <summary>The map tile of a cart with coal in it. (Emptied, the game shows the next one.)</summary>
+    private const int CoalCart = 194;
+
+    /// <summary>Whether a floor has a reward chest that hasn't been opened.</summary>
+    public static bool HasChest(MineShaft mine)
+    {
+        foreach (StardewValley.Object thing in mine.overlayObjects.Values)
+        {
+            if (thing is Chest { playerChest.Value: false, Items.Count: > 0 })
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether all of a chest fits in the backpack. (A stardrop is eaten on the spot, and the Skull Key isn't kept in the backpack.)</summary>
+    private static bool Fits(Chest chest, Farmer player)
+    {
+        foreach (Item? item in chest.Items)
+        {
+            if (item is not null and not SpecialItem && item.QualifiedItemId != "(O)434" && !player.couldInventoryAcceptThisItem(item))
+                return false;
+        }
+        return true;
+    }
 
     /// <summary>What the fight that follows a cracked shell costs, in pickaxe swings (for choosing a way round).</summary>
     private const int CrabFightSwings = 4;

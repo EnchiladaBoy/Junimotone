@@ -80,12 +80,13 @@ internal sealed partial class FarmPilot
     /// <summary>After a descent-style stop, keep trying this long to turn the toolbar back (ticks).</summary>
     private const int RestoreWait = 180;
 
-    private enum Job { None, Wait, Refill, Pick, Reap, ClearDead, Clear, Hoe, Fertilize, Plant, Water }
+    private enum Job { None, Wait, Refill, Collect, Hay, Feed, Dig, Pick, Reap, ClearDead, Clear, Hoe, Place, Fertilize, Plant, Water }
 
     /// <summary>What was done, for the closing message and for testing.</summary>
     public sealed class Tally
     {
         public int Watered, Harvested, Planted, Fertilized, Tilled, Cleared, Refills, FoodEaten;
+        public int Sprinklers, Scarecrows, Emptied, Gathered, Shaken, Dug, Fed, Petted, Milked;
         public int Fetched, Stuck, RowTurns, OutOfReach, GaveUp, Rounds, Stops, PlannedWalk;
 
         /// <summary>Why it ended, and what it said on the way.</summary>
@@ -128,6 +129,19 @@ internal sealed partial class FarmPilot
         /// <summary>The bare ground chosen to be hoed, and which seed goes on which tile.</summary>
         public readonly HashSet<Point> TillSet = new();
         public Dictionary<(int X, int Y), string> Seeds = new();
+
+        /// <summary>Which sprinkler or scarecrow goes on which tile, what the new sprinklers will reach, and what's been put down.</summary>
+        public readonly Dictionary<Point, string> Placings = new();
+        public readonly HashSet<Point> WillSprinkle = new(), PutDown = new();
+
+        /// <summary>Which fertilizer goes on which crop that's growing already.</summary>
+        public readonly Dictionary<Point, string> Feed = new();
+
+        /// <summary>The animal it's going to, the one it has just touched (and what for), and the ones left alone.</summary>
+        public Character? Chasing, Tending;
+        public Care TendedFor;
+        public int ChaseSince, TendedAt, TendTries;
+        public readonly HashSet<Character> AnimalsLeft = new();
 
         /// <summary>The kinds of seed in the backpack at the start: what's picked up on the way (mixed seeds from weeds) isn't planted.</summary>
         public readonly HashSet<string> SeedKinds = new();
@@ -270,6 +284,13 @@ internal sealed partial class FarmPilot
         run.ActedThisRound = 0;
         run.TillSet.Clear();
         run.Seeds.Clear();
+        run.Placings.Clear();
+        run.WillSprinkle.Clear();
+        run.PutDown.Clear();
+        run.Feed.Clear();
+        run.Chasing = run.Tending = null;
+        run.TendTries = 0;
+        run.AnimalsLeft.Clear();
         run.Tried.Clear();
         run.Failed.Clear();
         run.Unreached.Clear();
@@ -376,14 +397,27 @@ internal sealed partial class FarmPilot
         Count(t.Tilled, "tilled");
         Count(t.Planted, "planted");
         Count(t.Watered, "watered");
+        Count(t.Sprinklers, t.Sprinklers == 1 ? "sprinkler placed" : "sprinklers placed");
+        Count(t.Scarecrows, t.Scarecrows == 1 ? "scarecrow placed" : "scarecrows placed");
+        Count(t.Emptied, t.Emptied == 1 ? "machine emptied" : "machines emptied");
+        Count(t.Shaken, t.Shaken == 1 ? "tree or bush picked" : "trees and bushes picked");
+        Count(t.Gathered, "picked up");
+        Count(t.Dug, "dug up");
+        Count(t.Fed, "fed");
+        Count(t.Petted, "petted");
+        Count(t.Milked, "milked or shorn");
         string summary = did.Count > 0 ? $"{message}: {string.Join(", ", did)}" : done ? $"{message}: nothing needed doing" : message;
 
         // What it left, and why.
         if (done && run.Place is not null)
         {
             var kept = new Dictionary<string, int>();
-            foreach (string name in run.Scanner.Kept.Values)
-                kept[name] = kept.GetValueOrDefault(name) + 1;
+            foreach (KeyValuePair<Point, string> pair in run.Scanner.Kept)
+            {
+                // (Not what it has just put there itself.)
+                if (!run.PutDown.Contains(pair.Key))
+                    kept[pair.Value] = kept.GetValueOrDefault(pair.Value) + 1;
+            }
             if (kept.Count > 0)
                 t.Notes.Add($"left alone in the {(clearing ? "area" : "fields")}: " + string.Join(", ", kept.Select(pair => pair.Value > 1 ? $"{pair.Value} x {pair.Key}" : pair.Key)));
         }
@@ -593,7 +627,7 @@ internal sealed partial class FarmPilot
         IReadOnlyList<TileRect> fields = run.ClearOnly is not null ? run.ClearArea : FieldMarker.Instance?.Marks.In(run.PlaceName) ?? Array.Empty<TileRect>();
         if (run.Dirty || tick - run.LastScan >= ScanEvery)
         {
-            run.Scanner.Scan(place, player, fields, tick);
+            run.Scanner.Scan(place, player, fields, tick, Wanted(run, settings, place));
             OpenForClearing(run, player, settings);
             Point at = player.TilePoint;
             run.Route.Build(run.Scanner.Grid, at.X, at.Y);
@@ -635,6 +669,8 @@ internal sealed partial class FarmPilot
         {
             if (run.Tally.Rounds >= MaxRounds || !MakePlan(run, place, player, settings, fields))
             {
+                if (TendAnimals(run, place, player, settings, tick))
+                    return;
                 // Nothing more to do but fetch what the work dropped: scythed crops, and wood, stone and fibre.
                 if (Fetch(run, player, tick))
                     return;
@@ -804,16 +840,6 @@ internal sealed partial class FarmPilot
         return null;
     }
 
-    private static StardewValley.Object? FertilizerHeld(Farmer player)
-    {
-        foreach (Item? item in player.Items)
-        {
-            if (IsFertilizer(item))
-                return (StardewValley.Object)item!;
-        }
-        return null;
-    }
-
     /// <summary>Whether a ripe crop is one to pick, with the settings and tools as they are.</summary>
     private static bool WillPick(Plot plot, FarmingSettings settings, Farmer player) =>
         plot.Ripe && settings.Harvest && !(plot.Flower && settings.LeaveFlowers) && (!plot.ByScythe || ToolOf(player, FarmTool.Scythe) is not null);
@@ -932,6 +958,32 @@ internal sealed partial class FarmPilot
             }
         }
 
+        // Sprinklers and scarecrows from the backpack: only in those fields too.
+        run.Placings.Clear();
+        run.WillSprinkle.Clear();
+        if (!clearing)
+        {
+            var sprinklers = new List<SprinklerStock>();
+            var scarecrows = new List<ScarecrowStock>();
+            CountStock(player.Items, settings, place, sprinklers, scarecrows);
+            if (sprinklers.Count + scarecrows.Count > 0 && fields.Count == 0)
+                Note(run, $"mark a field (Farming tab) to have the {(sprinklers.Count > 0 ? "sprinklers" : "scarecrows")} you carry put down");
+            foreach (Placing spot in Lay(run, place, player, settings, run.Fields, sprinklers, scarecrows, obstacle => Breaker(player, obstacle) is not null, run.WillSprinkle))
+            {
+                var tile = new Point(spot.X, spot.Y);
+                run.Placings[tile] = spot.Id;
+                toPlant.Remove(tile);
+                work.Add(new WorkTile(spot.X, spot.Y, FromBeside: true));
+            }
+        }
+
+        // What there is to collect. (Hay only once there's some to be had, and the hopper only for a trough that's short of it.)
+        foreach (Find find in scan.Finds.Values)
+        {
+            if (PendingFind(run, find, new Point(-1, -1), player, out _) != Job.None)
+                work.Add(new WorkTile(find.Tile.X, find.Tile.Y, FromBeside: true));
+        }
+
         // New ground, for the seeds that are left over: only in the marked fields.
         run.TillSet.Clear();
         int leftOver = seeds - toPlant.Count;
@@ -946,7 +998,7 @@ internal sealed partial class FarmPilot
                 bool CanTill(int x, int y)
                 {
                     var tile = new Point(x, y);
-                    if (run.Failed.Contains((tile, Job.Hoe)))
+                    if (run.Failed.Contains((tile, Job.Hoe)) || run.Placings.ContainsKey(tile))
                         return false;
                     if (scan.Bare.Contains(tile))
                         return true;
@@ -955,7 +1007,7 @@ internal sealed partial class FarmPilot
                         && Breaker(player, obstacle) is not null && !run.Failed.Contains((tile, Job.Clear)) && FarmScanner.Diggable(place, x, y);
                 }
                 foreach ((int x, int y) in TillPlan.Choose(run.Fields, CanTill, (x, y) => scan.Plots.TryGetValue(new Point(x, y), out Plot? plot) && !plot.InPot,
-                             (x, y) => scan.Sprinkled.Contains(new Point(x, y)), leftOver, at.X, at.Y))
+                             (x, y) => scan.Sprinkled.Contains(new Point(x, y)) || run.WillSprinkle.Contains(new Point(x, y)), leftOver, at.X, at.Y))
                 {
                     var tile = new Point(x, y);
                     run.TillSet.Add(tile);
@@ -964,6 +1016,11 @@ internal sealed partial class FarmPilot
                 }
             }
         }
+
+        // What fertilizer that leaves over, for the crops that are growing.
+        FeedGrowing(run, player, settings, toPlant);
+        foreach (Point tile in run.Feed.Keys)
+            work.Add(new WorkTile(tile.X, tile.Y));
 
         // Soil that only needs a seed. (A trellis crop mustn't be planted underfoot: it shuts the farmer in.)
         foreach (Point tile in toPlant)
@@ -1029,6 +1086,18 @@ internal sealed partial class FarmPilot
             return false;
         }
 
+        if (scan.Finds.TryGetValue(tile, out Find? find) && PendingFind(run, find, from, player, out with) is var collect and not Job.None)
+            return collect;
+        with = null;
+        // (Where one's going, whatever is in the way is cleared first.)
+        if (run.Placings.TryGetValue(tile, out string? thingId) && !run.PutDown.Contains(tile) && !scan.Obstacles.ContainsKey(tile))
+        {
+            if (underfoot || !Open(Job.Place) || FindThing(player, thingId) is not { } thing)
+                return Job.None;
+            with = thing;
+            return Job.Place;
+        }
+
         if (scan.Plots.TryGetValue(tile, out Plot? plot))
         {
             if (run.ClearOnly is not null)
@@ -1062,7 +1131,7 @@ internal sealed partial class FarmPilot
             {
                 if (!(underfoot && IsRaised(seed, run.Place!)))
                 {
-                    if (settings.Fertilize && Open(Job.Fertilize) && !plot.Dirt.HasFertilizer() && FertilizerHeld(player) is { } fertilizer && plot.Dirt.CanApplyFertilizer(fertilizer.QualifiedItemId))
+                    if (settings.Fertilize && Open(Job.Fertilize) && FertilizerFor(run, plot, seed, player, settings) is { } fertilizer)
                     {
                         with = fertilizer;
                         return Job.Fertilize;
@@ -1073,6 +1142,11 @@ internal sealed partial class FarmPilot
                         return Job.Plant;
                     }
                 }
+            }
+            if (plot.HasCrop && !plot.Ripe && Open(Job.Fertilize) && !plot.Dirt.HasFertilizer() && run.Feed.TryGetValue(tile, out string? feedId) && FindThing(player, feedId) is { } feed)
+            {
+                with = feed;
+                return Job.Fertilize;
             }
             if (plot.NeedsWater && settings.Water && !run.NoWater && Open(Job.Water) && ToolOf(player, FarmTool.Can) is WateringCan can)
             {
@@ -1207,8 +1281,8 @@ internal sealed partial class FarmPilot
         }
         if (next != Job.None)
         {
-            // The game won't put a trellis seed on a tile the farmer is partly standing on: shuffle clear of it first.
-            if (next == Job.Plant && IsRaised(nextWith!, place) && Utility.doesRectangleIntersectTile(player.GetBoundingBox(), nextTile.X, nextTile.Y))
+            // The game won't put a trellis seed (or a sprinkler) on a tile the farmer is partly standing on: shuffle clear of it first.
+            if ((next == Job.Place || (next == Job.Plant && IsRaised(nextWith!, place))) && Utility.doesRectangleIntersectTile(player.GetBoundingBox(), nextTile.X, nextTile.Y))
             {
                 if (run.ShuffleSince == 0)
                     run.ShuffleSince = tick;
@@ -1273,7 +1347,7 @@ internal sealed partial class FarmPilot
     /// <summary>Press the button for a job, and note what to look for afterwards.</summary>
     private void Do(Run run, GameLocation place, Farmer player, Job job, Point tile, Item? with)
     {
-        if (with is not null && !TakeInHand(run, player, with, HandUse.Work))
+        if (with is not null ? !TakeInHand(run, player, with, HandUse.Work) : job is Job.Collect or Job.Hay && !FreeHand(run, player))
             return;
 
         Log?.Invoke($"{job} at {tile} from {player.TilePoint} with the {with?.Name ?? "hand"}");
@@ -1313,6 +1387,15 @@ internal sealed partial class FarmPilot
                 MineActions.Swing(player, tile, facing: FacingFor(run, player, tile, with));
                 break;
 
+            case Job.Collect:
+            case Job.Hay:
+            case Job.Feed:
+                run.LastThing = run.Scanner.Finds.GetValueOrDefault(tile);
+                run.LastHealth = CountHeld(player, "(O)178");
+                MineActions.Check(player, tile);
+                break;
+
+            case Job.Dig:
             case Job.ClearDead:
             case Job.Hoe:
                 run.Hands.Used(with!);
@@ -1323,6 +1406,12 @@ internal sealed partial class FarmPilot
                 run.LastWater = ((WateringCan)with!).WaterLeft;
                 run.Hands.Used(with!);
                 MineActions.Swing(player, tile);
+                break;
+
+            case Job.Place:
+                run.LastThing = with!.QualifiedItemId;
+                player.Halt();
+                Utility.tryToPlaceItem(place, (StardewValley.Object)with, tile.X * 64 + 32, tile.Y * 64 + 32);
                 break;
 
             case Job.Fertilize:
@@ -1357,6 +1446,51 @@ internal sealed partial class FarmPilot
                 }
                 t.Harvested += picked;
                 worked = plot is null || !plot.Ripe;
+                break;
+
+            case Job.Collect:
+                var collected = (Find)run.LastThing!;
+                worked = !scan.Finds.TryGetValue(tile, out Find? still) || !ReferenceEquals(still.Thing, collected.Thing) || still.Kind != collected.Kind;
+                if (!worked)
+                    break;
+                if (collected.Kind == FindKind.Machine)
+                    t.Emptied++;
+                else if (collected.Kind == FindKind.Lying)
+                    t.Gathered++;
+                else
+                    t.Shaken++;
+                break;
+
+            case Job.Hay:
+                worked = CountHeld(player, "(O)178") > run.LastHealth;
+                break;
+
+            case Job.Feed:
+                worked = !scan.Finds.ContainsKey(tile);
+                if (worked)
+                    t.Fed++;
+                break;
+
+            case Job.Dig:
+                worked = !scan.Finds.ContainsKey(tile);
+                if (worked)
+                {
+                    t.Dug++;
+                    FarmScanner.MarkHole(run.Place!, tile);
+                    run.Dirty = true;
+                }
+                break;
+
+            case Job.Place:
+                worked = run.Place!.objects.TryGetValue(new Vector2(tile.X, tile.Y), out StardewValley.Object? stands) && stands.QualifiedItemId == run.LastThing as string;
+                if (worked)
+                {
+                    run.PutDown.Add(tile);
+                    if (stands!.IsSprinkler())
+                        t.Sprinklers++;
+                    else
+                        t.Scarecrows++;
+                }
                 break;
 
             case Job.ClearDead:

@@ -51,7 +51,8 @@ the same buttons you would press, at the right moments:
       <b>Mine descent</b> &nbsp;<kbd>F5</kbd><br>
       Press it in the Mines or the Skull Cavern and it goes down by itself. It walks to the rock that will
       uncover a ladder, breaks it, takes ladders and holes, fights what comes at it, mines the ore and gems
-      that are close to its route, eats when it's hurt or tired, and climbs out when it isn't safe to go on.
+      that are close to its route, opens the reward chests, empties the coal carts, eats when it's hurt or
+      tired, and climbs out when it isn't safe to go on.
     </td>
   </tr>
   <tr>
@@ -63,8 +64,9 @@ the same buttons you would press, at the right moments:
       it also clears that field (weeds, stones, trees, stumps and boulders, if your tools can break them)
       and digs as much new ground as your seeds need. It never clears or digs outside a field you've
       marked, and never touches anything you placed. <b>Clear an area</b> does only the clearing: mark a
-      rectangle and it clears it there and then. If a chest nearby has a tool, seeds or fertilizer the work
-      is short of, it <b>asks</b> whether to fetch them.
+      rectangle and it clears it there and then. It puts your sprinklers and scarecrows where they cover the
+      most, picks the right fertilizer for each crop, empties machines, picks fruit and forage, and looks
+      after the animals. If a chest nearby has something the work is short of, it <b>asks</b> whether to fetch it.
     </td>
   </tr>
   <tr>
@@ -329,6 +331,7 @@ Each moment it does the first of these that applies:
 3. **Collect.** Ore, coal, gems, geodes, barrels and crates, and things lying on the ground, when they add
    no more than the set number of steps to the trip. Skipped when the backpack is full. Barrels, crates
    and weeds are broken with the weapon if you carry one, and with the pickaxe if you don't.
+   Reward chests and coal carts are gone for wherever they are on the floor (below).
 4. **Go down.** A ladder or a hole if there is one. Otherwise it breaks the rock that will uncover a
    ladder soonest, counting the walk and the swings to get to it.
 5. **Stop** at the floor you set. The default is the bottom (floor 120) in the Mines and no limit in the
@@ -349,6 +352,20 @@ seventh shorter than always walking to the nearest thing. What a node drops is p
 drops further off wait until the trip passes them or is over. A thing it can't get to is left for the
 rest of the floor, and a minute of collecting with nothing collected ends the floor, so a floor can't
 hold it for good. The closing message says how many things were collected.
+
+**Reward chests and coal carts.** *New in 1.15.0.* The chests on floors 10, 20, 40 and so on, the ones in
+the Skull Cavern's treasure rooms, and the carts of coal that stand about on some floors are opened before it goes down,
+wherever on the floor they are and whichever way of playing a floor you've chosen. It walks up, presses
+the action button and picks up what a cart spills. A chest with something there's no room for is left
+shut, so nothing is lost, and the closing message says so: "1 chest left shut: no room in your backpack".
+Stopping at a set floor, or going up because the backpack is full, waits until the chest on that floor is
+seen to. If floor 120's chest is still there, you can start a descent on floor 120 just for that. To leave chests and carts to yourself, switch off "Reward
+chests and coal carts" on the Mining tab.
+
+**Large boulders** (the ones four tiles big) hold nothing but stone, so it walks round them. But now and then
+one shuts a passage: on floor 28, about one visit in seventy, the way to the coal cart. Up to 1.14.0 they
+counted as walls, and whatever was behind one was out of reach. Any pickaxe breaks them, so now it goes
+through one when there's no other way to a chest or a cart. Anything else behind one is still left.
 
 **Which rock hides the ladder.** The game decides this with a fixed roll per rock per day; the chance a
 rock needs goes up as the floor empties. With *Know which rock hides the ladder* on (the default), the mod
@@ -422,8 +439,7 @@ When the descent ends the toolbar is turned back to the row it started on.
 - A sword can't finish a mummy, so it only knocks down the ones that reach you. On a floor that needs
   every monster dead that means no way down (unless the weapon has the Crusader enchantment), and it is
   meant to leave after a minute without one going for good. That exact floor didn't come up in the lab.
-- It doesn't use bombs or staircases, doesn't open the reward chests on floors 10, 20 and so on, and
-  doesn't take the elevator.
+- It doesn't use bombs or staircases, and doesn't take the elevator.
 - With a weak weapon deep down, fights are long. It keeps at them. (A Lava Crab shrugs off all but one
   or two points of a Rusty Sword's hit: in the lab three of them were still alive after 45 seconds.)
 - In single-player the game pauses when its window isn't the active one; see the note under Fishing.
@@ -459,6 +475,16 @@ three cleared it and went on down, one was still waiting for the last bats to co
 ran out, and one (Skull Cavern, 14 monsters) left when overwhelmed. Only the overwhelmed rule and
 leaving by the ladder up have been seen working on a farmhand; the others use the same code but weren't
 run there.
+
+**Reward chests and coal carts** (`Lab/scripts/mine-suite.sh`): 38 cases, 129 checks, three of the cases
+as a co-op farmhand, all passing. Before each case the lab shuts every chest and fills every cart again,
+and afterwards it looks at the chests, the carts, the coal still on the ground and the backpack. They cover the reward
+floors of the Mines, the Skull Cavern's treasure rooms, carts on seven floors, stopping at the chest's own floor,
+floor 120, a full backpack (the chest stays shut and is reported, never half emptied), clearing each
+floor, a cart and a chest shut in by boulders, and the setting switched off. The first run found the coal being left behind: it was still in
+the air when the descent looked for it, and it rolls. It now waits for the spill and follows it. A later
+run, repeated, missed a cart altogether, which is how the boulders came to light: now that it
+breaks through, the cart was within reach on 240 visits to that floor out of 240.
 
 **1.6.1** fixes three things in the descent.
 
@@ -517,8 +543,11 @@ run there.
 backpack and press **F10** (or F7 > Farming > Start farming). It then does the crop chores for you, with
 the game's own inputs: it holds the movement keys, swings your tools, presses the action button on ripe
 crops, and puts seeds and fertilizer down the way a click with them in hand does. Nothing about the game
-is changed: it never sets a crop's state, your energy or what's in your backpack. Animals, machines and
-picking up forage aren't part of it.
+is changed: it never sets a crop's state, your energy or what's in your backpack.
+
+*New in 1.15.0:* it also [puts down your sprinklers and scarecrows](#sprinklers-and-scarecrows), [chooses
+the fertilizer for each crop](#which-fertilizer), [collects](#collecting) what machines, fruit trees and
+the ground have for you, and [looks after animals](#animals). Each has its own switch.
 
 It makes **one trip**, not one per job. First it works out where to stand so that every tile with
 something to do is in reach (from one spot the farmer reaches the eight tiles around, and the one
@@ -526,11 +555,15 @@ underfoot for watering, picking and planting), and the shortest order to visit t
 spot it does everything that's due on the tiles in reach, one kind of job at a time so the tool in hand
 changes as seldom as it can:
 
-1. **Pick** what's ripe, and cut away dead crops.
-2. **Clear** what stands in the way (only inside a field you've marked).
-3. **Dig** new ground (only inside a field you've marked).
-4. **Fertilize**, then **plant**.
-5. **Water.**
+1. **Collect** from machines, trees and the ground.
+2. **Pick** what's ripe, and cut away dead crops.
+3. **Clear** what stands in the way (only inside a field you've marked).
+4. **Dig** new ground (only inside a field you've marked).
+5. **Put down** sprinklers and scarecrows (only inside a field you've marked).
+6. **Fertilize**, then **plant**.
+7. **Water.**
+
+The animals come last, when the ground is done.
 
 Inside a field it's clearing, what's in the way of the walk is cleared on the way rather than walked
 round: weeds, grass, stones, twigs, saplings and trees (it was all going anyway). So it works a
@@ -636,6 +669,68 @@ It stops for the same things the chores do, and says "Clearing ..." where they s
 | **Plant** | Seeds from the backpack into empty tilled soil, one kind after another along the trip, with fertilizer first if you carry some. Seeds the game won't plant in this place this season stay in the backpack. Trellis crops, which can't be walked through, go on every other row so that each can still be reached. Only the kinds of seed you were carrying when you pressed the key are planted: mixed seeds that weeds drop on the way are left for you. |
 | **Water** | Every crop and garden pot that needs it, skipping what sprinklers, rain or you have already done. When the can runs dry it walks to the nearest water it can get to, fills it and comes back. With no water in reach it says so and gets on with the other jobs. |
 
+### Sprinklers and scarecrows
+
+*New in 1.15.0.* If you carry sprinklers, they're put down **inside the fields you've marked**, and nowhere else.
+
+- **Where:** it tries every way of laying them out in a regular pattern, and also one at a time wherever
+  the next one adds the most, and takes what waters the most. A growing crop counts for more than empty
+  soil, and soil for more than ground that's still to be dug. The biggest sprinklers go first and smaller
+  ones fill in. Nine quality sprinklers cover a 9 by 9 field with none to spare.
+- **Then the seeds follow them:** new ground is dug where the sprinklers reach before anywhere else.
+- **One that would do next to nothing stays in your backpack:** it has to water at least a third of the
+  tiles in its reach, or half of a small field.
+- **What's there already counts and is never moved.** Press F10 again and nothing more is put down.
+- Weeds, stones and twigs on the spot are cleared first. Crops never are: with a field full of crops and no
+  gap among them, the sprinkler stays in the backpack.
+
+Scarecrows go down after the sprinklers, on the same terms, where they guard the most crops no scarecrow
+guards yet. They're put on ground that costs the least: ground that can't be dug if there is any, then bare ground,
+then soil, and a sprinkled tile last. A scarecrow guards 8 tiles out, a deluxe one 16, and the plan uses
+the game's own round reach, not a square. None is put down for fewer than 16 crops, because the game
+sends no crows then, nor in the greenhouse or on the island, where crows don't come.
+
+### Which fertilizer
+
+*New in 1.15.0.* Up to 1.14.0 the first fertilizer in the backpack was used. Now, for each crop, it works
+out from the crop's own growing days, the days left in its seasons, and your farming profession:
+
+1. **Speed-Gro**, if with it the crop ripens before its season ends and without it wouldn't, or if it
+   brings at least one more picking. The weakest kind that does it is used.
+2. **The best quality fertilizer you carry**, if speed gains nothing.
+3. **Speed-Gro that only saves some days**, if that's what you have; then **Retaining Soil**, where no sprinkler
+   reaches.
+
+*Use first* on the Farming tab puts one sort first instead. What planting leaves over goes on **crops that
+are already growing**, where the game allows it and it still helps: Speed-Gro if it saves a day, Retaining
+Soil where no sprinkler reaches, and Basic and Quality only before the seed has sprouted (the game's own rule).
+
+### Collecting
+
+*New in 1.15.0.* Anywhere on your own ground (the farm, its barns, coops and sheds, the greenhouse, the
+cellar, the farm's cave, the island farm), in the place you're standing in:
+
+- **Machines** with something finished in them: kegs, jars, bee houses, tappers, crab pots and the rest.
+  It never puts anything in one.
+- **Fruit trees** with fruit on them and **tea bushes** that are ready: it shakes them and gathers what falls.
+- **Forage, truffles and eggs** lying about.
+- **Buried spots** (the wriggling worms), with a hoe. The hole that leaves isn't planted, unless it's in a
+  field you've marked.
+
+What there's no room for is left where it is, with a note. On other people's ground (the forest, the town) it collects
+nothing, and clearing an area collects nothing either.
+
+### Animals
+
+*New in 1.15.0.* In a barn or a coop, or for the animals out on the farm, it walks up to each one and
+**pets** it (your cat or dog too), and **milks** and **shears** with the pail and shears you carry. In a barn
+or coop it fills the empty places in the **trough** with hay from your backpack, or takes what's missing from the hopper.
+
+- It sees to the place you're standing in: press F10 inside the barn for the animals inside.
+- From 7pm animals want to sleep, so they aren't petted after that. They're still milked and shorn.
+- An animal it can't catch up with in 20 seconds is left.
+- Whatever you were holding is put away first, so nothing is fed to them or put on them by mistake.
+
 ### Fetching from your chests
 
 *New in 1.15.0.* When you press F10 (or clear an area), it first looks at what the work could use that you
@@ -660,6 +755,7 @@ What it offers, and how much:
   more, and they share the soil evenly. Seeds that may not ripen before the season ends are listed, with a
   note, but not ticked.
 - **Fertilizer**, for the tiles that will be planted.
+- **Sprinklers and scarecrows**, as many as your fields have a good place for.
 
 It only looks in your own chests (plain, stone, big and Junimo chests) in the place you're standing in, and
 only those it can walk up to over open ground. Food isn't fetched. What you said no to isn't suggested
@@ -668,10 +764,10 @@ waits four seconds for it and then goes on without. Closing the chest while it's
 
 To never be asked, switch off "Offer to fetch from chests" on the Farming tab.
 
-**Never touched,** whatever you carry: anything you placed (chests, machines, sprinklers, scarecrows,
+**Never moved or broken,** whatever you carry: anything you placed (chests, machines, sprinklers, scarecrows,
 fences, paths), buildings, fruit trees, trees with a tapper on them, giant crops and tea bushes. A field
-with those in it is cleared and dug around them, and the closing message lists them as left alone. (The
-one thing it does with a chest is take out what you said yes to.)
+with those in it is cleared and dug around them, and the closing message lists them as left alone. (All it
+does with a chest is take out what you said yes to, and with a machine or a tree, take what's ready.)
 
 ### When it stops
 
@@ -698,6 +794,11 @@ F5 during the chores stops the chores, and either stops a [walk to someone](#wal
 | Pick what's ripe, Clear the fields, Dig new ground, Plant, Water | all on | Each job has its own switch. |
 | Leave flowers | off | Ripe flowers aren't picked. |
 | Fertilize first | on | Fertilizer from the backpack goes down before the seed. |
+| Use first | What's best | Or Quality, Speed-Gro or Retaining Soil first. See [Which fertilizer](#which-fertilizer). |
+| Also feed growing crops | on | With what planting leaves over. |
+| Place sprinklers, Place scarecrows | on | Only in marked fields. See [Sprinklers and scarecrows](#sprinklers-and-scarecrows). |
+| Empty machines, Pick fruit and tea, Pick things up | on | See [Collecting](#collecting). |
+| Look after animals | on | See [Animals](#animals). |
 | Offer to fetch from chests | on | It always asks first. See [Fetching from your chests](#fetching-from-your-chests). |
 | Show the fields while it works | on | |
 | Eat when energy is low | on | With "Dearest food to eat" (300g) and "Eat below energy" (30). |
@@ -710,9 +811,11 @@ F5 during the chores stops the chores, and either stops a [walk to someone](#wal
   once), so it costs one tile's energy and water per tile, not a charged swing's.
 - **Gates.** A closed gate is a wall to it: crops behind one are reported as out of reach.
 - **Other places.** It works where you're standing, and doesn't walk to the greenhouse or back, or into a
-  shed for what's in the chests there.
+  shed or a barn for what's in there.
 - **Putting things away.** It takes from chests, and never puts anything in one.
-- **Animals, machines, forage, fruit trees.** Crops only.
+- **Loading machines.** It takes out what's finished, and never puts anything in.
+- **Moving things.** Sprinklers and scarecrows that stand somewhere already stay there, however they're laid out.
+- **Other jobs with animals.** It doesn't buy, move or let them out, and doesn't fill the pet's bowl.
 - **Things it can't get to** (walled-off soil, a drop that fell in the water) are left, and counted in
   the closing message.
 
@@ -721,12 +824,14 @@ F5 during the chores stops the chores, and either stops a [walk to someone](#wal
 Three layers, each for a different question.
 
 **The planning by itself** (`Tests/`, run by `dotnet test Tests`, and so on Linux, macOS and Windows
-before every release): 106 unit tests for the marked fields (adding, overlapping, removing, saving and
+before every release): 157 unit tests for the marked fields (adding, overlapping, removing, saving and
 reading back, damaged save text), how a field is marked (a drag in any direction, two clicks, a click
 that chooses a field, taking a corner back), the standing spots and their order (every tile in reach
 of a spot, no spot on a wall, spots inside a crowded patch that's being cleared, never a longer walk than going to the nearest spot each time, the best
 possible on small fields), which tiles to dig (never outside a field, never more than the seeds,
-sprinkler reach first), which seed goes where (trellis rows), what to fetch from the
+sprinkler reach first), which seed goes where (trellis rows), which way to swing a scythe, where sprinklers
+and scarecrows go (never outside a field, never one that waters next to nothing), which fertilizer suits a
+crop (the days to ripen worked out as the game does it), what to fetch from the
 chests and how much of it (never more than there's soil for, the backpack counted first, which chest to
 go to), the eat-or-stop rule, and the sentence
 that says what a clearing left.
@@ -735,9 +840,9 @@ that says what a clearing left.
 without a screen, builds a patch of ground from a little map, hands over tools and seeds, marks fields
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
-that, not against the mod's own count. 134 cases, 478 checks. Up to 1.13.0 they were run on the Mac
+that, not against the mod's own count. 200 cases, 686 checks. Up to 1.13.0 they were run on the Mac
 build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 and 1.15.0 on
-the Mac build again, and all 478 pass:
+the Mac build again, and all 686 pass:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -752,7 +857,12 @@ the Mac build again, and all 478 pass:
 | Clear an area | 12 | Weeds, stones, twigs, grass and a tree in the area gone and their drops picked up, while the crops in it stay dry and unpicked, nothing is dug or planted with seeds in the backpack, and debris right beside the area is untouched. A boulder and a large stump with plain tools: the rest is cleared, both are left, and the message names each with the tool it needs. A chest, sprinkler, fruit tree and the rest untouched. A field marked elsewhere is not farmed. The farming key and Esc stop it. Marking the area starts it, and the area is not kept as a field. Clear it now, on a chosen field. A 12 by 7 patch with no way in: all cleared, nothing left lying, in no more than 60 tiles of walking (30 to 36 over four runs; 1.13.0 walked 80). A fence across the area: no more than 55 (28 to 32; 1.13.0 walked 56). A wall of stones: broken through (17 to 20 tiles; 1.13.0 walked 25). Running out of energy part way: it stops, and nothing it broke is left lying (1.13.0 left 4 things). |
 | Marking | 8 | What each thing a player does comes to: two clicks mark a field, one click marks nothing, Esc takes a corner back, the bar's buttons follow what is chosen (and with one corner set there is only "Take the corner back"), Done, Start farming, and the farming key while marking. |
 | Mouse | 13 | **A real pointer and real keys** on the lab's display (below): a drag in both directions, two clicks, Control held while the pointer slides, a right-click, clicks on Remove, Start farming and Done, a drag and clicks on the bar with the game's Zoom and UI Scale set differently (new in 1.14.0: until then a click on the bar missed its button at such settings), the F10 and Esc keys, and Clear an area with a drag. |
-| Chests | 42 | It asks once, suggests 8 parsnip seeds for 8 empty tiles, takes 8 of the 20 and leaves 12. Start without: nothing leaves the chest, the crops are watered. Esc: nothing starts. Another kind ticked instead; two kinds sharing the soil; seeds in the backpack counted first. Never asked when the backpack has enough, nothing grows now, the chest can't be walked up to, there's no room, the tool wouldn't be good enough, or it's switched off. Seeds that may not ripen: listed, not ticked (and ticked in the greenhouse). A watering can, a hoe, the tools for a field from two chests, a copper axe for a large stump. Fertilizer for as many tiles as get planted. 50 out of a stack of 300. Big chests, and two Junimo chests counted once. A chest someone else has open, one emptied on the way, one the player shuts halfway (nothing lost, and the message says how many it had). Not asked again that day after a no; asked again after Esc. Clearing an area: tools only. The question answered with a real pointer, real Enter and Esc keys, and a controller. |
+| Chests | 46 | It asks once, suggests 8 parsnip seeds for 8 empty tiles, takes 8 of the 20 and leaves 12. Start without: nothing leaves the chest, the crops are watered. Esc: nothing starts. Another kind ticked instead; two kinds sharing the soil; seeds in the backpack counted first. Never asked when the backpack has enough, nothing grows now, the chest can't be walked up to, there's no room, the tool wouldn't be good enough, or it's switched off. Seeds that may not ripen: listed, not ticked (and ticked in the greenhouse). A watering can, a hoe, the tools for a field from two chests, a copper axe for a large stump. Fertilizer for as many tiles as get planted. 50 out of a stack of 300. Big chests, and two Junimo chests counted once. A chest someone else has open, one emptied on the way, one the player shuts halfway (nothing lost, and the message says how many it had). Not asked again that day after a no; asked again after Esc. Clearing an area: tools only. The question answered with a real pointer, real Enter and Esc keys, and a controller. Sprinklers and scarecrows: as many as the field has a place for, less what's in the backpack, and none for a field that has them already. |
+| Sprinklers | 17 | Nine quality sprinklers on a 9 by 9 field: every tile in reach of one, and the other 72 planted. Nine for a 6 by 6 field: four used, five kept. Iridium, basic, and the two sizes mixed. Two for a field that needs more: put together, with the seeds round them. In the gap a growing crop leaves; on empty soil; on a spot with weeds and stones, cleared first. One standing already is left there and counted. A field full of crops: it stays in the backpack. A second go puts down nothing more. No field, a field that can't be cleared, and switched off: nothing put down. Never outside the field. The greenhouse. |
+| Scarecrows | 8 | One for a small field, on the only free tile. A 24 by 14 field guarded but for a few corner tiles, with two to four. A deluxe one in place of several. None where crops are guarded already, where there are fewer than 16, in the greenhouse, or switched off. With sprinklers and seeds on one 6 by 6 field: four sprinklers, one scarecrow, 31 crops. |
+| Which fertilizer | 11 | What's in each tile of soil afterwards, and the days the game then gives the crop. Cauliflower on day 5: Quality. On day 18, when it wouldn't ripen: Speed-Gro, and the game grows it in the 10 days left. The same for an Agriculturist, who's in time anyway: Quality. Beans with one more picking to win: Deluxe Speed-Gro. The setting. One kind running out. Retaining Soil only out of a sprinkler's reach. Growing crops fed with what planting leaves, and only where the game takes it. |
+| Collecting | 14 | Finished kegs and a crab pot emptied and a working keg left, with grapes in the backpack that never go in one. A tapper; fruit trees, a tea bush and one in a pot, with nothing left lying. Forage and buried spots, and the hole not planted outside a field. A full backpack: nothing touched, and it says so. Nothing collected in the forest, by a clear-only run, or switched off. |
+| Animals | 12 | In a barn the lab builds: petted, milked and shorn, a calf only petted, no pail, eight cows at once, the evening. Hay from the silo and from the backpack, exactly as many as there are animals. Eggs in a coop. A golden cracker in hand isn't fed to the cow. A cow, a chicken and the cat out on the farm. Switched off. |
 | Layouts | 5 | Tools, seeds and food on three different rows of the backpack (and the toolbar is back on its row afterwards). Crops walled off: left, and counted. Two patches with ten tiles between them. The greenhouse, where seeds out of season outdoors are planted. A gold hoe and can: one tile a swing. |
 
 The suite found six faults while it was being written, all fixed before this version: a trellis seed
@@ -785,7 +895,11 @@ the chores after it watered five tiles out of eight. With a controller the game 
 with the pointer hidden it doesn't look at where a tool is aimed: it takes the tile straight in front of
 the farmer. So from 1.11.0 on, anyone playing with a controller had the chores miss every tile that lay
 diagonally or underfoot: three tries at each, then given up. 1.15.0 keeps the aim, and the suite can be
-run with the game's controller settings on (`--pad`): 118 cases, 439 checks, all passing.
+run with the game's controller settings on (`--pad`): 184 cases, 647 checks, all passing.
+
+**What 1.15.0's own cases found.** Digging up a buried spot leaves a tile of tilled soil, and the chores
+then walked across the farm to plant a seed in it and water it. The hole is marked now, and left alone
+unless it's in one of your fields or you've planted there yourself.
 
 **What the lab still can't do** is be a Mac. The trackpad, the two-finger click and how it all feels are
 for the [checklist](#in-game-test-checklist) below.
@@ -794,8 +908,9 @@ for the [checklist](#in-game-test-checklist) below.
 hand and by scythe, trellis seeds, felling trees, the overgrown field, eating, the farming key, a message
 box, a gold hoe and can, two clear-only runs, and four with the real mouse: a drag, two clicks, a click
 on Start farming, and Clear an area) were run again in a real co-op game, on a farm hosted by a second
-copy of the game with no mods: 86 checks, all passing. For 1.15.0 all the Chests cases were
-run that way too (42 cases, 156 checks, all passing). These look at the farmhand's own game; what the
+copy of the game with no mods: 86 checks, all passing. For 1.15.0 all the cases for what's new in it were
+run that way too (Chests, Sprinklers, Scarecrows, Which fertilizer, Collecting and Animals: 108 cases, 364
+checks, all passing). These look at the farmhand's own game; what the
 host sees wasn't checked, though every change is made by the same button presses a farmhand makes by
 hand. One of the farmhand runs is where the message boxes were found: a broken stone dropped the
 farmer's first geode, the game said "You found a 'Geode'!", and the chores took that box for a menu and
@@ -1499,7 +1614,8 @@ dotnet build TestSave -c Release
 
 # Unit tests for the cast choice, the keep-fishing loop, combat (hit prediction, slingshot lead, swing timing,
 # the block and swing decisions), the mine descent's rules, the farm chores' planning (marked fields,
-# where to stand and in what order, which tiles to dig, which seed goes where), the routes between places,
+# where to stand and in what order, which tiles to dig, which seed goes where, where sprinklers and
+# scarecrows go, which fertilizer suits a crop), the routes between places,
 # the order to collect eggs in and the strength test's timing
 dotnet test Tests
 
@@ -1508,8 +1624,11 @@ dotnet test Tests
 # --pad plays it with the game's controller settings on.
 Lab/scripts/farm-suite.sh
 
-# Any of these suites in parts, side by side, each in a copy of the lab of its own (co-op ones: one at a time):
+# Any of these suites in parts, side by side, each in a copy of the lab of its own:
 Lab/scripts/lanes.sh "farm-suite.sh --part 1/3 farm" "farm-suite.sh --part 2/3 farm" "farm-suite.sh --part 3/3 farm"
+
+# The mine's reward chests and coal carts in the real game. --join runs the co-op cases.
+Lab/scripts/mine-suite.sh
 
 # The walk to a person in the real game: where the farmer ends up, and by which places. --join runs the
 # co-op cases.
@@ -1585,7 +1704,9 @@ the lab's virtual display, and `shot:name` among them takes a picture of the scr
 `import`; both come from the system's packages (`apt-get install xdotool imagemagick`). And it walks
 (`"Kind": "walk"`, `Lab/Walking.cs`): it puts the farmer and a villager where the scenario says, starts
 the walk to them, and writes down where the farmer ends up; `walksuite.py` and `walk-suite.sh` are its
-cases and runner. And it goes to festivals (`"Kind": "festival"`, `Lab/Festival.cs`): it turns the
+cases and runner. The mine's chests and carts have theirs too (`minesuite.py`, `mine-suite.sh`): every case
+puts the rewards back first, and afterwards the lab looks at the chests, the carts, the coal on the ground and
+the backpack. And it goes to festivals (`"Kind": "festival"`, `Lab/Festival.cs`): it turns the
 calendar to the day, walks in, starts the contest by saying yes to Lewis (or pays at the fair's booth),
 and writes down the score, what Lewis said at the end, the prize and the backpack; `festsuite.py` and
 `fest-suite.sh` are its cases and runner. A scenario's `Zoom` and `UiScale` set the game's two display
@@ -1695,6 +1816,8 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | D11 | Put the pickaxe, the weapon and the food on three different rows of the backpack, then F5 | A tip in the corner says one row is quicker. The toolbar turns when it goes from a rock to a monster or a meal and back, and at no other time; it never flips back and forth with nothing swung |
 | D12 | Mining tab: On each floor = Clear it out first, then F5 on a floor with ore | "Mine descent started, clearing each floor". It breaks every ore, gem and geode node and every barrel it can reach, picks up what they drop, and only then takes the ladder; plain rocks are left unless they're in the way |
 | D13 | The same in the Skull Cavern, on a floor with a hole in sight | It clears the floor first and jumps afterwards |
+| D14 | F5 on floor 9 of a save that hasn't opened floor 10's chest | It goes down to 10, walks to the chest, opens it, clicks away the item you're shown and goes on down; the closing message says "1 chest opened" |
+| D15 | F5 on a floor with a cart of coal (12, 18, 28 and 38 have one) | It walks to the cart, empties it, picks up the coal and goes on |
 | G1 | Test save: Farming tests > Go to the farm, Farm kit, Plant a test field, then F10 | "Farming started" in the corner; it picks the parsnips, blueberries and wheat, plants parsnips in the empty soil and where the parsnips and wheat were, and waters everything; "Farming done: ..." with the counts |
 | G2 | F7 > Farming > Mark a field, then drag over open ground (on a trackpad: press, slide, let go) | The menu closes and a bar at the top says how; the rectangle follows the pointer in yellow, and when you let go it stays, tinted green (red on ground that can't be dug and on buildings), with a gold outline because it's the chosen one |
 | G2a | Still marking: click one corner, let go, move, click the opposite corner | The rectangle follows the pointer between the clicks, with nothing held; the second click marks the field. Esc between the clicks takes the corner back |
@@ -1716,6 +1839,10 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | G13b | Put seeds, fertilizer and your watering can in a chest beside empty soil, F10 | A window asks, with a line for each and how many; **Fetch and start** walks to the chest, takes them and starts; the rest stays in the chest |
 | G13c | The same, but **Start without**; then F10 again; then Esc on the question another day | It starts without; it doesn't ask again that day; Esc starts nothing |
 | G13d | Controller: the same question | The stick moves from line to line and to the buttons, A ticks and presses, B closes it |
+| G13e | Mark a 6 by 6 field on bare ground, carry 4 or more quality sprinklers, a scarecrow and seeds, F10 | Four sprinklers and the scarecrow go down inside the field, and the rest of it is dug, planted and watered; F10 again puts down nothing more |
+| G13f | Stand among finished kegs, a fruit tree with fruit and some forage on the farm, F10 | All of it ends up in the backpack; machines still working are left |
+| G13g | In a barn with cows, with a milk pail and hay in the silo, F10 before 7pm | Every animal is petted and milked, and the trough is filled from the hopper |
+| G13h | On the farm with your cat or dog about, F10 | It walks up and pets them; whatever you were holding is still yours |
 | G14 | The greenhouse, with crops and seeds, F10 | It waters, picks and plants there, whatever the season |
 | G15 | Co-op as a farmhand, on the host's farm | G1 and G4 behave the same; the host sees the crops and the cleared ground |
 | P1 | In game: press F6 | The menu opens on the People tab: other players first, then villagers with their place; unmet ones are "???" |

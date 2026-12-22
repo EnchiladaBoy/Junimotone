@@ -75,6 +75,48 @@ internal sealed class Obstacle
         Tile.X < field.Right && Tile.X + Width > field.X && Tile.Y < field.Bottom && Tile.Y + Height > field.Y;
 }
 
+/// <summary>What a <see cref="Find"/> is. (Flags: a scan is told which are wanted.)</summary>
+[Flags]
+internal enum FindKind
+{
+    None = 0,
+
+    /// <summary>Lying on the ground to be picked up: forage, a truffle, an egg.</summary>
+    Lying = 1,
+
+    /// <summary>A spot with something buried: an artifact spot, a seed spot.</summary>
+    Buried = 2,
+
+    /// <summary>A machine (a tapper, a bee house, a crab pot) with something finished in it.</summary>
+    Machine = 4,
+
+    /// <summary>A fruit tree with fruit on it.</summary>
+    Fruit = 8,
+
+    /// <summary>A tea bush with leaves to pick.</summary>
+    Tea = 16,
+
+    /// <summary>An empty place in the trough.</summary>
+    Trough = 32,
+
+    /// <summary>The hopper that hay comes out of.</summary>
+    Hopper = 64,
+}
+
+/// <summary>Something to collect, or a trough to fill.</summary>
+internal sealed class Find
+{
+    public Point Tile;
+    public FindKind Kind;
+    public string Name = "";
+
+    /// <summary>What it gives, for checking there's room in the backpack (null = it falls on the ground).</summary>
+    public Item? Yields;
+
+    /// <summary>The thing itself, to tell whether the same one is still there.</summary>
+    public object Thing = null!;
+}
+
 /// <summary>
 /// Reads a farm (or the greenhouse, or any place with soil) into a walkable grid and lists of what farm
 /// work is about: the tilled soil and what grows in it, what stands in the way inside the marked fields,
@@ -83,6 +125,9 @@ internal sealed class Obstacle
 /// </summary>
 internal sealed class FarmScanner
 {
+    /// <summary>What marks soil as the hole a buried thing came out of.</summary>
+    private const string HoleKey = "EnchiladaBoy.Junimotone/Hole";
+
     /// <summary>What can be walked on (read by <see cref="GroundScanner"/>, which the walk to a person uses too).</summary>
     private readonly GroundScanner ground = new();
 
@@ -95,6 +140,15 @@ internal sealed class FarmScanner
 
     /// <summary>Tiles a sprinkler reaches.</summary>
     public readonly HashSet<Point> Sprinkled = new();
+
+    /// <summary>Tiles inside the marked fields with nothing on them that can be walked on, diggable or not.</summary>
+    public readonly HashSet<Point> Free = new();
+
+    /// <summary>The scarecrows here, and how far each one guards.</summary>
+    public readonly List<(Point Tile, int Radius)> Scarecrows = new();
+
+    /// <summary>What there is to collect.</summary>
+    public readonly Dictionary<Point, Find> Finds = new();
 
     /// <summary>What stands inside the marked fields that is never touched (things the player placed, fruit trees), by name.</summary>
     public readonly Dictionary<Point, string> Kept = new();
@@ -116,6 +170,9 @@ internal sealed class FarmScanner
         Bare.Clear();
         Sprinkled.Clear();
         Kept.Clear();
+        Free.Clear();
+        Scarecrows.Clear();
+        Finds.Clear();
     }
 
     /// <summary>Treat a tile as closed until a later tick (the farmer got stuck trying to walk there).</summary>
@@ -142,7 +199,8 @@ internal sealed class FarmScanner
 
     /// <summary>Read the place as it is now.</summary>
     /// <param name="fields">The fields marked here: obstacles, bare ground and kept things are only listed inside them.</param>
-    public void Scan(GameLocation location, Farmer player, IReadOnlyList<TileRect> fields, int tick)
+    /// <param name="wanted">Which kinds of <see cref="Find"/> to list.</param>
+    public void Scan(GameLocation location, Farmer player, IReadOnlyList<TileRect> fields, int tick, FindKind wanted = FindKind.None)
     {
         if (!ReferenceEquals(location, place))
         {
@@ -160,6 +218,9 @@ internal sealed class FarmScanner
         Bare.Clear();
         Sprinkled.Clear();
         Kept.Clear();
+        Free.Clear();
+        Scarecrows.Clear();
+        Finds.Clear();
 
         bool InField(Point tile)
         {
@@ -183,6 +244,8 @@ internal sealed class FarmScanner
             {
                 if (pot.hoeDirt.Value is HoeDirt potDirt)
                     Plots[tile] = Read(potDirt, tile, inPot: true);
+                if ((wanted & FindKind.Tea) != 0 && pot.bush.Value is { } potBush && IsRipeTea(potBush))
+                    Finds[tile] = new Find { Tile = tile, Kind = FindKind.Tea, Name = "tea bush", Thing = potBush };
             }
             else if (obj.IsWeeds())
                 Obstacles[tile] = new Obstacle { Tile = tile, Name = "weeds", Tool = FarmTool.Scythe, AnyTool = true, Thing = obj };
@@ -197,7 +260,12 @@ internal sealed class FarmScanner
                     foreach (Vector2 reached in obj.GetSprinklerTiles())
                         Sprinkled.Add(new Point((int)reached.X, (int)reached.Y));
                 }
-                if (InField(tile))
+                if (obj.IsScarecrow())
+                    Scarecrows.Add((tile, obj.GetRadiusForScarecrow()));
+                Find? find = ToCollect(obj, tile, wanted);
+                if (find is not null)
+                    Finds[tile] = find;
+                if (InField(tile) && (find is null || find.Kind == FindKind.Machine))
                     Kept[tile] = obj.DisplayName;
             }
         }
@@ -212,6 +280,17 @@ internal sealed class FarmScanner
             switch (feature)
             {
                 case HoeDirt dirt:
+                    // (Soil with a sprinkler or a stone standing on it takes no seed.)
+                    if (dirt.crop is null && location.objects.ContainsKey(pair.Key))
+                        break;
+                    // The hole a buried thing came out of isn't soil to plant, unless it's in a field or the player has planted there since.
+                    if (dirt.modData.ContainsKey(HoleKey))
+                    {
+                        if (dirt.crop is not null)
+                            dirt.modData.Remove(HoleKey);
+                        else if (!InField(tile))
+                            break;
+                    }
                     Plots[tile] = Read(dirt, tile, inPot: false);
                     break;
 
@@ -238,15 +317,19 @@ internal sealed class FarmScanner
                     };
                     break;
 
-                case FruitTree:
+                case FruitTree fruitTree:
+                    if ((wanted & FindKind.Fruit) != 0 && fruitTree.fruit.Count > 0 && !fruitTree.stump.Value)
+                        Finds[tile] = new Find { Tile = tile, Kind = FindKind.Fruit, Name = "fruit tree", Thing = fruitTree };
                     if (InField(tile))
                         Kept[tile] = "fruit tree";
                     break;
 
                 default:
+                    if ((wanted & FindKind.Tea) != 0 && feature is Bush tea && IsRipeTea(tea))
+                        Finds[tile] = new Find { Tile = tile, Kind = FindKind.Tea, Name = "tea bush", Thing = tea };
                     // Paths and the like: the player's.
                     if (InField(tile))
-                        Kept[tile] = feature is Flooring ? "path" : feature.GetType().Name;
+                        Kept[tile] = feature is Flooring ? "path" : feature is Bush ? "tea bush" : feature.GetType().Name;
                     break;
             }
         }
@@ -307,8 +390,26 @@ internal sealed class FarmScanner
                     var tile = new Point(x, y);
                     if (taken.Contains(tile) || Grid.IsClosed(x, y))
                         continue;
+                    Free.Add(tile);
                     if (Diggable(location, x, y))
                         Bare.Add(tile);
+                }
+            }
+        }
+
+        // The trough: as many places with no hay as there are animals that live here still to be fed.
+        if ((wanted & FindKind.Trough) != 0 && location is AnimalHouse house)
+        {
+            int hungry = house.animalsThatLiveHere.Count - house.numberOfObjectsWithName("Hay");
+            for (int y = 0; y < height && hungry > 0; y++)
+            {
+                for (int x = 0; x < width && hungry > 0; x++)
+                {
+                    var tile = new Point(x, y);
+                    if (location.objects.ContainsKey(new Vector2(x, y)) || location.doesTileHaveProperty(x, y, "Trough", "Back") is null)
+                        continue;
+                    Finds[tile] = new Find { Tile = tile, Kind = FindKind.Trough, Name = "trough", Thing = tile };
+                    hungry--;
                 }
             }
         }
@@ -340,6 +441,24 @@ internal sealed class FarmScanner
         ground.KeepOff(tick);
     }
 
+    /// <summary>What's to be collected from an object standing on a tile, if anything.</summary>
+    private static Find? ToCollect(StardewValley.Object obj, Point tile, FindKind wanted)
+    {
+        bool Wants(FindKind kind) => (wanted & kind) != 0;
+        if (Wants(FindKind.Hopper) && obj.QualifiedItemId == "(BC)99")
+            return new Find { Tile = tile, Kind = FindKind.Hopper, Name = "hay hopper", Thing = obj };
+        if (Wants(FindKind.Buried) && obj.QualifiedItemId is "(O)590" or "(O)SeedSpot")
+            return new Find { Tile = tile, Kind = FindKind.Buried, Name = "buried spot", Thing = obj };
+        if (Wants(FindKind.Lying) && obj.isSpawnedObject.Value && !obj.bigCraftable.Value && !obj.questItem.Value)
+            return new Find { Tile = tile, Kind = FindKind.Lying, Name = obj.DisplayName, Yields = obj, Thing = obj };
+        // (An auto-grabber or a chest never counts as ready; an egg in an incubator isn't for taking.)
+        if (Wants(FindKind.Machine) && obj.readyForHarvest.Value && obj.heldObject.Value is { } made && obj is not Chest && obj.GetMachineData() is not { IsIncubator: true })
+            return new Find { Tile = tile, Kind = FindKind.Machine, Name = obj.DisplayName, Yields = made, Thing = obj };
+        return null;
+    }
+
+    private static bool IsRipeTea(Bush bush) => bush.size.Value == Bush.greenTeaBush && bush.readyForHarvest();
+
     /// <summary>Whether the map lets this tile be dug (what the hoe itself checks).</summary>
     public static bool Diggable(GameLocation location, int x, int y) =>
         location.doesTileHaveProperty(x, y, "Diggable", "Back") is not null;
@@ -366,6 +485,13 @@ internal sealed class FarmScanner
         if (ReferenceEquals(location, place))
             water = found;
         return found;
+    }
+
+    /// <summary>Remember that this soil is only the hole something buried was dug out of. (On the soil itself: it's saved with it, and gone when it is.)</summary>
+    public static void MarkHole(GameLocation location, Point tile)
+    {
+        if (location.terrainFeatures.TryGetValue(new Vector2(tile.X, tile.Y), out TerrainFeature? feature) && feature is HoeDirt { crop: null } dirt)
+            dirt.modData[HoleKey] = "1";
     }
 
     private static Plot Read(HoeDirt dirt, Point tile, bool inPot)

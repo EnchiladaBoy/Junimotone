@@ -14,6 +14,9 @@ public class FetchPlanTests
 
     private static FetchRow Tool(string id) => new() { Id = id, Name = id, Kind = FetchKind.Tool, Available = 1 };
 
+    private static FetchRow Placed(string id, int available, int need, bool no = false) =>
+        new() { Id = id, Name = id, Kind = FetchKind.Placed, Available = available, Need = need, TurnedDown = no };
+
     private static FetchList List(int soil, params FetchRow[] rows)
     {
         var list = new FetchList { Soil = soil, TrellisSoil = (soil + 1) / 2, FreeSlots = 10 };
@@ -30,6 +33,40 @@ public class FetchPlanTests
         list.Suggest();
         Assert.Equal(new[] { 40 }, Takes(list));
         Assert.True(list.TakesAnything);
+    }
+
+    [Fact]
+    public void SprinklersAreTakenForThePlacesThereAre()
+    {
+        FetchList list = List(0, Placed("sprinkler", 30, 4), Placed("scarecrow", 1, 2));
+        list.Suggest();
+        Assert.Equal(new[] { 4, 1 }, Takes(list));
+        Assert.True(list.TakesAnything);
+    }
+
+    [Fact]
+    public void SprinklersSaidNoToAreNotSuggestedAgain()
+    {
+        FetchList list = List(0, Placed("sprinkler", 30, 4, no: true));
+        list.Suggest();
+        Assert.False(list.TakesAnything);
+    }
+
+    [Fact]
+    public void SprinklersTakeNothingFromTheSeedsShare()
+    {
+        FetchList list = List(8, Seed("parsnip", 20), Placed("sprinkler", 3, 1));
+        list.Suggest();
+        Assert.Equal(new[] { 8, 1 }, Takes(list));
+    }
+
+    [Fact]
+    public void WithOneFreeSlotSeedsComeBeforeSprinklers()
+    {
+        FetchList list = List(8, Placed("sprinkler", 3, 1), Seed("parsnip", 20));
+        list.FreeSlots = 1;
+        list.Suggest();
+        Assert.Equal(new[] { 0, 8 }, Takes(list));
     }
 
     [Fact]
