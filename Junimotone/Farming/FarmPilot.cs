@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Junimotone.Combat;
 using Junimotone.Core;
+using Junimotone.Menu;
 using Junimotone.Mining;
 using StardewModdingAPI;
 using StardewModdingAPI.Utilities;
@@ -26,7 +27,7 @@ namespace Junimotone.Farming;
 /// call a click with it in hand makes. It never sets a crop's state, the farmer's energy or an item count.
 /// </para>
 /// </summary>
-internal sealed class FarmPilot
+internal sealed partial class FarmPilot
 {
     /*********
     ** Tuning
@@ -85,7 +86,7 @@ internal sealed class FarmPilot
     public sealed class Tally
     {
         public int Watered, Harvested, Planted, Fertilized, Tilled, Cleared, Refills, FoodEaten;
-        public int Stuck, RowTurns, OutOfReach, GaveUp, Rounds, Stops, PlannedWalk;
+        public int Fetched, Stuck, RowTurns, OutOfReach, GaveUp, Rounds, Stops, PlannedWalk;
 
         /// <summary>Why it ended, and what it said on the way.</summary>
         public string Ended = "";
@@ -158,6 +159,22 @@ internal sealed class FarmPilot
         /// <summary>Set when it has to stop (energy, the clock): it picks up what's lying about first, and then says this.</summary>
         public string? Leaving;
         public Point RefillStand, RefillAt;
+
+        /// <summary>Whether the chests have been looked into yet (once, before the first trip).</summary>
+        public bool ChestsLooked;
+
+        /// <summary>The question about the chests, while it's up.</summary>
+        public FetchMenu? Ask;
+
+        /// <summary>What the question had ticked when it came up.</summary>
+        public readonly HashSet<string> Suggested = new();
+
+        /// <summary>The round of the chests, while it's being made.</summary>
+        public Errand? Errand;
+
+        /// <summary>What the player has said no to, and the day they said it: it isn't suggested again that day.</summary>
+        public readonly HashSet<string> TurnedDown = new();
+        public int TurnedDownDay = -1;
 
         public int YieldUntil, LastScan = int.MinValue / 2, StuckSince, WaitSince, Health, MessageSince;
         public Vector2 StuckFrom;
@@ -286,6 +303,9 @@ internal sealed class FarmPilot
         run.ClearOnly = clearOnly;
         run.ClearArea = clearOnly is TileRect only ? new[] { only } : Array.Empty<TileRect>();
         run.Left.Clear();
+        run.ChestsLooked = false;
+        run.Ask = null;
+        run.Errand = null;
         run.SeedKinds.Clear();
         foreach (Item? item in Game1.player.Items)
         {
@@ -315,6 +335,7 @@ internal sealed class FarmPilot
         {
             pair.Value.Active = false;
             pair.Value.RestoreUntil = 0;
+            pair.Value.TurnedDown.Clear();
             pair.Value.Input.Remove();
         }
     }
@@ -329,6 +350,12 @@ internal sealed class FarmPilot
     {
         run.Active = false;
         run.Input.Remove();
+        // (The question about the chests goes with the run it was for. A chest it has open is left to the player.)
+        if (run.Ask is not null && ReferenceEquals(Game1.activeClickableMenu, run.Ask))
+            Game1.exitActiveMenu();
+        run.Ask = null;
+        if (run.Errand is not null)
+            EndErrand(run, run.Errand, cutShort: true);
         run.RestoreUntil = Context.IsWorldReady && !MineActions.RestoreRows(Game1.player, ref run.RowsTurned) ? Game1.ticks + RestoreWait : 0;
         bool clearing = run.ClearOnly is not null;
         if (clearing && message.StartsWith("Farming", StringComparison.Ordinal))
@@ -440,6 +467,24 @@ internal sealed class FarmPilot
             return;
         }
         GameLocation place = run.Place!;
+
+        // The question about the chests, and a chest it has opened.
+        if (run.Ask is not null)
+        {
+            HearAnswer(run);
+            return;
+        }
+        if (IsOurChest(run, Game1.activeClickableMenu))
+        {
+            TakeOut(run, (ItemGrabMenu)Game1.activeClickableMenu, player, tick);
+            return;
+        }
+        if (run.Errand is { Opened: true } && Game1.activeClickableMenu is null)
+        {
+            // It was open and now it isn't, and it wasn't shut from here: the player did that.
+            Finish(run, "Farming stopped", done: false);
+            return;
+        }
 
         // The game's own boxes. A message (the work turns things up: a first geode, a lost book, and the
         // game holds each one up and says so) is clicked away after a moment. A question is the player's.
@@ -559,6 +604,8 @@ internal sealed class FarmPilot
 
         if (run.Leaving is not null)
         {
+            if (run.Errand is not null)
+                EndErrand(run, run.Errand, cutShort: true);
             if (Fetch(run, player, tick))
                 return;
             Idle(run);
@@ -571,6 +618,18 @@ internal sealed class FarmPilot
             Refill(run, player, tick);
             return;
         }
+
+        if (!run.ChestsLooked)
+        {
+            run.ChestsLooked = true;
+            if (AskAboutChests(run, place, player, settings, fields))
+            {
+                Idle(run);
+                return;
+            }
+        }
+        if (run.Errand is not null && GoToChests(run, place, player, tick))
+            return;
 
         if (run.Plan is null)
         {
@@ -707,22 +766,33 @@ internal sealed class FarmPilot
         var stock = new List<SeedStock>();
         foreach (Item? item in player.Items)
         {
-            if (item is not StardewValley.Object seed || seed.bigCraftable.Value || seed.Category != StardewValley.Object.SeedsCategory || seed.isSapling() || !run.SeedKinds.Contains(seed.ItemId))
-                continue;
-            string cropId = Crop.ResolveSeedId(seed.ItemId, place);
-            if (!Crop.TryGetData(cropId, out CropData? data) || data.Seasons.Count == 0)
-                continue;   // (a tree's seed, say)
-            // (The game's own test, from HoeDirt.canPlantThisSeedHere.)
-            if (place.IsOutdoors && !place.SeedsIgnoreSeasonsHere() && !data.Seasons.Contains(place.GetSeason()))
+            if (!Plantable(item, place, out CropData? data) || item is not StardewValley.Object seed || !run.SeedKinds.Contains(seed.ItemId))
                 continue;
             int at = stock.FindIndex(s => s.Id == seed.ItemId);
             if (at >= 0)
                 stock[at] = stock[at] with { Count = stock[at].Count + seed.Stack };
             else
-                stock.Add(new SeedStock(seed.ItemId, seed.Stack, data.IsRaised));
+                stock.Add(new SeedStock(seed.ItemId, seed.Stack, data!.IsRaised));
         }
         return stock;
     }
+
+    /// <summary>Whether something is a seed the game would plant here today.</summary>
+    private static bool Plantable(Item? item, GameLocation place, out CropData? data)
+    {
+        data = null;
+        if (item is not StardewValley.Object seed || seed.bigCraftable.Value || seed.Category != StardewValley.Object.SeedsCategory || seed.isSapling())
+            return false;
+        string cropId = Crop.ResolveSeedId(seed.ItemId, place);
+        if (!Crop.TryGetData(cropId, out data) || data.Seasons.Count == 0)
+            return false;   // (a tree's seed, say)
+        // (The game's own test, from HoeDirt.canPlantThisSeedHere.)
+        return !place.IsOutdoors || place.SeedsIgnoreSeasonsHere() || data.Seasons.Contains(place.GetSeason());
+    }
+
+    /// <summary>Whether something is fertilizer for soil. (Tree Fertilizer is in the same category, and the soil test lets it by, but it only goes on trees.)</summary>
+    private static bool IsFertilizer(Item? item) =>
+        item is StardewValley.Object { bigCraftable.Value: false } fertilizer && fertilizer.Category == StardewValley.Object.fertilizerCategory && fertilizer.QualifiedItemId != "(O)805";
 
     private static Item? FindItem(Farmer player, string itemId)
     {
@@ -738,8 +808,8 @@ internal sealed class FarmPilot
     {
         foreach (Item? item in player.Items)
         {
-            if (item is StardewValley.Object { bigCraftable.Value: false } fertilizer && fertilizer.Category == StardewValley.Object.fertilizerCategory)
-                return fertilizer;
+            if (IsFertilizer(item))
+                return (StardewValley.Object)item!;
         }
         return null;
     }

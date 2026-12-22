@@ -6,6 +6,7 @@
 # Usage: fest-suite.sh [--only <text>] [--speed <n>] [--verbose] [--join] [--times <n>] [name]
 #   --only     run just the cases whose name has this text in it ("Egg", "booth"; several with | between)
 #   --join     run the co-op cases: as a farmhand at a festival held by a second copy of the game with no mods
+#   --part     just one part of the cases, "2/4" for the second of four: lanes.sh runs the parts side by side
 #   --times    run the lot this many times over, and fail if any time does (fish bite when they like)
 #   --odds N   instead of the cases: play the ice contest and the fair's fishing booth N times each, as a farmer who
 #              has never fished and as one at Fishing level 10, and say how often they were won and for how much
@@ -16,11 +17,12 @@
 # Build and deploy first (dotnet build ..., then deploy.sh). The cases are in festsuite.py.
 S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
-ONLY=(); SPEED=8; NAME=fest; VERBOSE=0; TIMES=1; JOIN=(); ODDS=0
+ONLY=(); PART=(); SPEED=8; NAME=fest; VERBOSE=0; TIMES=1; JOIN=(); ODDS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --only) ONLY=(--only "$2"); shift 2 ;;
     --join) JOIN=(--join); shift ;;
+    --part) PART=(--part "$2"); shift 2 ;;
     --times) TIMES=$2; shift 2 ;;
     --odds) ODDS=$2; shift 2 ;;
     --speed) SPEED=$2; shift 2 ;;
@@ -44,7 +46,7 @@ fi
 failed=0
 for time in $(seq 1 "$TIMES"); do
   [ "$TIMES" -gt 1 ] && echo "== time $time of $TIMES"
-  GAMES=$(python3 "$HERE/festsuite.py" plan --speed "$SPEED" "${ONLY[@]}" "${JOIN[@]}" "$NAME") || exit 2
+  GAMES=$(python3 "$HERE/festsuite.py" plan --speed "$SPEED" "${ONLY[@]}" "${PART[@]}" "${JOIN[@]}" "$NAME") || exit 2
   while IFS=$'\t' read -r run plan host; do
     [ -n "$run" ] || continue
     rm -f "$S/lab/out/$run.jsonl" "$S/lab/out/$run.trace" "$S/lab/out/$run.go"
@@ -55,7 +57,7 @@ for time in $(seq 1 "$TIMES"); do
     fi
     grep -E 'ERROR|rror\]' "$S/lab/out/$run.log" | grep -v -i 'steam' | head -20
   done <<< "$GAMES"
-  python3 "$HERE/festsuite.py" check "${ONLY[@]}" "${JOIN[@]}" "$NAME" || failed=1
+  python3 "$HERE/festsuite.py" check "${ONLY[@]}" "${PART[@]}" "${JOIN[@]}" "$NAME" || failed=1
 done
 [ "$TIMES" -gt 1 ] && { [ $failed = 0 ] && echo "All $TIMES times passed." || echo "At least one of the $TIMES times failed."; }
 exit $failed

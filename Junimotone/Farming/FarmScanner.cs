@@ -419,7 +419,8 @@ internal sealed class FarmScanner
         return pick;
     }
 
-    private static bool Is(Tool tool, FarmTool kind) => kind switch
+    /// <summary>Whether a tool is of a kind.</summary>
+    public static bool Is(Tool tool, FarmTool kind) => kind switch
     {
         FarmTool.Scythe => tool is MeleeWeapon weapon && weapon.isScythe(),
         FarmTool.Pickaxe => tool is Pickaxe,

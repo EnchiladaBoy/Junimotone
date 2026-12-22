@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The in-game farming suite: every farm chore, run in the real game, and checked against the ground itself.
 
-    farmsuite.py plan  [--speed N] [--only text] [--join] <name>   write the lab plan, print its path
+    farmsuite.py plan  [--speed N] [--only text] [--part i/n] [--join] <name>   write the lab plan, print its path
                                                           (--join: for a farmhand's game, with a plan for the host's)
-    farmsuite.py check [--only text] <name>               read the lab's results; pass or fail per check; exit 1 if any fail
+    farmsuite.py check [--only text] [--part i/n] <name>               read the lab's results; pass or fail per check; exit 1 if any fail
     farmsuite.py list                                     the cases and what each one checks
 
 farm-suite.sh runs the lot. Each case builds a patch of ground from a little map (the letters are listed in
@@ -15,10 +15,14 @@ import json, os, sys
 
 S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 PARSNIP, BEAN, MELON, CAULI, FERT, SNACK = '(O)472', '(O)473', '(O)479', '(O)474', '(O)368', '(O)403'
+ID = dict(parsnip=PARSNIP, bean=BEAN, melon=MELON, cauli=CAULI, fert=FERT, tree_fert='(O)805', can='(T)WateringCan', hoe='(T)Hoe', axe='(T)Axe',
+          copper_axe='(T)CopperAxe', pickaxe='(T)Pickaxe', scythe='(W)47')
 DEBRIS = 'xstgpYyMLB'      # weeds, stone, twig, grass, sapling, tree, tree stump, large stump, log, boulder
 KEPT = 'CfPKAUZ'           # chest, fence, path, sprinkler, scarecrow, fruit tree, tapped tree
 
 CASES = []
+PART = (0, 1)      # --part 2/4: the second of every four cases
+PAD = False        # --pad: as someone on a controller (without the cases that are about a mouse)
 
 
 def case(group, name, plot, checks, fields=(), **options):
@@ -299,6 +303,52 @@ def bar_had(*seen):
         if r['bar'] != list(seen):
             return f"the bar: {r['bar']}"
     return check
+
+
+def asked_times(n):
+    """How often the question about the chests came up (the lab writes it down again after each tick it clicks)."""
+    return count_is('the question came up', lambda r: r['questions'], n)
+
+
+def suggested(**rows):
+    """What the question had ticked when it came up, and how many of each it would take: every line that would take something, and no other."""
+    def check(r):
+        if not r['asked']:
+            return 'it never asked'
+        got = {k: v['take'] for k, v in r['asked'][0].items() if v['take']}
+        want = {ID[k]: n for k, n in rows.items()}
+        if got != want:
+            return f"suggested {got}, expected {want}"
+    return check
+
+
+def offered(name, **want):
+    """A line on the question, as it was when it came up."""
+    def check(r):
+        line = r['asked'][0].get(ID[name]) if r['asked'] else None
+        if line is None:
+            return f"no line for {name}: {r['asked']}"
+        wrong = {k: line[k] for k in want if line[k] != want[k]}
+        if wrong:
+            return f"{name}: {wrong}, expected {want}"
+    return check
+
+
+def chest_has(at, **items):
+    """What a chest has in it afterwards, all of it."""
+    def check(r):
+        want = {ID[k]: n for k, n in items.items() if n}
+        if r['chests'].get(at) != want:
+            return f"the chest at {at} has {r['chests'].get(at)}, expected {want}"
+    return check
+
+
+def opened(n):
+    return count_is('chests opened', lambda r: r['chestsOpened'], n)
+
+
+def has_tool(name):
+    return pack(ID[name], 1)
 
 
 # ---------------------------------------------------------------- the cases
@@ -875,6 +925,254 @@ case('Mouse', 'Clear an area with a real drag', ['xsxt....', 'x.xs....', 'tsx...
     ('nothing is kept as a field', marks_after()),
 ])
 
+# --- Chests: what the work is short of, fetched from the player's own chests, but only after a yes
+SOIL = ['eeee...', 'eeee...', '.......']
+case('Chests', 'asks, then fetches as many seeds as there is soil for', SOIL, Chests=[f'6,0:{PARSNIP}*20'], Answer=['take'], checks=[
+    ('it asks once', asked_times(1)),
+    ('it suggests 8, for 8 tiles of empty soil', suggested(parsnip=8)),
+    ('it finishes', done),
+    ('all 8 tiles are planted and watered', planted_count(8)),
+    ('12 are left in the chest', chest_has('6,0', parsnip=12)),
+    ('none are left over in the backpack', pack_same),
+    ('the chest was opened once', opened(1)),
+    ('it says what it took', said('8 x Parsnip Seeds')),
+])
+case('Chests', 'told to start without', ['eeee...', 'uuuu...'], Chests=[f'6,0:{PARSNIP}*20'], Answer=['without'], checks=[
+    ('it asks once', asked_times(1)),
+    ('it finishes', done),
+    ('nothing leaves the chest', chest_has('6,0', parsnip=20)),
+    ('no chest is opened', opened(0)),
+    ('nothing is planted', planted_count(0)),
+    ('the rest of the work is done all the same: the crops are watered', count_is('dry crops', lambda r: len(cells(r['after'], 'c') & dry(r)), 0)),
+])
+case('Chests', 'the question closed with Esc', ['eeee...', 'uuuu...'], Chests=[f'6,0:{PARSNIP}*20'], Answer=['esc'], checks=[
+    ('nothing starts', stopped('Farming stopped')),
+    ('nothing on the ground is changed', unchanged),
+    ('nothing leaves the chest', chest_has('6,0', parsnip=20)),
+    ('no crop is watered', no_tool_use('waterings')),
+])
+case('Chests', 'the player picks another kind of seed', SOIL, Chests=[f'6,0:{PARSNIP}*20,{CAULI}*5'], Answer=['tick:Cauliflower Seeds', 'untick:Parsnip Seeds', 'enter'], checks=[
+    ('it suggests the kind there is enough of', suggested(parsnip=8)),
+    ('it finishes', done),
+    ('only what was ticked is taken: 5 cauliflowers', chest_has('6,0', parsnip=20)),
+    ('5 tiles are planted', planted_count(5)),
+])
+case('Chests', 'two kinds share the soil', SOIL, Chests=[f'6,0:{PARSNIP}*20,{CAULI}*20'], Answer=['tick:Parsnip Seeds', 'take'], checks=[
+    ('it finishes', done),
+    ('4 of each are taken', chest_has('6,0', parsnip=16, cauli=16)),
+    ('all 8 tiles are planted', planted_count(8)),
+])
+case('Chests', 'seeds in the backpack count first', SOIL, Give=f'{PARSNIP}*5', Chests=[f'6,0:{PARSNIP}*20'], Answer=['take'], checks=[
+    ('it suggests the 3 that are missing', suggested(parsnip=3)),
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+    ('17 are left in the chest', chest_has('6,0', parsnip=17)),
+    ('the backpack has none left', pack(PARSNIP, -5)),
+])
+case('Chests', 'nothing is needed, so nothing is asked', SOIL, Give=f'{PARSNIP}*8', Chests=[f'6,0:{PARSNIP}*20,{CAULI}*9,(T)WateringCan,(T)Hoe'], checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+    ('nothing leaves the chest', chest_has('6,0', parsnip=20, cauli=9, can=1, hoe=1)),
+])
+case('Chests', 'nothing in the chest that grows now', SOIL, Chests=[f'6,0:{MELON}*20,(O)388*50'], checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+    ('no chest is opened', opened(0)),
+])
+case('Chests', 'seeds that may not ripen before the season ends', SOIL, FarmDay=20, Chests=[f'6,0:{CAULI}*30,{PARSNIP}*4'], Answer=['take'], checks=[
+    ('it suggests only the parsnips (4 days), not the cauliflowers (12 days, on the 20th)', suggested(parsnip=4)),
+    ('the cauliflowers are listed, with the reason', offered('cauli', late=True, ticked=False)),
+    ('it finishes', done),
+    ('the cauliflowers stay in the chest', chest_has('6,0', cauli=30)),
+])
+case('Chests', 'only seeds that may not ripen', SOIL, FarmDay=20, Chests=[f'6,0:{CAULI}*30'], checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+])
+case('Chests', 'late in the season, in the greenhouse', ['eee...'], Place='Greenhouse', FarmDay=25, Chests=[f'5,0:{CAULI}*30'], Answer=['take'], checks=[
+    ('the season is no matter there: it suggests them', suggested(cauli=3)),
+    ('it finishes', done),
+    ('all 3 are planted', planted_count(3)),
+])
+case('Chests', 'the watering can', ['uuuu...', 'uuuu...'], Tools='hoe,scythe', Chests=['6,0:(T)WateringCan,(T)Hoe,(T)Axe'], Answer=['take'], checks=[
+    ('it suggests the can and nothing else', suggested(can=1)),
+    ('it finishes', done),
+    ('every crop is watered', all_wet),
+    ('the other tools stay in the chest', chest_has('6,0', hoe=1, axe=1)),
+    ('the can is in the backpack', has_tool('can')),
+    ('it says so', said('Watering Can')),
+])
+case('Chests', 'the tools to clear a field with', ['xst....', 'gsx....', '.......'], fields=['0,0,3,2'], Tools='can', Chests=['6,0:(T)Axe,(T)Pickaxe', '6,2:(W)47'], Answer=['take'], checks=[
+    ('it suggests all three', suggested(axe=1, pickaxe=1, scythe=1)),
+    ('it finishes', done),
+    ('the field is cleared', none_left(DEBRIS)),
+    ('both chests were opened', opened(2)),
+    ('and nothing outside the field is touched', unchanged_outside('0,0,3,2')),
+])
+case('Chests', 'a better axe than the one carried', ['M...x...', '....x...', '........'], fields=['0,0,5,2'], Chests=['7,0:(T)CopperAxe,(T)Axe'], Answer=['take'], checks=[
+    ('it suggests the copper axe', suggested(copper_axe=1)),
+    ('it finishes', done),
+    ('the large stump and the rest are cleared', none_left(DEBRIS)),
+    ('the plain axe stays in the chest', chest_has('7,0', axe=1)),
+])
+case('Chests', 'no tool in the chest is good enough', ['B...x...', '....x...', '........'], fields=['0,0,5,2'], Tools='can,hoe,scythe,axe', Chests=['7,0:(T)Pickaxe'], checks=[
+    ('it does not ask for a pickaxe that cannot break a boulder', asked_times(0)),
+    ('the field is not started on', unchanged),
+])
+case('Chests', 'a hoe and seeds, to dig a new field', BARE, fields=['0,0,3,2'], Tools='can', Chests=[f'6,3:{PARSNIP}*50,(T)Hoe'], Answer=['take'], checks=[
+    ('it suggests the hoe, and 6 seeds for the 6 tiles of the field', suggested(hoe=1, parsnip=6)),
+    ('it finishes', done),
+    ('the field is planted', all_planted('0,0,3,2')),
+    ('44 seeds are left in the chest', chest_has('6,3', parsnip=44)),
+])
+case('Chests', 'fertilizer for the seeds that are carried', SOIL, Give=f'{PARSNIP}*6', Chests=[f'6,0:{FERT}*10'], Answer=['take'], checks=[
+    ('it suggests 6, for 6 seeds', suggested(fert=6)),
+    ('it finishes', done),
+    ('6 tiles are fertilized', count_is('fertilized', lambda r: r['fertilized'], 6)),
+    ('4 are left in the chest', chest_has('6,0', fert=4)),
+])
+case('Chests', 'seeds and the fertilizer to go with them', SOIL, Chests=[f'6,0:{FERT}*50', f'6,2:{PARSNIP}*50'], Answer=['take'], checks=[
+    ('it suggests 8 of each', suggested(parsnip=8, fert=8)),
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+    ('all 8 are fertilized', count_is('fertilized', lambda r: r['fertilized'], 8)),
+    ('42 of each are left', chest_has('6,0', fert=42)),
+])
+case('Chests', 'Tree Fertilizer is not for soil', SOIL, Give=f'(O)805*10,{FERT}*8,{PARSNIP}*8', Chests=['6,0:(O)805*20'], checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+    ('the real fertilizer behind it in the backpack is used', count_is('fertilized', lambda r: r['fertilized'], 8)),
+    ('the Tree Fertilizer is not', pack('(O)805', 0)),
+])
+case('Chests', 'from two chests', SOIL, Chests=[f'6,0:{PARSNIP}*5', f'6,2:{PARSNIP}*4'], Answer=['take'], checks=[
+    ('it finishes', done),
+    ('both are opened', opened(2)),
+    ('all 8 tiles are planted', planted_count(8)),
+])
+case('Chests', 'one chest that has it all, not two that have some', SOIL, Chests=[f'5,0:{PARSNIP}*5', f'6,2:{PARSNIP}*40'], Answer=['take'], checks=[
+    ('it finishes', done),
+    ('one is opened', opened(1)),
+    ('the nearer one, with too few, is left alone', chest_has('5,0', parsnip=5)),
+])
+case('Chests', 'fifty out of a stack of three hundred', ['eeeeeeeeee...'] * 5, Chests=[f'12,0:{PARSNIP}*300'], Answer=['take'], Ticks=20000, checks=[
+    ('it finishes', done),
+    ('all 50 tiles are planted', planted_count(50)),
+    ('250 are left', chest_has('12,0', parsnip=250)),
+])
+case('Chests', 'a big chest', SOIL, Chests=[f'6,0,big:{PARSNIP}*20'], Answer=['take'], checks=[
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+    ('12 are left', chest_has('6,0', parsnip=12)),
+])
+case('Chests', 'two Junimo chests, which share what is in them', SOIL, Chests=[f'6,0,junimo:{PARSNIP}*20', '6,2,junimo:'], Answer=['take'], checks=[
+    ('it counts them once: 20 on offer', offered('parsnip', available=20)),
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+    ('12 are left', chest_has('6,0', parsnip=12)),
+    ('one was opened', opened(1)),
+])
+case('Chests', 'a chest that cannot be walked up to', ['eeee.fff', 'eeee.f.f', '.....fff'], Chests=[f'6,1:{PARSNIP}*20'], checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+    ('nothing leaves the chest', chest_has('6,1', parsnip=20)),
+])
+case('Chests', 'someone else has the chest open', ['eeee...', 'uuuu...'], Chests=[f'6,0:{PARSNIP}*20'], Answer=['take'], ChestTrouble='lock', checks=[
+    ('it gives up on it and finishes the rest', done),
+    ('it says what it did not get', said("couldn't be got from the chests: 4 x Parsnip Seeds")),
+    ('the crops are watered', count_is('dry crops', lambda r: len(cells(r['after'], 'c') & dry(r)), 0)),
+    ('nothing leaves the chest', chest_has('6,0', parsnip=20)),
+])
+case('Chests', 'the chest is emptied while it is on its way', SOIL, Chests=[f'6,0:{PARSNIP}*20'], Answer=['take'], ChestTrouble='empty', checks=[
+    ('it finishes', done),
+    ('it says what it did not get', said("couldn't be got from the chests: 8 x Parsnip Seeds")),
+    ('nothing is planted', planted_count(0)),
+])
+case('Chests', 'the player shuts the chest', SOIL, Chests=[f'6,0:{PARSNIP}*20'], Answer=['take'], ChestTrouble='shut', checks=[
+    ('that stops it', stopped('Farming stopped')),
+    ('nothing is planted', planted_count(0)),
+    ('some were out by then, and not one has got lost', count_is('seeds in the backpack and the chest', lambda r: (0 < r['pack'].get(PARSNIP, 0) < 8, r['pack'].get(PARSNIP, 0) + r['chests']['6,0'].get(PARSNIP, 0)), (True, 20))),
+    ('it says how many it had taken', lambda r: said(f"{r['pack'].get(PARSNIP, 0)} x Parsnip Seeds")(r)),
+])
+case('Chests', 'the player walks off on the way to the chest', SOIL, Chests=[f'6,0:{PARSNIP}*20'], Answer=['take'], Act='steer@40:60', checks=[
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+])
+case('Chests', 'no room in the backpack', SOIL, FullPack=True, Chests=[f'6,0:{PARSNIP}*20'], checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+    ('nothing leaves the chest', chest_has('6,0', parsnip=20)),
+])
+case('Chests', 'a full backpack with some of the same seeds in it', SOIL, FullPack=True, Give=f'{PARSNIP}*2', Chests=[f'6,0:{PARSNIP}*20,{FERT}*20'], Answer=['take'], checks=[
+    ('it suggests the seeds, which go on the pile, and not the fertilizer', suggested(parsnip=6)),
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+])
+case('Chests', 'something to put down in hand', SOIL, Tools='', Give=f'{PARSNIP}*2,{FERT}*8', Chests=[f'6,0:{PARSNIP}*20,(T)WateringCan'], Answer=['take'], checks=[
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+    ('the can came along', has_tool('can')),
+    ('the chest is still there, with the rest in it', chest_has('6,0', parsnip=14)),
+])
+case('Chests', 'trellis seeds', ['eeeee..'] * 4 + ['.......'], Chests=[f'6,0:{BEAN}*50'], Answer=['take'], checks=[
+    ('it suggests 10: every other row', suggested(bean=10)),
+    ('it finishes', done),
+    ('all 10 are planted', planted_count(10)),
+    ('every one can be got to', trellis_reachable),
+    ('none are left over in the backpack', pack_same),
+])
+case('Chests', 'asked again the same day', SOIL, Chests=[f'6,0:{PARSNIP}*20'], Answer=['without'], Again=True, checks=[
+    ('the chores ran twice', count_is('runs', lambda r: r['runs'], 2)),
+    ('it asked the first time only', asked_times(1)),
+    ('nothing leaves the chest', chest_has('6,0', parsnip=20)),
+])
+case('Chests', 'closed with Esc, then the key again', SOIL, Chests=[f'6,0:{PARSNIP}*20'], Answer=['esc'], Again=True, AnswerAgain=['take'], checks=[
+    ('Esc is not a no: it asks again', asked_times(2)),
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+])
+case('Chests', 'switched off', SOIL, Chests=[f'6,0:{PARSNIP}*20'], Config={'Farming.UseChests': 'false'}, checks=[
+    ('it never asks', asked_times(0)),
+    ('it finishes', done),
+    ('nothing leaves the chest', chest_has('6,0', parsnip=20)),
+])
+case('Chests', 'clearing an area: tools only', ['sxs....', 'xee....', '.......'], Clear='0,0,3,2', Tools='can', Chests=[f'6,0:{PARSNIP}*20,(T)Pickaxe,(W)47,(T)Hoe'], Answer=['take'], checks=[
+    ('it suggests the pickaxe and the scythe, no seeds and no hoe', suggested(pickaxe=1, scythe=1)),
+    ('it finishes', cleared),
+    ('the area is cleared', none_left(DEBRIS)),
+    ('the rest stays in the chest', chest_has('6,0', parsnip=20, hoe=1)),
+])
+case('Chests', 'answered with a real pointer', BARE, fields=['0,0,4,2'], Chests=[f'6,3:{PARSNIP}*30,{CAULI}*20'],
+     Mouse=['button:Start farming', 'wait:20', 'ask:Cauliflower Seeds', 'ask:Parsnip Seeds', 'ask:Fetch and start'], checks=[
+    ('it finishes', done),
+    ('8 cauliflowers are taken, and no parsnips: one tick on, one off', chest_has('6,3', parsnip=30, cauli=12)),
+    ('the field is planted', all_planted('0,0,4,2')),
+])
+case('Chests', 'answered with the real Enter key, with UI Scale at 125%', BARE, fields=['0,0,4,2'], UiScale=1.25, Chests=[f'6,3:{PARSNIP}*30'],
+     Mouse=['key:F10', 'wait:20', 'key:Return'], checks=[
+    ('it finishes', done),
+    ('8 are taken', chest_has('6,3', parsnip=22)),
+])
+case('Chests', 'the real Esc key on the question', BARE, fields=['0,0,4,2'], Chests=[f'6,3:{PARSNIP}*30'],
+     Mouse=['key:F10', 'wait:20', 'key:Escape', 'wait:20'], NoStart=True, checks=[
+    ('it asks once', asked_times(1)),
+    ('it stops there', stopped('Farming stopped')),
+    ('nothing on the ground is changed', unchanged),
+    ('nothing leaves the chest', chest_has('6,3', parsnip=30)),
+])
+case('Chests', 'answered with a controller', SOIL, Chests=[f'6,0:{PARSNIP}*30,{CAULI}*20'], Answer=['pad:up', 'pad:A', 'pad:up', 'pad:A', 'pad:down', 'pad:down', 'pad:A'], checks=[
+    ('it finishes', done),
+    ('up to the last line and A ticks it, up to the first and A unticks it, down to the button and A starts: 8 cauliflowers', chest_has('6,0', parsnip=30, cauli=12)),
+    ('all 8 tiles are planted', planted_count(8)),
+])
+MANY = [CAULI, PARSNIP, '(O)475', '(O)427', '(O)429', '(O)477', FERT, '(O)369', '(O)465', '(O)370']      # more lines than fit on the question
+case('Chests', 'more lines than fit, with a controller', SOIL, Chests=['6,0:' + ','.join(f'{seed}*{30 - i}' for i, seed in enumerate(MANY))],
+     Answer=['pad:up', 'pad:end', 'pad:A', 'pad:down', 'pad:A'], checks=[
+    ('it goes down past the last line that fits to the last of all, ticks it, and starts', count_is('kinds taken', lambda r: sum(1 for i, seed in enumerate(MANY) if r['chests']['6,0'].get(seed) != 30 - i), 3)),
+    ('it finishes', done),
+    ('all 8 tiles are planted', planted_count(8)),
+])
+
 # ---------------------------------------------------------------- plan, check, list
 def label(c):
     return f"{c['group']}: {c['name']}"
@@ -883,7 +1181,8 @@ def label(c):
 def chosen(only):
     """The cases whose name has the text in it (several texts can be given, with | between them)."""
     wanted = [text.strip().lower() for text in only.split('|') if text.strip()]
-    return [c for c in CASES if not wanted or any(text in label(c).lower() for text in wanted)]
+    cases = [c for c in CASES if not wanted or any(text in label(c).lower() for text in wanted)]
+    return [c for c in cases if not (PAD and 'Mouse' in c['options'])][PART[0]::PART[1]]
 
 
 def plan(name, speed, only, join=False):
@@ -891,6 +1190,8 @@ def plan(name, speed, only, join=False):
     for c in chosen(only):
         sc = dict(Name=label(c), Kind='farming', Ticks=8000, Plot=c['plot'], Fields=c['fields'], Tools=BASIC, Verbose=name.startswith('v'))
         sc.update(c['options'])
+        if PAD:
+            sc['Pad'] = True
         scenarios.append(sc)
     path = f'{S}/lab/plans/{name}.json'
     json.dump(dict(Out=f'{S}/lab/out/{name}.jsonl', Trace=f'{S}/lab/out/{name}.trace', Speed=speed, DrawEvery=30, Join='127.0.0.1' if join else '', Scenarios=scenarios),
@@ -974,6 +1275,11 @@ if __name__ == '__main__':
             only = args.pop(0)
         elif opt == '--join':
             join = True
+        elif opt == '--pad':
+            PAD = True
+        elif opt == '--part':
+            i, n = args.pop(0).split('/')
+            PART = (int(i) - 1, int(n))
     if verb == 'list':
         listing()
     elif verb == 'plan':

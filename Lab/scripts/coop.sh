@@ -5,7 +5,8 @@ HP=$1; FP=$2; SECS=${3:-500}; NAME=${4:-coop}
 $S/lab/stop-host.sh; $S/lab/stop.sh
 READY=$(python3 -c "import json,sys; print(json.load(open('$HP'))['Ready'])")
 rm -f "$READY"
-[ -e /tmp/.X11-unix/X99 ] || (Xvfb :99 -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &)
+D=${JUNIMOTONE_DISPLAY:-99}
+[ -e /tmp/.X11-unix/X$D ] || (Xvfb :$D -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &)
 $S/lab/host.sh $HP $SECS $S/lab/out/$NAME-host.log &
 for i in $(seq 1 240); do
   [ -e "$READY" ] && break

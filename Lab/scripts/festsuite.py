@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The in-game festival suite: the festival helper's contests, run in the real game.
 
-    festsuite.py plan  [--speed N] [--only text] [--join] <name>   write the lab plans; print a line for each game to run
+    festsuite.py plan  [--speed N] [--only text] [--part i/n] [--join] <name>   write the lab plans; print a line for each game to run
                                                            (--join: the co-op cases, each with a plan for the host's game)
-    festsuite.py check [--only text] [--join] <name>               read the lab's results; pass or fail per check; exit 1 if any fail
+    festsuite.py check [--only text] [--part i/n] [--join] <name>               read the lab's results; pass or fail per check; exit 1 if any fail
     festsuite.py odds-plan [--speed N] <n> <name>                  a plan that plays the two fishing contests n times each, as a beginner and at level 10
     festsuite.py odds-check <name>                                 how often they were won, and for how many tokens
     festsuite.py list                                     the cases and what each one checks
@@ -18,6 +18,7 @@ import json, os, sys
 
 S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 CASES = []
+PART = (0, 1)      # --part 2/4: the second of every four cases
 PUMPKIN, TICKET, STRAW_HAT = '(O)373', '(O)PrizeTicket', '(H)4'
 
 
@@ -420,7 +421,7 @@ def label(c):
 def chosen(only, join=False):
     """The cases whose name has the text in it (several texts can be given, with | between them): the co-op ones, or the rest."""
     wanted = [text.strip().lower() for text in only.split('|') if text.strip()]
-    return [c for c in CASES if (c['host'] is not None) == join and (not wanted or any(text in label(c).lower() for text in wanted))]
+    return [c for c in CASES if (c['host'] is not None) == join and (not wanted or any(text in label(c).lower() for text in wanted))][PART[0]::PART[1]]
 
 
 def rounds(name, only, join):
@@ -564,6 +565,9 @@ if __name__ == '__main__':
             only = args.pop(0)
         elif opt == '--join':
             join = True
+        elif opt == '--part':
+            i, n = args.pop(0).split('/')
+            PART = (int(i) - 1, int(n))
     if verb == 'list':
         listing()
     elif verb == 'odds-plan':

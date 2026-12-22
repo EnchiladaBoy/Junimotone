@@ -184,6 +184,8 @@ internal sealed partial class LabEntry
             }
         }
 
+        StockChests(place);
+
         // The fields.
         object marker = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
         object marks = AccessTools.Property(marker.GetType(), "Marks")!.GetValue(marker)!;
@@ -618,6 +620,7 @@ internal sealed partial class LabEntry
                 FinishFarming(null);
             return;
         }
+        WatchChests();
         // The clock stands still: the day's length isn't what's being tested.
         Game1.gameTimeInterval = 0;
         Game1.timeOfDay = scenario.StartTime;
@@ -701,7 +704,8 @@ internal sealed partial class LabEntry
 
         if (!FarmActive)
         {
-            FinishFarming(null);
+            if (!StartAgain())
+                FinishFarming(null);
             return;
         }
         if (tick >= scenario.Ticks)
@@ -794,6 +798,11 @@ internal sealed partial class LabEntry
             ["steerMoved"] = Math.Round(farmSteerMoved, 1),
             ["steerUses"] = farmSteerUses,
             ["farmerTile"] = new[] { player.TilePoint.X - farmOrigin.X, player.TilePoint.Y - farmOrigin.Y },
+            ["chests"] = ChestsAfter(),
+            ["asked"] = chestQuestions,
+            ["questions"] = chestsAsked,
+            ["chestsOpened"] = chestsOpened,
+            ["runs"] = runsMade,
             ["marksSaved"] = farmMarksSaved,
             ["markingBegan"] = farmMarking,
             ["stillMarking"] = farmStillMarking,

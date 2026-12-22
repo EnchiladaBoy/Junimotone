@@ -403,6 +403,8 @@ internal static class Pages
             "If you carry fertilizer, it goes down before the seed.");
         page.Add(new CheckboxRow("Water", () => f.Water, v => { f.Water = v; Changed(); }),
             "Every crop and garden pot that needs it, skipping what sprinklers or rain have done. When the can is empty it walks to the nearest water and fills it.");
+        page.Add(new CheckboxRow("Offer to fetch from chests", () => f.UseChests, v => { f.UseChests = v; Changed(); }),
+            "Before it starts, it looks for what the work could use and you don't carry: a tool that's needed, seeds for soil that would stay empty, fertilizer for what will be planted. If a chest here has some, it asks, with a tick box for each thing and how many it would take. Nothing leaves a chest unless you say yes.\n\nThen it walks to the chest, opens it and takes them, and starts work. What you say no to isn't suggested again that day.\n\nIt only looks in chests in the place you're standing in that it can walk up to.");
         page.Add(new CheckboxRow("Show the fields while it works", () => f.ShowFields, v => { f.ShowFields = v; Changed(); }),
             "Draws the outlines of the fields you've marked while the chores are being done.");
 

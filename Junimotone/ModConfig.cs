@@ -408,6 +408,9 @@ internal sealed class FarmingSettings
     /// <summary>Put fertilizer from the backpack down before planting.</summary>
     public bool Fertilize { get; set; } = true;
 
+    /// <summary>When the work is short of something a chest here has (a tool, seeds, fertilizer), offer to fetch it. It always asks first.</summary>
+    public bool UseChests { get; set; } = true;
+
     /// <summary>Leave ripe flowers standing (for the bees).</summary>
     public bool LeaveFlowers { get; set; }
 

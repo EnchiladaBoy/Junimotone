@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Junimotone.Core;
+using StardewModdingAPI.Utilities;
 using StardewValley;
 using StardewValley.Locations;
 using StardewValley.Menus;
@@ -150,7 +153,35 @@ internal static class MineActions
         player.Halt();
         player.FacingDirection = facing ?? Walk.Facing(from.X, from.Y, tile.X, tile.Y);
         player.lastClick = at ?? new Vector2(tile.X * 64 + 32, tile.Y * 64 + 32);
+        aimed.Value = player.lastClick;
         player.BeginUsingTool();
+    }
+
+    /// <summary>The spot the mod's last swing was aimed at.</summary>
+    private static readonly PerScreen<Vector2> aimed = new();
+
+    /// <summary>
+    /// Make the mod's swings land where they're aimed for a player on a controller too. When the pointer is
+    /// hidden the game doesn't look at where a swing is aimed (<c>Character.GetToolLocation</c>): it takes
+    /// the tile straight in front, which is right for a button press and wrong for a click. The mod's swings
+    /// are clicks. Only those are affected: the game forgets the spot as soon as the swing has landed.
+    /// </summary>
+    public static bool KeepAim(Harmony harmony)
+    {
+        MethodInfo? where = AccessTools.Method(typeof(Character), nameof(Character.GetToolLocation), new[] { typeof(bool) });
+        if (where is null || where.ReturnType != typeof(Vector2))
+            return false;
+        harmony.Patch(where, prefix: new HarmonyMethod(typeof(MineActions), nameof(BeforeToolLocation)));
+        return true;
+    }
+
+    private static bool BeforeToolLocation(Character __instance, bool ignoreClick, ref Vector2 __result)
+    {
+        if (__instance is not Farmer { UsingTool: true } player || !ReferenceEquals(player, Game1.player)
+            || player.lastClick == Vector2.Zero || player.lastClick != aimed.Value)
+            return true;
+        __result = player.GetToolLocation(player.lastClick, ignoreClick);
+        return false;
     }
 
     /// <summary>Press the action button on a tile next to the player (a ladder, a hole, something to pick up).</summary>

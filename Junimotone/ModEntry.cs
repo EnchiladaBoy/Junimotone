@@ -77,7 +77,13 @@ internal sealed class ModEntry : Mod
         if (!PilotInput.Available)
             Monitor.Log("This game version has no slot for held movement keys, so the mine descent and the farm chores are disabled. The rest still works.", LogLevel.Warn);
 
+        // Tools the mod swings for the player land where they're aimed, pointer or no pointer.
+        if (!MineActions.KeepAim(harmony))
+            Monitor.Log("Couldn't find where this game version aims a tool. With a controller, the farm chores may miss tiles that aren't straight in front of the farmer.", LogLevel.Warn);
+
         // Farm chores, and the fields the player marks for them.
+        if (!ActionPress.Apply(harmony))
+            Monitor.Log("Couldn't find how this game version opens a chest, so the farm chores won't offer to fetch things from yours. The rest still works.", LogLevel.Warn);
         farmPilot = new FarmPilot(() => config, Monitor);
         fieldMarker = new FieldMarker(helper, () => config);
         helper.Events.GameLoop.UpdateTicking += (_, _) => farmPilot.Update();

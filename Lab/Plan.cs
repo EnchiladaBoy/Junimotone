@@ -120,6 +120,33 @@ internal sealed class Scenario
     /// <summary>Farming: what else is in the backpack, as "id*count" separated by commas (seeds, fertilizer, food).</summary>
     public string Give { get; set; } = "";
 
+    /// <summary>Farming: play it as someone on a controller (the game's controller settings on, so the pointer is hidden).</summary>
+    public bool Pad { get; set; }
+
+    /// <summary>
+    /// Farming: chests with things in them, each as "x,y:id*count,id*count" with the tile counted from the
+    /// plot's top-left one ("big" or "junimo" after the tile, as "x,y,big:...", for those kinds of chest).
+    /// </summary>
+    public List<string> Chests { get; set; } = new();
+
+    /// <summary>
+    /// Farming: what to do when the mod asks about the chests, in order: "tick:Name" and "untick:Name" click a
+    /// line, "take" and "without" click a button, "enter" and "esc" press the key,
+    /// "pad:down" (or up, left, right) and "pad:A" are a controller, "pad:end" is down as far as the last line of all. Empty: nothing (the run
+    /// ends at its time limit with the question still up).
+    /// </summary>
+    public List<string> Answer { get; set; } = new();
+
+    /// <summary>Farming: when the chores are over, press the farming key again, and answer with these steps if it asks again.</summary>
+    public bool Again { get; set; }
+    public List<string> AnswerAgain { get; set; } = new();
+
+    /// <summary>Farming: the day of the month (0 = leave it as it is).</summary>
+    public int FarmDay { get; set; }
+
+    /// <summary>Farming: something that happens to the chests: "empty" (someone empties them once the question is answered), "lock" (someone else has them open), "shut" (the player closes the first one while it's being emptied).</summary>
+    public string ChestTrouble { get; set; } = "";
+
     /// <summary>Farming: how much water is in the can at the start (-1 = full).</summary>
     public int CanWater { get; set; } = -1;
 

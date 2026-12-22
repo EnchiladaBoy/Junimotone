@@ -5,6 +5,7 @@
 # Usage: walk-suite.sh [--only <text>] [--speed <n>] [--verbose] [--join] [--times <n>] [name]
 #   --only     run just the cases whose name has this text in it ("Shut", "saloon"; several with | between)
 #   --join     run the co-op cases: as a farmhand, in a game hosted by a second copy of the game with no mods
+#   --part     just one part of the cases, "2/4" for the second of four: lanes.sh runs the parts side by side
 #   --times    run the lot this many times over, and fail if any time does (the host makes a new farm each time)
 #   --speed    game speed (default 8)
 #   --verbose  also write down what the mod decided, tick by tick (out/<name>.trace)
@@ -13,11 +14,12 @@
 # Build and deploy first (dotnet build ..., then deploy.sh). The cases are in walksuite.py.
 S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
-ONLY=(); SPEED=8; NAME=walk; VERBOSE=0; JOIN=(); TIMES=1
+ONLY=(); PART=(); SPEED=8; NAME=walk; VERBOSE=0; JOIN=(); TIMES=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --only) ONLY=(--only "$2"); shift 2 ;;
     --join) JOIN=(--join); shift ;;
+    --part) PART=(--part "$2"); shift 2 ;;
     --times) TIMES=$2; shift 2 ;;
     --speed) SPEED=$2; shift 2 ;;
     --verbose) VERBOSE=1; shift ;;
@@ -30,7 +32,7 @@ command -v xdotool >/dev/null 2>&1 || echo "No xdotool here, so the cases with r
 failed=0
 for time in $(seq 1 "$TIMES"); do
   [ "$TIMES" -gt 1 ] && echo "== time $time of $TIMES"
-  GAMES=$(python3 "$HERE/walksuite.py" plan --speed "$SPEED" "${ONLY[@]}" "${JOIN[@]}" "$NAME") || exit 2
+  GAMES=$(python3 "$HERE/walksuite.py" plan --speed "$SPEED" "${ONLY[@]}" "${PART[@]}" "${JOIN[@]}" "$NAME") || exit 2
   while IFS=$'\t' read -r run plan host; do
     [ -n "$run" ] || continue
     rm -f "$S/lab/out/$run.jsonl" "$S/lab/out/$run.trace"
@@ -41,7 +43,7 @@ for time in $(seq 1 "$TIMES"); do
     fi
     grep -E 'ERROR|rror\]' "$S/lab/out/$run.log" | grep -v -i 'steam' | head -20
   done <<< "$GAMES"
-  python3 "$HERE/walksuite.py" check "${ONLY[@]}" "${JOIN[@]}" "$NAME" || failed=1
+  python3 "$HERE/walksuite.py" check "${ONLY[@]}" "${PART[@]}" "${JOIN[@]}" "$NAME" || failed=1
 done
 [ "$TIMES" -gt 1 ] && { [ $failed = 0 ] && echo "All $TIMES times passed." || echo "At least one of the $TIMES times failed."; }
 exit $failed

@@ -22,6 +22,7 @@ namespace JunimotoneLab;
 /// <item><c>click:x,y</c> and <c>rclick:x,y</c> a left or right click on a tile;</item>
 /// <item><c>ctrl:x1,y1,x2,y2</c> hold Control on one tile, move, let go on another (no mouse button);</item>
 /// <item><c>button:Label</c> click the button with that label on the marking bar;</item>
+/// <item><c>ask:Label</c> click a line or a button on the mod's question about the chests;</item>
 /// <item><c>key:Name</c> press a key (xdotool's names: <c>F10</c>, <c>Escape</c>); <c>wait:N</c> let N ticks pass;</item>
 /// <item><c>down:x,y</c> and <c>up:x,y</c> the two halves of a drag; <c>hover:x,y</c> or <c>hover:Label</c> the pointer over a tile or a button;</item>
 /// <item><c>shot:name</c> a picture of the screen, into the lab's <c>shots</c> folder (needs ImageMagick's <c>import</c>).</item>
@@ -74,6 +75,11 @@ internal sealed partial class LabEntry
                     break;
                 case "button":
                     mouseQueue.Enqueue($"ui {parts[1]}");
+                    mouseQueue.Enqueue("mousedown 1");
+                    mouseQueue.Enqueue("mouseup 1");
+                    break;
+                case "ask":
+                    mouseQueue.Enqueue($"ask {parts[1]}");
                     mouseQueue.Enqueue("mousedown 1");
                     mouseQueue.Enqueue("mouseup 1");
                     break;
@@ -163,6 +169,13 @@ internal sealed partial class LabEntry
                 }
                 float scale = Game1.options.uiScale;
                 MoveTo(window.X + (int)(ui.X * scale), window.Y + (int)(ui.Y * scale));
+                break;
+
+            case "ask":
+                if (IsAsk(Game1.activeClickableMenu) && AskPoint(Game1.activeClickableMenu, parts[1]) is Point spot)
+                    MoveToUi(spot.X, spot.Y);
+                else
+                    mouseSeen.Add($"no '{parts[1]}' to click: the menu is {Game1.activeClickableMenu?.GetType().Name ?? "none"}");
                 break;
 
             case "wait":
