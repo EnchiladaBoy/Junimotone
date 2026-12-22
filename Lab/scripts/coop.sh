@@ -6,7 +6,7 @@ $S/lab/stop-host.sh; $S/lab/stop.sh
 READY=$(python3 -c "import json,sys; print(json.load(open('$HP'))['Ready'])")
 rm -f "$READY"
 D=${JUNIMOTONE_DISPLAY:-99}
-[ -e /tmp/.X11-unix/X$D ] || (Xvfb :$D -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &)
+"$(dirname "$(readlink -f "$0")")/display.sh" "$D" || exit 1
 $S/lab/host.sh $HP $SECS $S/lab/out/$NAME-host.log &
 for i in $(seq 1 240); do
   [ -e "$READY" ] && break

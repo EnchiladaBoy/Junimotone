@@ -4,7 +4,7 @@ S=${JUNIMOTONE_LAB:-$HOME/junimotone-lab}
 P=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
 PLAN=$1; SECS=$2; LOG=$3
 D=${JUNIMOTONE_HOST_DISPLAY:-98}
-[ -e /tmp/.X11-unix/X$D ] || (Xvfb :$D -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &)
+"$(dirname "$(readlink -f "$0")")/display.sh" "$D" || exit 1
 sleep 1
 cp "$P/LabHost/bin/Release/net6.0/JunimotoneLabHost.dll" "$P/LabHost/manifest.json" $S/lab/host/Mods/JunimotoneLabHost/
 rm -rf $S/lab/home-host/.config/StardewValley/Saves
