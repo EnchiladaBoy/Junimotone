@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Core;
 using Junimotone.Farming;
 using Junimotone.Festivals;
+using Junimotone.Homing;
 using Junimotone.Mining;
 using Junimotone.People;
 using Junimotone.Walking;
@@ -91,6 +92,7 @@ internal static class Pages
             new("mining", "Mining", (b, p) => ItemTab(b, p, "(T)Pickaxe"), Mine),
             new("farming", "Farming", (b, p) => ItemTab(b, p, "(T)WateringCan"), Farm),
             new("festivals", "Festivals", (b, p) => ItemTab(b, p, "(O)373"), Festivals),
+            new("home", "Home in time", (b, p) => ItemTab(b, p, "(O)688"), Home),
         };
         // The list of where everyone is needs a farm to be loaded.
         if (!titleMode)
@@ -242,6 +244,7 @@ internal static class Pages
             page.Add(new ButtonRow(MinePilot.ActiveHere ? "Stop the descent" : "Start the descent", () =>
             {
                 menu.Close(playSound: false);
+                HomePilot.Instance?.CallOff();
                 FarmPilot.Instance?.Stop("Farming stopped");
                 WalkPilot.Instance?.Stop();
                 MinePilot.Instance?.Toggle();
@@ -366,6 +369,7 @@ internal static class Pages
             page.Add(new ButtonRow(FarmPilot.ActiveHere ? "Stop farming" : "Start farming", () =>
             {
                 menu.Close(playSound: false);
+                HomePilot.Instance?.CallOff();
                 MinePilot.Instance?.Stop("Mine descent stopped");
                 FarmPilot.Instance?.Toggle();
             }), $"Does the chores of your whole farm, starting where you're standing (or, with \"The whole farm\" below switched off, only there). {Key(c.FarmKey)} does the same as this button.\n\nIt makes one trip over each field, and at each place it stands it picks what's ripe, clears, digs, plants and waters, with your own tools and seeds. Your own movement keys take over while you hold them. {Key(c.FarmKey)}, Esc or opening a menu stops it.");
@@ -373,12 +377,14 @@ internal static class Pages
             page.Add(new ButtonRow("Mark a field", () =>
             {
                 menu.Close(playSound: false);
+                HomePilot.Instance?.CallOff();
                 FarmPilot.Instance?.Stop("Farming stopped");
                 FieldMarker.Instance?.Begin();
             }), $"Closes this menu and lets you mark where to farm. Drag over the ground to add a field, or click one corner and then the opposite one, or hold Control and slide the pointer without clicking at all. Right-click a field to remove it. A bar at the top of the screen says how, and has buttons for what comes next: Start farming ({Key(c.FarmKey)} does the same), Done (Esc), and, for a field you've clicked on, Clear it now and Remove. With a controller, hold the tool button and walk from one corner to the other.\n\nClearing and digging only ever happen inside a field you've marked, so nothing you've built or set aside is touched. Soil that's already tilled is watered, picked and replanted wherever it is.\n\nFields are saved with your save file." + (marked == 0 ? "" : marked == 1 ? "\n\n1 field is marked here." : $"\n\n{marked} fields are marked here."));
             page.Add(new ButtonRow("Clear an area", () =>
             {
                 menu.Close(playSound: false);
+                HomePilot.Instance?.CallOff();
                 MinePilot.Instance?.Stop("Mine descent stopped");
                 FarmPilot.Instance?.Stop("Farming stopped");
                 FieldMarker.Instance?.BeginClearing();
@@ -508,20 +514,55 @@ internal static class Pages
         page.Note("The Trout Derby, SquidFest and the Night Market are ordinary fishing: the Fishing tab's helper does those.");
     }
 
+    private static void Home(PageBuilder page)
+    {
+        ModConfig c = Assist.Config;
+        HomeSettings h = c.Home;
+        AssistMenu menu = page.Menu;
+        bool On() => h.Enabled;
+        void Changed() => Assist.Changed();
+
+        page.Header("Home in time");
+        page.Add(new CheckboxRow("Take me home before 2:00am", () => h.Enabled, v => { h.Enabled = v; Changed(); }),
+            $"From 6:00pm it keeps track of how long the quickest way home takes from where you are, at the speed you walk: the roads, the minecarts if they run, the bus out of the desert, the boat from the island, the way out of the mines.\n\nWhen only that and your spare time are left before 2:00am it tells you, gives you five seconds to say no, and walks you home. {Key(c.HomeKey)} says no, and then it leaves you be for the night. Esc or {Key(c.HomeKey)} stops it on the way.\n\nIt puts away the fishing rod, gets off the horse, and leaves a mine floor by its ladder, fighting and eating as the mine descent does. Cutscenes and menus only hold it up.");
+        page.Add(new SliderRow("Time to spare", HomeSettings.LeastSpare, HomeSettings.MostSpare, 10, () => h.SpareMinutes, v => { h.SpareMinutes = v; Changed(); }, SpareLabel, On),
+            "How long before 2:00am you want to be home, on the game's clock. Default 30 minutes.\n\nThis comes on top of what it already allows for things that get in the way: a bit more than the walk takes, and in the mines twice the walk to the ladder, for the monsters.");
+        page.Add(new CheckboxRow("Use a warp totem if it's too late", () => h.UseTotem, v => { h.UseTotem = v; Changed(); }, On),
+            "If walking can't get you home by 2:00am any more (you were called away, or stayed out and changed your mind) and there's a Warp Totem: Farm in your backpack, it uses one up. Never when walking still does it.\n\nA Return Scepter costs nothing to use, so that's used whenever it's quicker, whatever this says.");
+        page.Add(new CheckboxRow("Go to bed as well", () => h.GoToBed, v => { h.GoToBed = v; Changed(); }),
+            "Off, it stops beside your bed, and you decide when the day ends. On, it gets into bed and says yes to sleeping, so the day ends and the game saves.");
+        if (!page.Menu.IsTitleMode)
+        {
+            page.Add(new ButtonRow(HomePilot.GoingHere ? "Stop going home" : "Go home now", () =>
+            {
+                menu.Close(playSound: false);
+                HomePilot.Instance?.Toggle();
+            }), $"Walks you home from where you are, whatever the time, by the quickest way. {Key(c.HomeKey)} does the same as this button.");
+            string outlook = HomePilot.Instance?.Outlook() ?? "";
+            if (outlook.Length > 0)
+                page.Note(outlook);
+        }
+        page.Note("If there's no way home that it can walk (somewhere shut in, or a place added by another mod), it tells you while there's still time to do something about it.");
+    }
+
+    private static string SpareLabel(int minutes) => minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+
     private static void Controls(PageBuilder page)
     {
         ModConfig c = Assist.Config;
         page.Header("Controls");
-        page.Add(new KeybindRow("Open this menu", page.SlotWidth, () => c.MenuKey, v => { c.MenuKey = v; Assist.Changed(); }, b => Bound(b, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)),
+        page.Add(new KeybindRow("Open this menu", page.SlotWidth, () => c.MenuKey, v => { c.MenuKey = v; Assist.Changed(); }, b => Bound(b, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey)),
             "Works in game and on the title screen.");
-        page.Add(new KeybindRow("Auto-fishing on/off", page.SlotWidth, () => c.FishingToggleKey, v => { c.FishingToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)));
-        page.Add(new KeybindRow("Combat assist on/off", page.SlotWidth, () => c.CombatToggleKey, v => { c.CombatToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)));
-        page.Add(new KeybindRow("Mine descent start/stop", page.SlotWidth, () => c.MineKey, v => { c.MineKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.PeopleKey, c.FarmKey)),
+        page.Add(new KeybindRow("Auto-fishing on/off", page.SlotWidth, () => c.FishingToggleKey, v => { c.FishingToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey)));
+        page.Add(new KeybindRow("Combat assist on/off", page.SlotWidth, () => c.CombatToggleKey, v => { c.CombatToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey)));
+        page.Add(new KeybindRow("Mine descent start/stop", page.SlotWidth, () => c.MineKey, v => { c.MineKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.PeopleKey, c.FarmKey, c.HomeKey)),
             "Starts a descent from the mine floor you're on, or stops the one that's running.");
-        page.Add(new KeybindRow("Farm chores start/stop", page.SlotWidth, () => c.FarmKey, v => { c.FarmKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey)),
+        page.Add(new KeybindRow("Farm chores start/stop", page.SlotWidth, () => c.FarmKey, v => { c.FarmKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.HomeKey)),
             "Starts the farm chores where you're standing, or stops them.");
-        page.Add(new KeybindRow("Where is everyone", page.SlotWidth, () => c.PeopleKey, v => { c.PeopleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.FarmKey)),
+        page.Add(new KeybindRow("Where is everyone", page.SlotWidth, () => c.PeopleKey, v => { c.PeopleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.FarmKey, c.HomeKey)),
             "Opens this menu on the People tab.");
+        page.Add(new KeybindRow("Go home / stay out", page.SlotWidth, () => c.HomeKey, v => { c.HomeKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)),
+            "Walks you home now. When you're about to be taken home, or are on the way, it stops that instead.");
         page.Note("Click Set, then press any key or controller button. Esc cancels. Key combinations (like Shift + F) can be set in config.json.");
     }
 

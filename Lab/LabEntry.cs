@@ -46,6 +46,8 @@ internal sealed partial class LabEntry : Mod
     private int recentred;
 
     internal static int speed = 1;
+    private static bool steady;
+    private static readonly System.Diagnostics.Stopwatch sinceFrame = System.Diagnostics.Stopwatch.StartNew();
     internal static int drawEvery = 1;
     private static long frame;
     private static FieldInfo? accumulatedField;
@@ -75,6 +77,7 @@ internal sealed partial class LabEntry : Mod
         FarmWatch.Apply(harmony);
 
         speed = Math.Clamp(plan.Speed, 1, 30);
+        steady = plan.ClockFile.Length > 0;
         drawEvery = Math.Max(1, plan.DrawEvery);
         accumulatedField = AccessTools.Field(typeof(Game), "_accumulatedElapsedTime");
         MethodInfo? tick = AccessTools.Method(typeof(Game), nameof(Game.Tick));
@@ -101,7 +104,10 @@ internal sealed partial class LabEntry : Mod
         if (speed > 1 && accumulatedField is not null)
         {
             var accumulated = (TimeSpan)accumulatedField.GetValue(__instance)!;
-            accumulatedField.SetValue(__instance, accumulated + TimeSpan.FromTicks(__instance.TargetElapsedTime.Ticks * (speed - 1)));
+            // (Flat out, unless two copies of the game share a clock: then so many times real time, so that both keep the same pace.)
+            TimeSpan more = steady ? sinceFrame.Elapsed * (speed - 1) : TimeSpan.FromTicks(__instance.TargetElapsedTime.Ticks * (speed - 1));
+            sinceFrame.Restart();
+            accumulatedField.SetValue(__instance, accumulated + more);
         }
         if (frame % drawEvery != 0)
             __instance.SuppressDraw();
@@ -109,7 +115,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk || IsFestival)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk || IsFestival || IsHome)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -143,7 +149,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsFestival))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsFestival && !IsHome))
             KeepClear();
 
         switch (phase)
@@ -214,10 +220,18 @@ internal sealed partial class LabEntry : Mod
                     WatchFestivalArrive();
                 if (Context.IsPlayerFree && !Game1.fadeToBlack && Game1.ticks >= waitUntil && InPlace())
                     Begin();
+                else if (IsHome && !Joined && Context.IsPlayerFree && !Game1.fadeToBlack && Game1.ticks > waitUntil + 1200 && Game1.ticks < waitUntil + TravelLimit && (Game1.ticks - waitUntil) % 1200 == 0)
+                {
+                    // (The case before can still have been on its way somewhere, or a new day beginning: the request to go is lost then.)
+                    int since = waitUntil;
+                    Game1.locationRequest = null;
+                    Travel();
+                    waitUntil = since;
+                }
                 else if (Game1.ticks > waitUntil + TravelLimit)
                 {
                     // (The checks then report a case with no result, and the rest still run.)
-                    Monitor.Log($"Lab: never got to where '{scenario.Name}' takes place; still in {Game1.currentLocation?.NameOrUniqueName}. Leaving it out.", LogLevel.Error);
+                    Monitor.Log($"Lab: never got to where '{scenario.Name}' takes place; still in {Game1.currentLocation?.NameOrUniqueName} at {Game1.timeOfDay}, free {Context.IsPlayerFree}, can move {Context.CanPlayerMove}, menu {Game1.activeClickableMenu?.GetType().Name}, event {Game1.CurrentEvent?.id}, fading {Game1.fadeToBlack}. Leaving it out.", LogLevel.Error);
                     phase = Phase.Between;
                     waitUntil = Game1.ticks + 90;
                 }
@@ -263,6 +277,10 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToFarming();
         }
+        else if (IsHome)
+        {
+            TravelToHomeCase();
+        }
         else if (IsWalk)
         {
             TravelToWalk();
@@ -296,6 +314,8 @@ internal sealed partial class LabEntry : Mod
             return WatchInPlace();
         if (IsFarming)
             return FarmingInPlace();
+        if (IsHome)
+            return HomeCaseInPlace();
         if (IsWalk)
             return WalkInPlace();
         if (IsFestival)
@@ -339,6 +359,11 @@ internal sealed partial class LabEntry : Mod
         if (IsFarming)
         {
             BeginFarming();
+            return;
+        }
+        if (IsHome)
+        {
+            BeginHomeCase();
             return;
         }
         if (IsWalk)
@@ -466,6 +491,16 @@ internal sealed partial class LabEntry : Mod
         if (IsFarming)
         {
             RunFarming();
+            return;
+        }
+        if (IsWays)
+        {
+            RunWays();
+            return;
+        }
+        if (IsHome)
+        {
+            RunHomeCase();
             return;
         }
         if (IsWalk)

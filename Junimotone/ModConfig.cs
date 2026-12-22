@@ -146,22 +146,25 @@ internal sealed class ModConfig
     /// <summary>Custom mode: when you draw the slingshot, aim at the monster nearest your aim, leading moving targets.</summary>
     public bool SlingshotAimbot { get; set; } = true;
 
-    /// <summary>Whether any combat help is running right now (a mine descent fights whatever these settings say).</summary>
+    /// <summary>Whether the mod has the farmer in its hands somewhere there are monsters: it fights then, whatever these settings say.</summary>
+    private static bool FightsForYou => global::Junimotone.Mining.MinePilot.ActiveHere || global::Junimotone.Homing.HomePilot.GoingHere;
+
+    /// <summary>Whether any combat help is running right now (a mine descent, or the way home, fights whatever these settings say).</summary>
     [JsonIgnore]
-    public bool CombatRunning => CombatAssist || global::Junimotone.Mining.MinePilot.ActiveHere;
+    public bool CombatRunning => CombatAssist || FightsForYou;
 
     /// <summary>Whether blocks are made for you right now.</summary>
     [JsonIgnore]
-    public bool BlocksForYou => (CombatAssist && (CombatMode == CombatMode.Auto || AutoBlock)) || global::Junimotone.Mining.MinePilot.ActiveHere;
+    public bool BlocksForYou => (CombatAssist && (CombatMode == CombatMode.Auto || AutoBlock)) || FightsForYou;
 
     /// <summary>Whether swings are made for you right now.</summary>
     [JsonIgnore]
-    public bool AttacksForYou => ((CombatAssist && (CombatMode == CombatMode.Auto || AutoAttack)) || global::Junimotone.Mining.MinePilot.ActiveHere)
+    public bool AttacksForYou => ((CombatAssist && (CombatMode == CombatMode.Auto || AutoAttack)) || FightsForYou)
         && !global::Junimotone.Mining.MinePilot.HoldingFireHere;
 
     /// <summary>Whether shots about to hit you are swung at right now.</summary>
     [JsonIgnore]
-    public bool SwatsForYou => (CombatAssist && (CombatMode == CombatMode.Auto || (AutoAttack && SwatShots))) || global::Junimotone.Mining.MinePilot.ActiveHere;
+    public bool SwatsForYou => (CombatAssist && (CombatMode == CombatMode.Auto || (AutoAttack && SwatShots))) || FightsForYou;
 
     /// <summary>Whether your own swings are turned toward a monster right now.</summary>
     [JsonIgnore]
@@ -200,6 +203,15 @@ internal sealed class ModConfig
     *********/
     /// <summary>Which of the festivals' contests are played for you.</summary>
     public FestivalSettings Festivals { get; set; } = new();
+
+    /*********
+    ** Home in time
+    *********/
+    /// <summary>Key that sends the farmer home now, or keeps them out when the safeguard is about to.</summary>
+    public KeybindList HomeKey { get; set; } = KeybindList.ForSingle(SButton.F3);
+
+    /// <summary>The safeguard that has the farmer home before 2am.</summary>
+    public HomeSettings Home { get; set; } = new();
 
     /*********
     ** Where everyone is
@@ -247,6 +259,8 @@ internal sealed class ModConfig
             PeopleOrder = PeopleOrder.Name;
             changed = true;
         }
+        Home ??= new HomeSettings();
+        changed |= Clamp(Home.SpareMinutes, HomeSettings.LeastSpare, HomeSettings.MostSpare, v => Home.SpareMinutes = v);
         Mining ??= new MiningSettings();
         if (!Enum.IsDefined(Mining.EachFloor))
         {
@@ -270,6 +284,7 @@ internal sealed class ModConfig
         FarmKey ??= KeybindList.ForSingle(SButton.F10);
         MenuKey ??= KeybindList.ForSingle(SButton.F7);
         PeopleKey ??= KeybindList.ForSingle(SButton.F6);
+        HomeKey ??= KeybindList.ForSingle(SButton.F3);
         MineKey ??= KeybindList.ForSingle(SButton.F5);
         FishingToggleKey ??= KeybindList.ForSingle(SButton.F8);
         CombatToggleKey ??= KeybindList.ForSingle(SButton.F9);
@@ -461,6 +476,24 @@ internal sealed class FarmingSettings
 
     /// <summary>Stop once the clock reaches this (2400 = midnight; 0 = never).</summary>
     public int StopByTime { get; set; } = 2400;
+}
+
+/// <summary>Settings for the safeguard that has the farmer home before 2am.</summary>
+internal sealed class HomeSettings
+{
+    public const int LeastSpare = 10, MostSpare = 240;
+
+    /// <summary>Late in the day, work out how long the way home is, and set off in time to be there before 2am.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>How many minutes on the clock to have left before 2am once home.</summary>
+    public int SpareMinutes { get; set; } = 30;
+
+    /// <summary>When walking would be too late, use up a Warp Totem: Farm if there's one in the backpack.</summary>
+    public bool UseTotem { get; set; } = true;
+
+    /// <summary>Once home, also go to bed, which ends the day.</summary>
+    public bool GoToBed { get; set; }
 }
 
 /// <summary>Settings for the festival helper.</summary>

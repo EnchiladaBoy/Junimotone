@@ -27,9 +27,25 @@ internal sealed class GroundScanner
     /// <summary>Shut gates: the way can go through one, once <see cref="GateKeeper"/> has opened it.</summary>
     public readonly HashSet<Point> Gates = new();
 
+    /// <summary>
+    /// Also walk over tiles that do something harmless to whoever steps on them (the water's edge in the bath
+    /// house, where the farmer changes clothes), and onto the ones that lead home. Set for the way home, where
+    /// a tile taken for a wall could mean a night in the open; everywhere else such tiles are kept off.
+    /// </summary>
+    public bool OverTouchTiles;
+
+    /// <summary>
+    /// The game here has never been told what this place has in the way of its own (see <see cref="HasOwnTest"/>):
+    /// it's taken to be clear, and seen to on getting there.
+    /// </summary>
+    public bool Hearsay;
+
     private GameLocation? place;
     private sbyte[] ground = Array.Empty<sbyte>();   // 0 = not asked yet, 1 = open, -1 = closed
     private int width, height;
+    private bool[] shutHere = Array.Empty<bool>();   // (see Prepare)
+    private bool shutKnown;
+    private int nextRow;
     private readonly Dictionary<Point, int> avoid = new();
     private readonly List<Point> expired = new();
 
@@ -37,6 +53,8 @@ internal sealed class GroundScanner
     public void Reset()
     {
         place = null;
+        shutKnown = false;
+        nextRow = 0;
         avoid.Clear();
     }
 
@@ -46,8 +64,78 @@ internal sealed class GroundScanner
     /// <summary>Whether a tile is being kept off for now.</summary>
     public bool IsAvoided(Point tile) => avoid.ContainsKey(tile);
 
+    /// <summary>
+    /// Ask the game about a place's tiles ahead of <see cref="Read"/>, a row at a time and no more in one go
+    /// than <paramref name="pause"/> lets it: a town has fourteen thousand of them, and asking about all in
+    /// one tick would show. Called until it returns true.
+    /// </summary>
+    public bool Prepare(GameLocation location, Farmer player, Func<bool> pause)
+    {
+        if (nextRow == 0 || !ReferenceEquals(location, place))
+        {
+            ReadThings(location, player);
+            nextRow = 0;
+            shutKnown = false;
+        }
+        bool ownTest = !Hearsay && HasOwnTest(location);
+        if (ownTest && shutHere.Length < width * height)
+            shutHere = new bool[width * height];
+        Layer buildings = location.map.RequireLayer("Buildings");
+        for (; nextRow < height; nextRow++)
+        {
+            if (nextRow > 0 && pause())
+                return false;
+            for (int x = 0; x < width; x++)
+            {
+                if (Grid[x, nextRow] == 0f && Bare(location, player, buildings, x, nextRow) && ownTest)
+                    shutHere[nextRow * width + x] = ShutByThePlace(location, player, x, nextRow);
+            }
+        }
+        nextRow = 0;
+        shutKnown = ownTest;
+        return true;
+    }
+
     /// <summary>Read the place as it is now. (The tiles to keep off for now are a separate step: <see cref="KeepOff"/>.)</summary>
     public void Read(GameLocation location, Farmer player)
+    {
+        ReadThings(location, player);
+
+        // Walls, water, buildings and furniture: the game's own collision test, once per tile.
+        Layer buildings = location.map.RequireLayer("Buildings");
+        bool ownTest = !Hearsay && HasOwnTest(location);
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (Grid[x, y] != 0f)
+                    continue;   // something stands here; what's under it is asked once it's gone
+                // (What the place itself shuts isn't kept: a landslide is cleared, a train goes by.)
+                if (!Bare(location, player, buildings, x, y) || (ownTest && (shutKnown ? shutHere[y * width + x] : ShutByThePlace(location, player, x, y))))
+                    Grid[x, y] = MineGrid.Closed;
+            }
+        }
+    }
+
+    /// <summary>Whether a tile with nothing standing on it can be walked on: asked of the game once and remembered.</summary>
+    private bool Bare(GameLocation location, Farmer player, Layer buildings, int x, int y)
+    {
+        if (buildings.Tiles[x, y] is not null && !MineScanner.IsWalkableBuilding(location, x, y))
+            return false;
+        int index = y * width + x;
+        if (ground[index] == 0)
+        {
+            bool open = MineScanner.IsOpenGround(location, player, x, y, OverTouchTiles ? PassingTouch : null);
+            // (Shut only while an animal stands there: ask again next time.)
+            if (!open && AnimalOn(location, x, y))
+                return false;
+            ground[index] = open ? (sbyte)1 : (sbyte)-1;
+        }
+        return ground[index] > 0;
+    }
+
+    /// <summary>What stands and grows in the place.</summary>
+    private void ReadThings(GameLocation location, Farmer player)
     {
         Layer back = location.map.RequireLayer("Back");
         if (!ReferenceEquals(location, place) || back.LayerWidth != width || back.LayerHeight != height)
@@ -128,37 +216,45 @@ internal sealed class GroundScanner
                     Grid[x, row] = MineGrid.Closed;
             }
         }
-
-        // Walls, water, buildings and furniture: the game's own collision test, once per tile.
-        Layer buildings = location.map.RequireLayer("Buildings");
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                if (Grid[x, y] != 0f)
-                    continue;   // something stands here; what's under it is asked once it's gone
-                if (buildings.Tiles[x, y] is not null && !MineScanner.IsWalkableBuilding(location, x, y))
-                {
-                    Grid[x, y] = MineGrid.Closed;
-                    continue;
-                }
-                int index = y * width + x;
-                if (ground[index] == 0)
-                {
-                    bool open = MineScanner.IsOpenGround(location, player, x, y);
-                    if (!open && AnimalOn(location, x, y))
-                    {
-                        // (Shut only while it stands there: ask again next time.)
-                        Grid[x, y] = MineGrid.Closed;
-                        continue;
-                    }
-                    ground[index] = open ? (sbyte)1 : (sbyte)-1;
-                }
-                if (ground[index] < 0)
-                    Grid[x, y] = MineGrid.Closed;
-            }
-        }
     }
+
+    /// <summary>The kinds of place that have things of their own in the way, and whether they do.</summary>
+    private static readonly Dictionary<Type, bool> OwnTests = new();
+
+    /// <summary>
+    /// Whether a kind of place has its own idea of what's in the way, on top of the map: the landslide by
+    /// the mines, the turtle on the island's road, the desert's trader, a passing train. The game keeps
+    /// those in a second form of its collision test, the one a farmer's own steps go through.
+    /// </summary>
+    private static bool HasOwnTest(GameLocation location)
+    {
+        Type type = location.GetType();
+        if (!OwnTests.TryGetValue(type, out bool own))
+        {
+            own = type.GetMethod(nameof(GameLocation.isCollidingPosition), new[] { typeof(Rectangle), typeof(xTile.Dimensions.Rectangle), typeof(bool), typeof(int), typeof(bool), typeof(Character) })?.DeclaringType is Type where
+                && where != typeof(GameLocation);
+            OwnTests[type] = own;
+        }
+        return own;
+    }
+
+    /// <summary>Whether it's the place itself that shuts a tile: its own test says no where the usual one (villagers and animals included) says yes.</summary>
+    private static bool ShutByThePlace(GameLocation location, Farmer player, int x, int y)
+    {
+        // (The farmer's own test rustles the grass it's asked about.)
+        if (location.terrainFeatures.ContainsKey(new Vector2(x, y)))
+            return false;
+        var tile = new Rectangle(x * 64 + 1, y * 64 + 1, 62, 62);
+        return location.isCollidingPosition(tile, Game1.viewport, true, 0, false, player)
+            && !location.isCollidingPosition(tile, Game1.viewport, true, 0, false, player, pathfinding: false, skipCollisionEffects: true);
+    }
+
+    /// <summary>What a tile can do to whoever steps on it and still be walked over on the way home.</summary>
+    private static readonly HashSet<string> PassingTouch = new()
+    {
+        "ChangeIntoSwimsuit", "ChangeOutOfSwimsuit", "PoolEntrance", "MensLocker", "WomensLocker", "FaceDirection", "Emote",
+        "DesertBus", "LeaveIsland", "Theater_Exit", "DwarfSwitch", "MagicWarp",
+    };
 
     private static bool AnimalOn(GameLocation location, int x, int y)
     {

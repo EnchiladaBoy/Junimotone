@@ -7,6 +7,7 @@ using Junimotone.Farming;
 using Junimotone.Festivals;
 using Junimotone.Walking;
 using Junimotone.Fishing;
+using Junimotone.Homing;
 using Junimotone.Menu;
 using Junimotone.Mining;
 using StardewModdingAPI;
@@ -26,6 +27,7 @@ internal sealed class ModEntry : Mod
     private FieldMarker fieldMarker = null!;
     private WalkPilot walkPilot = null!;
     private FestivalPilot festivalPilot = null!;
+    private HomePilot homePilot = null!;
 
     /// <summary>The tick a key-binding row took a button (so that press doesn't also trigger a hotkey).</summary>
     private int bindingTick = -1;
@@ -71,11 +73,17 @@ internal sealed class ModEntry : Mod
         else
             Monitor.Log("This game version's fishing minigame doesn't match what the mod expects, so auto-fishing is disabled. Check for an update to the mod.", LogLevel.Error);
 
-        // The mine descent goes first each tick, so that the combat assist sees the weapon it took out.
+        // The way-home safeguard goes before the pilots it hands the farmer to.
+        homePilot = new HomePilot(() => config, Monitor);
+        helper.Events.GameLoop.UpdateTicking += (_, _) => homePilot.Update();
+        helper.Events.Display.RenderedHud += (_, e) => homePilot.DrawHud(e.SpriteBatch);
+        helper.Events.GameLoop.DayStarted += (_, _) => { homePilot.Reset(); homePilot.Warm(); };
+
+        // The mine descent goes first of the rest each tick, so that the combat assist sees the weapon it took out.
         minePilot = new MinePilot(() => config, Monitor);
         helper.Events.GameLoop.UpdateTicking += (_, _) => minePilot.Update();
         if (!PilotInput.Available)
-            Monitor.Log("This game version has no slot for held movement keys, so the mine descent and the farm chores are disabled. The rest still works.", LogLevel.Warn);
+            Monitor.Log("This game version has no slot for held movement keys, so the mine descent, the farm chores, walking to people and the way home are disabled. The rest still works.", LogLevel.Warn);
 
         // Tools the mod swings for the player land where they're aimed, pointer or no pointer.
         if (!MineActions.KeepAim(harmony))
@@ -116,7 +124,7 @@ internal sealed class ModEntry : Mod
 
         Monitor.Log($"Settings menu: {config.MenuKey} (in game or on the title screen).", LogLevel.Info);
         // A Mac laptop's top row is brightness, volume and the like unless fn is held.
-        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey, config.FarmKey))
+        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey, config.FarmKey, config.HomeKey))
             Monitor.Log("On a Mac laptop's keyboard, hold fn while you press the F keys (unless they're set to act as standard function keys in System Settings > Keyboard).", LogLevel.Info);
 
         helper.Events.Input.ButtonsChanged += OnButtonsChanged;
@@ -124,7 +132,7 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
         helper.Events.GameLoop.SaveLoaded += (_, _) => People.Whereabouts.Remember();
         helper.Events.GameLoop.DayStarted += (_, _) => People.Whereabouts.Remember();
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); walkPilot.Reset(); festivalPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); walkPilot.Reset(); homePilot.Reset(); festivalPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
         helper.Events.Display.RenderedActiveMenu += OnRenderedActiveMenu;
     }
 
@@ -191,6 +199,17 @@ internal sealed class ModEntry : Mod
         {
             config.CombatAssist = !config.CombatAssist;
             Announce(config.CombatAssist ? "Combat assist on" : "Combat assist off");
+        }
+        if (config.HomeKey.JustPressed() && (menu is null || HomePilot.GoingHere))
+        {
+            homePilot.Toggle();
+            return;
+        }
+        if (HomePilot.GoingHere && (config.MineKey.JustPressed() || config.FarmKey.JustPressed()))
+        {
+            // (As for the others below: the first press of any of these keys stops what's walking the farmer.)
+            homePilot.CallOff();
+            return;
         }
         if (config.MineKey.JustPressed() && (menu is null || MinePilot.ActiveHere))
         {

@@ -20,6 +20,9 @@ internal sealed class Plan
     /// </summary>
     public string Join { get; set; } = "";
 
+    /// <summary>For a farmhand's way-home scenarios: a file in which the host's lab is asked to set its clock ("2310 2400": the time, and how far into its ten minutes).</summary>
+    public string ClockFile { get; set; } = "";
+
     /// <summary>How long after joining the first scenario starts (ticks). Short, to see what a farmhand's game makes of a world that's still arriving.</summary>
     public int JoinWait { get; set; } = 120;
 
@@ -258,6 +261,39 @@ internal sealed class Scenario
 
     /// <summary>Walk: start it by pressing the People key and clicking the Go button with the real pointer, not by calling the mod.</summary>
     public bool ClickGo { get; set; }
+
+    /// <summary>Home: the season and day it is ("winter 16": the Night Market is on). Empty leaves the date be.</summary>
+    public string Date { get; set; } = "";
+
+    /// <summary>Home: how long before it's time to go the clock is set to, in ticks (when <see cref="StartTime"/> is 0).</summary>
+    public int Ahead { get; set; } = 240;
+
+    /// <summary>Home: whether the minecarts run (and the landslide and the quarry's bridge are mended).</summary>
+    public bool Rails { get; set; }
+
+    /// <summary>Home: the landslide by the mines hasn't been cleared yet.</summary>
+    public bool Landslide { get; set; }
+
+    /// <summary>Home: the farmer knows nobody (or else has three hearts with everyone, as someone who gets into their rooms has).</summary>
+    public bool Stranger { get; set; }
+
+    /// <summary>Home: the farmhouse on the island has been mended.</summary>
+    public bool IslandHouse { get; set; }
+
+    /// <summary>For the way home: the railroad and the witch's swamp are as the game has them before anyone has walked in (it only clears the way there then).</summary>
+    public bool JustLoaded { get; set; }
+
+    /// <summary>Home: how the farmer is at the start, separated by spaces: "riding", "tired" (no energy left), "sitting", "fishing" (a line cast), "coffee", "bags" (a backpack with no room), "walks" (the game set to walk, not run).</summary>
+    public string State { get; set; } = "";
+
+    /// <summary>Home: something that's going on already: "farm" (the chores), "mine" (a descent), "walk:Lewis" (a walk to someone).</summary>
+    public string Busy { get; set; } = "";
+
+    /// <summary>Home: once home, the farmer turns up here, and the run goes on until they're home again.</summary>
+    public string OutAgain { get; set; } = "";
+
+    /// <summary>Home: how long to go on watching once it has been called off or can't be done, in ticks.</summary>
+    public int Watch { get; set; } = 600;
 
     /// <summary>Farming: where ("Farm" or "Greenhouse").</summary>
     public string Place { get; set; } = "Farm";

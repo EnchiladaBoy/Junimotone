@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A wind-up helper for Stardew Valley.</b><br>
-  It fishes, fights, farms, climbs down the mines, walks you to people and plays the festival contests by pressing the game's own buttons for you.<br>
+  It fishes, fights, farms, climbs down the mines, walks you to people, gets you home before 2am and plays the festival contests by pressing the game's own buttons for you.<br>
   It never sets your health, money or damage.
 </p>
 
@@ -80,6 +80,16 @@ the same buttons you would press, at the right moments:
     </td>
   </tr>
   <tr>
+    <td align="center"><img src="assets/icon-home.png" width="56" alt=""></td>
+    <td>
+      <b>Home in time</b> &nbsp;<kbd>F3</kbd><br>
+      You pass out at 2am, so in the evening it keeps working out how long the quickest way home would take
+      from where you are. When that, and half an hour to spare, is all that's left of the day, it tells you
+      and walks you home: out of the mine, off the island, onto the bus, to beside your bed. Press the key
+      to stay out, or at any time of day to be taken home.
+    </td>
+  </tr>
+  <tr>
     <td align="center"><img src="assets/icon-festival.png" width="56" alt=""></td>
     <td>
       <b>Festival helper</b><br>
@@ -121,9 +131,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.16.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.16.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.16.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.17.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.17.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.17.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -192,7 +202,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.16.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.17.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -200,7 +210,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.16.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.17.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -231,9 +241,10 @@ saves. The keys and every setting are the same.
   the corner either way. While a feature is off, you play normally.
 - **F5** starts and stops a [mine descent](#mine-descent), and **F10** the [farm chores](#farm-chores).
   **F6** opens the menu on the [People tab](#where-everyone-is) (press it again to close).
+- **F3** takes you [home](#home-in-time), or stops that.
 - On a Mac laptop's keyboard the top row is brightness, volume and so on, so hold **fn** while you press
   these keys, or turn on "Use F1, F2, etc. keys as standard function keys" in System Settings > Keyboard.
-  The Controls tab can move all six to other keys.
+  The Controls tab can move all seven to other keys.
 
 | Tab | Settings |
 |---|---|
@@ -242,8 +253,9 @@ saves. The keys and every setting are the same.
 | Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): whether to go straight down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
 | Farming (watering can) | Start/stop button, Mark a field, Clear an area, and everything in [Farm chores](#farm-chores): the whole farm or one place, which jobs to do, flowers, fertilizer, fetching from chests, and the eating and stopping rules. |
 | Festivals (golden pumpkin) | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
+| Home in time (warp totem) | A button to go home now, and the settings for [Home in time](#home-in-time): the switch, how much time to spare, whether to use up a warp totem, and whether to go to bed. |
 | People (heart) | In game only. The list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
-| Controls (gamepad) | The six keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
+| Controls (gamepad) | The seven keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
 In a test save the add-on's tools get a tab each (Fishing tests, Combat tests, Farming tests, Festival
@@ -816,7 +828,7 @@ does with a chest is take out what you said yes to, and with a machine or a tree
   swings no tool: nothing more is cleared on the way).
 - When there's nothing left to do anywhere on the farm.
 
-Only one of the three things that walk for you runs at a time: F10 during a mine descent stops the descent,
+Only one of the things that walk for you runs at a time: F10 during a mine descent stops the descent,
 F5 during the chores stops the chores, and either stops a [walk to someone](#walking-to-someone).
 
 | Setting (Farming tab) | Default | |
@@ -871,7 +883,7 @@ without a screen, builds a patch of ground from a little map, hands over tools a
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
 that, not against the mod's own count. 230 cases, 796 checks. Up to 1.13.0 they were run on the Mac
-build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.16.0 on
+build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.17.0 on
 the Mac build again, and all 796 pass:
 
 | | Cases | What's checked |
@@ -926,7 +938,7 @@ the chores after it watered five tiles out of eight. With a controller the game 
 with the pointer hidden it doesn't look at where a tool is aimed: it takes the tile straight in front of
 the farmer. So from 1.11.0 on, anyone playing with a controller had the chores miss every tile that lay
 diagonally or underfoot: three tries at each, then given up. 1.15.0 keeps the aim, and the suite can be
-run with the game's controller settings on (`--pad`): 214 cases, 757 checks for 1.16.0, all passing.
+run with the game's controller settings on (`--pad`): 214 cases, 757 checks for 1.17.0, all passing.
 
 **What 1.15.0's own cases found.** Digging up a buried spot leaves a tile of tilled soil, and the chores
 then walked across the farm to plant a seed in it and water it. The hole is marked now, and left alone
@@ -1013,7 +1025,7 @@ button on doors.
 
 **Stopping:** your own movement keys take over while you hold them, and for a second afterwards. Esc, or
 opening any menu, stops it. It stops if you're hurt, if a cutscene starts (walking into a shop can start
-one), and if the game asks you something. Only one of the three things that walk for you runs at a time.
+one), and if the game asks you something. Only one of the things that walk for you runs at a time, and [the way home](#home-in-time) goes before the others.
 
 **In co-op** other players have a Go button too. As a farmhand, villagers outside your area are placed by
 their schedule (the list says "By schedule"), so it walks to where the schedule has them, and once you're
@@ -1026,11 +1038,11 @@ wizard's hatch).
 **How it was tested.** `Lab/scripts/walk-suite.sh` runs it in the real game: the lab puts the farmer and
 a villager where each case says, sets the clock, and starts the walk as the Go button does. Afterwards
 it writes down where the farmer is, how far from the villager, the places walked through and what was
-said. 32 cases, 83 checks, all passing on the Mac build of the game:
+said. 33 cases, 85 checks, all passing on the Mac build of the game:
 
 | | Cases | What's checked |
 |---|---|---|
-| Getting there | 9 | Across town. From the farm to town by the bus stop (and not round by the backwoods). Out of the farmhouse first. Five places, the farmhouse to the beach. Into Pierre's, the carpenter's and the saloon through their doors. Into a bedroom through the doors inside the house. Down through town into the forest. Each ends one tile from the person, facing them. |
+| Getting there | 10 | Across town. From the farm to town by the bus stop (and not round by the backwoods). Out of the farmhouse first. Five places, the farmhouse to the beach. Into Pierre's, the carpenter's and the saloon through their doors. Into a bedroom through the doors inside the house. Down through town into the forest. Straight on through the backwoods to the mountain. Each ends one tile from the person, facing them. |
 | Keeping track | 4 | Someone walking is caught up with. Someone who moves on within the place, who leaves for another place, and who comes to meet you (it stops where you meet, and doesn't go on to where they had been). |
 | Gates | 4 | Someone in a fenced pen: the gate is opened, gone through and shut again. Someone right behind the gate. A gate that stood open is left open. A pen with no gate: it says something is in the way. |
 | Shut ways | 2 | A shop at 7am: it stops at the door, in town, with the game's opening hours. A bedroom with no hearts: it stops at that door with the game's words. Neither says it got there. |
@@ -1058,6 +1070,108 @@ What the lab didn't have was a building with two doors of which only one is lock
 showed that the Go buttons were first drawn without their label (the menu sorts what it draws by depth,
 and the label was behind the button's face): no check of where the farmer ends up would have noticed.
 And the lab isn't a Mac: how it feels is for the [checklist](#in-game-test-checklist).
+
+## Home in time
+
+<img src="assets/icon-home.png" width="56" align="right" alt="">
+
+*New in 1.17.0.* At 2am you pass out wherever you are, and it costs you money and the next morning's
+energy. From 6pm on the mod keeps working out how long the quickest way home takes from the tile you're
+standing on, and compares that with what's left of the day. There's no fixed hour: from the far
+side of the farm it's about one o'clock, from town about twenty past twelve, from beside the ladder on a mine
+floor just before midnight, from the island about eleven, and from the top of the volcano eight in the evening.
+
+When it's time:
+
+1. It says so ("It's 12:20 am, and home is about an hour away. Time to go") and a line at the top of the
+   screen counts down five seconds.
+2. It brings what you're doing to an end: a fish that's on the hook is landed first, a mine descent or the
+   farm chores stop, you get up from your seat or off your horse.
+3. It walks you home, and stops beside your bed.
+
+**When it sets off.** The time for the walk, plus 15% for people in the way; in the mines, twice the time
+to the ladder up (and never less than fifteen seconds), because of the monsters; plus the **time to spare**,
+which is half an hour on the clock unless you change it (10 minutes to 4 hours). So normally you're home
+before half past one.
+
+**Which way it takes.** The quickest one there is, counted in time and not in tiles. It measures the
+walk through every place between you and your bed, with what stands on the ground there today, and it knows
+the doors that are locked to you, the bus, the boat, the minecarts once they run, the magic circles
+in the wizard's cellar and the witch's hut, and the volcano's shortcuts. If a way turns out to be shut
+after all, it works the rest out again without it. On the island it takes you to the farmhouse there once
+that's mended. If you have a **Return Scepter** it uses that when it's quicker. A **Warp Totem: Farm** is only
+used up when walking would be too late.
+
+**Staying out.** Esc or F3 calls it off, during the countdown or on the way, and you're left alone for the
+rest of the night, apart from one more message at the last moment you could still make it. Your movement keys
+take over while you hold them; it carries on a second later. If you go out again after being brought home, it
+fetches you once more, with ten minutes to spare.
+
+**What doesn't stop it:** being hurt (it eats if you're low on health, by the mine descent's eating rule, and
+holds a weapon near monsters), cutscenes, messages, a menu (in co-op, where the clock runs on, one left open for
+ten seconds is closed). A cutscene that waits for your click keeps waiting: it won't click through a story for
+you, and in co-op the clock doesn't stop for one. If there's no way that can be walked, it says so while there's
+still time to do something about it: "It's 11:50 pm, and there's no way home from here that can be walked for you. Start back yourself".
+
+| Setting | Default | |
+|---|---|---|
+| Take me home before 2:00am | on | The safeguard itself. With it off, the key still takes you home. |
+| Time to spare | 30 min | How much of the day should be left once you're home. |
+| Use a warp totem if it's too late | on | Only when there's no other way to be home in time. |
+| Go to bed as well | off | Also gets into bed and answers yes, which ends the day. In co-op it waits for the others as usual. |
+
+**What it doesn't do.** Break rocks or cut trees that are in the way (outside the mines), ride the horse
+(it gets off, and the horse is back in its stable in the morning), or work during a festival or a cutscene.
+
+### How it was tested
+
+**The sums by themselves** (`Tests/`, run on Linux, macOS and Windows before every release): 25 unit tests that
+the way it finds is the quickest there is (on made-up maps, against every other way through them, with walls, gates,
+shut doors and rides), and of when it's time to go.
+
+**The whole thing in the real game** (`Lab/scripts/home-suite.sh`), with the game's own clock running. The lab
+puts the farmer somewhere in the evening and leaves the rest to the mod: when to say so, when to go, which way.
+Afterwards it looks where the farmer is and what time it is. *Home* means beside your own bed, with the spare
+time still left on the clock.
+
+| | Cases | What's checked |
+|---|---|---|
+| Everywhere | 292 | All 73 places in the game that have a way home, from four different tiles in each: town and every house in it, the sewers, the desert and the club, every corner of the island, the crater, the witch's swamp. Home in time, five seconds' notice, no longer than was reckoned with, no errors, no tick longer than 25 ms. |
+| Which way | 26 | By the backwoods from the mountain; the bus, the boat, the minecarts when they run and not when they don't; the magic circles; the volcano's floors, its shortcut and the crater; a landslide; the Night Market and the Desert Festival; the island's farmhouse once it's mended. |
+| The mines | 17 | Out of floors all the way down, the Skull Cavern and the quarry's mine, among monsters, in the middle of a descent, with nothing in hand. |
+| Whatever you're doing | 13 | Fishing (the fish is landed and kept), riding, sitting, swimming, worn out, full backpack, farm chores or a walk under way, a menu open, with a controller. |
+| Trouble on the way | 11 | A cutscene, a menu, a message, being hurt, your own keys, being carried off somewhere else, the road blocked, all of those at once, monsters across the farm, the house shut in. |
+| Your say | 11 | Esc and the key, during the notice and on the way (real key presses); the last chance; the key at noon; switched off; more and less time to spare; going out again; to bed as well. |
+| Too late, and other ways | 8 | The scepter when it's quicker and not when it isn't; the totem only when nothing else will do. |
+| Co-op | 12 | As a farmhand, with the host's game keeping the clock: to their own cabin from town, beach, mountain, forest, desert, island, a mine floor, the host's house; a menu left open; Esc. |
+
+390 cases, 1,851 checks, all passing on the Mac build of the game. None of the trips took longer than had been
+allowed for. Three in four took within 3% of the quickest time it had worked out, the slowest 6% more, and the ones
+that start in the baths up to a quarter less. The work of finding the way is spread out: the longest it held up the game in one tick was
+usually about 6 ms, and at the worst 20, a little over one frame. (One reading of 92 ms, with eight games
+running at once, didn't come back when the same trip was run four more times.)
+
+**The ground, checked against the game.** The shortest way over a wrong map is still wrong, so the lab also
+asks the game about every tile of 80 places: 78,445 of them can be stood on. The ones the mod
+keeps off are the ways out, the bed (it asks whether to sleep), the desert trader's stall, and four spots that do
+something to whoever steps on them.
+
+**What the tests found.** All fixed before release:
+
+- The game lays an invisible trigger across the backwoods, on the road between the farm and the mountain. The
+  mod took it for something to stay off, and went from the mountain to the farm by the town, about 40%
+  longer. ("Walk to someone" had the same detour since 1.13.0, and has lost it too.)
+- In co-op a farmhand's game believes the first week's landslide still lies on the mountain road until they've
+  been there. It took that for a dead end. Places not seen today are now taken to be passable, and if
+  one isn't, the way is worked out afresh on walking in.
+- The witch's hut and swamp had no way home (the magic circles weren't on the map), and neither had some rooms
+  behind doors in houses nobody had been in that day.
+- Someone sitting never got up, because they were asked to on every tick. Esc in the first second was
+  ignored.
+- Working out the map took up to 58 ms in one tick, which is three frames. It's now done a few rows of tiles at a time.
+
+**Not tested by the lab:** how it looks and feels on your computer. That's for the
+[checklist](#in-game-test-checklist).
 
 ## Festival helper
 
@@ -1187,7 +1301,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.16.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.17.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1384,6 +1498,8 @@ game's normal networked actions. So:
   [Mine descent](#mine-descent)), and where villagers outside your area are (so the People list falls
   back on the schedule; see [Where everyone is](#where-everyone-is)). Fishing, the ladder rock and
   everything else are the same as for a host.
+- [Home in time](#home-in-time) takes a farmhand to their own cabin. The clock never stops in co-op, so it closes
+  a menu that's been left open for ten seconds once it's on the way, and a cutscene costs time there that it doesn't alone.
 - At a festival the helper plays for your own farmer only, with the same button presses the other
   players make. In the egg hunt it leaves the eggs another player is close to (see
   [Festival helper](#festival-helper)).
@@ -1613,6 +1729,20 @@ are 100%, 99.7% and 94%.
 you about. For the rest, on a farmhand's game, `Core/DayPlan.cs` walks today's schedule (loaded with the
 game's `NPC.TryLoadSchedule`) to the current time and gives the place and whether they're between two.
 
+**Home in time** (`Homing/HomePilot.cs`)
+
+- `Core/HomeField.cs` works backwards from the bed: Dijkstra over the tiles of every place at once, each
+  way between two places (`Walking/PlaceMap.cs` lists them) crossed from the far side at what it costs in
+  ticks. The result is the time home from every tile in the game, so the evening's question is one lookup.
+  It's worked out afresh every twenty seconds or so, about a millisecond a tick.
+- `Core/HomeRules.cs` has the sums: ten minutes on the clock are 438 ticks, a tile is 12.1 of them at a run,
+  and when to go is what's left of the day against the trip, its allowance and the time to spare.
+- The walk itself is the one that walks you to people (`Walking/WalkPilot.cs`), with the whole map as its
+  guide: in each place it takes the way out that has the least time left behind it. On a mine floor
+  `Mining/MinePilot.cs` does what it does when a descent has to leave.
+- The bus, the boat and the minecarts are stepped on or pressed as you would, and the question they ask is
+  answered by clicking the game's own answer.
+
 **Festival helper** (`Festivals/FestivalPilot.cs`) looks each tick at what the game is holding: an event
 whose `playerControlSequenceID` is `eggHunt`, `iceFishing` or `halloween`, a `FishingGame` as the
 current minigame, or a `StrengthGame` as the open menu.
@@ -1653,7 +1783,7 @@ dotnet build TestSave -c Release
 # Unit tests for the cast choice, the keep-fishing loop, combat (hit prediction, slingshot lead, swing timing,
 # the block and swing decisions), the mine descent's rules, the farm chores' planning (marked fields,
 # where to stand and in what order, which tiles to dig, which seed goes where, where sprinklers and
-# scarecrows go, which fertilizer suits a crop), the routes between places,
+# scarecrows go, which fertilizer suits a crop), the routes between places, the quickest way home and when to leave,
 # the order to collect eggs in and the strength test's timing
 dotnet test Tests
 
@@ -1671,6 +1801,10 @@ Lab/scripts/mine-suite.sh
 # The walk to a person in the real game: where the farmer ends up, and by which places. --join runs the
 # co-op cases.
 Lab/scripts/walk-suite.sh
+
+# The way home in the real game, with its clock running: from every place there is (--only "Everywhere:"), and what
+# can go wrong. --seeds 3-6 starts from other tiles, --join runs the co-op cases.
+Lab/scripts/home-suite.sh
 
 # The festival contests in the real game: each one played, to its prize. --join runs the co-op cases,
 # --times 3 the lot three times over (fish bite when they like).
@@ -1898,6 +2032,14 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | P8 | During a walk: hold a movement key, then let go; then press Esc | You walk where you like; a second after you let go it carries on; Esc ends it with "Walking stopped" |
 | P9 | Go on Sandy (in the desert) | "Can't walk to Sandy: there's no way on foot ..." and the farmer doesn't move |
 | P10 | Co-op: Go on the other player | It walks to them, wherever they are that can be walked to |
+| H1 | Be in town late in the evening (from about midnight) and wait | A message says how far home is, five seconds are counted down, and the farmer walks home and stops beside the bed, at about a quarter past one |
+| H2 | The same, and press F3 during the countdown; another night, Esc on the way | "Staying out. You won't be taken home tonight", and you're left alone; later one message says it's your last chance |
+| H3 | Press F3 at noon, somewhere far off | The farmer sets off home at once |
+| H4 | Be on a deep mine floor around 11pm | It fights its way to the ladder up, leaves by it, and walks home |
+| H5 | Be in the desert, or on the island, in the evening | It takes the bus or the boat by itself, and is home in time |
+| H6 | Fish into the night | The fish that's on the hook is landed and kept, nothing is cast again, and it walks home |
+| H7 | F7 > Home in time: Go to bed as well, on | The day ends asleep in your own bed |
+| H8 | Co-op as a farmhand, in the evening | It takes you to your own cabin |
 | E1 | Test save: Festival tests > Hold the Egg Festival, then talk to Lewis and say yes | When the hunt starts the farmer sets off by itself; the bar at the top says "Hunting eggs for you" with the count; it ends with 15 or more eggs, Lewis names you and you get the Straw Hat |
 | E2 | During the hunt: hold a movement key, let go, then press Esc | You walk where you like; a second after you let go it carries on; Esc stops it, and the bar offers **Hunt for me**, which takes it up again |
 | E3 | Festival tests > Hold Spirit's Eve | The bar says "The maze has a prize at the end of it" with **Walk me to it**; click it and the farmer walks the maze (about half a minute) and opens the chest: a Golden Pumpkin |

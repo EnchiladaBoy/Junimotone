@@ -11,6 +11,12 @@ public enum WayKind
 
     /// <summary>A door: stood in front of, and opened with the action button.</summary>
     Door,
+
+    /// <summary>The bus back from the desert, the boat back from the island: stood on, and the game asks whether to go.</summary>
+    Ride,
+
+    /// <summary>A minecart: stood in front of, pressed, and the game asks where to.</summary>
+    Cart,
 }
 
 /// <summary>One way out of a place: where it is there, where it leads, and where it lands.</summary>
@@ -36,6 +42,9 @@ public sealed class PlaceGraph
 
     /// <summary>How many ways there are in all.</summary>
     public int Count => known.Count;
+
+    /// <summary>Every way there is.</summary>
+    public IEnumerable<Way> All => known;
 
     /// <summary>Add a way. The same one twice counts once; one that leads back into its own place is left out.</summary>
     public void Add(Way way)

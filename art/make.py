@@ -610,6 +610,27 @@ WATERING_CAN = [
 CAN_PAL = {'o': '#1b3566', 'b': '#7fb9d6', 'B': '#e3f4fb', 'd': '#4a86a8', 'h': '#a9d6ea'}
 
 
+HOUSE = [
+    '.................',
+    '..mm.............',
+    '.mm.....oo...cc..',
+    '.mm....orro..cc..',
+    '..mm..orhrro.oc..',
+    '.....orhrrrroco..',
+    '....orhrrrrrroo..',
+    '...orhrrrrrrrrro.',
+    '..orrrrrrrrrrrrro',
+    '..ooooooooooooooo',
+    '...owwwwwwwwwwwo.',
+    '...owyywwddwyywo.',
+    '...owyywwddwyywo.',
+    '...owwwwwdkwwwwo.',
+    '...osssssddsssso.',
+    '...ooooooooooooo.',
+]
+HOUSE_PAL = {'o': '#4a2a1c', 'r': '#c8433a', 'h': '#ee7a5e', 'w': '#f2d6a2', 's': '#d3ad74', 'y': '#ffd84a',
+             'd': '#8a5230', 'k': '#ffcf3a', 'c': '#9a6a4c', 'm': '#e89f1e'}
+
 EGG = [
     '....oooo....',
     '...oppppo...',
@@ -756,6 +777,7 @@ def main():
         'farming': sprite(WATERING_CAN, CAN_PAL),
         'festival': sprite(EGG, EGG_PAL),
         'people': sprite(BIG_HEART, HEART_PAL),
+        'home': sprite(HOUSE, HOUSE_PAL),
         'coop': pair(),
         'auto': sprite(KEY, KEY_PAL),
     }

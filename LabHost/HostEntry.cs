@@ -33,6 +33,12 @@ internal sealed class HostPlan
     /// <summary>Hold the clock once it gets here (0 = never). The day is never allowed to end.</summary>
     public int ClockStop { get; set; }
 
+    /// <summary>
+    /// A file the farmhand's lab writes when it wants another time on the clock: "2310 2400 run" (the time,
+    /// how far into its ten minutes, and "run" or "hold"). Only the host's game can change it.
+    /// </summary>
+    public string ClockFile { get; set; } = "";
+
     /// <summary>The level of every skill the farmhand is given on joining (the host owns nothing else of theirs).</summary>
     public bool Rain { get; set; }
 
@@ -86,12 +92,15 @@ internal sealed class HostEntry : Mod
     private bool ready;
     private int lastTime = -1;
     private int waitedUntil;
+    private bool clockRuns;
     private readonly HashSet<MineShaft> crabbed = new();
 
     private static int speed = 1;
     private static int drawEvery = 1;
     private static long frame;
     private static FieldInfo? accumulatedField;
+    private static bool steady;
+    private static readonly System.Diagnostics.Stopwatch sinceFrame = System.Diagnostics.Stopwatch.StartNew();
 
     public override void Entry(IModHelper helper)
     {
@@ -105,6 +114,7 @@ internal sealed class HostEntry : Mod
             File.Delete(plan.Ready);
 
         speed = Math.Clamp(plan.Speed, 1, 30);
+        steady = plan.ClockFile.Length > 0;
         drawEvery = Math.Max(1, plan.DrawEvery);
         accumulatedField = AccessTools.Field(typeof(Game), "_accumulatedElapsedTime");
         MethodInfo? tick = AccessTools.Method(typeof(Game), nameof(Game.Tick));
@@ -123,7 +133,10 @@ internal sealed class HostEntry : Mod
         if (speed > 1 && accumulatedField is not null)
         {
             var accumulated = (TimeSpan)accumulatedField.GetValue(__instance)!;
-            accumulatedField.SetValue(__instance, accumulated + TimeSpan.FromTicks(__instance.TargetElapsedTime.Ticks * (speed - 1)));
+            // (Flat out, unless two copies of the game share a clock: then so many times real time, so that both keep the same pace.)
+            TimeSpan more = steady ? sinceFrame.Elapsed * (speed - 1) : TimeSpan.FromTicks(__instance.TargetElapsedTime.Ticks * (speed - 1));
+            sinceFrame.Restart();
+            accumulatedField.SetValue(__instance, accumulated + more);
         }
         if (frame % drawEvery != 0)
             __instance.SuppressDraw();
@@ -210,6 +223,8 @@ internal sealed class HostEntry : Mod
             }
             if (plan.Farm.Length > 0)
                 PrepareFarm(plan.Farm.Equals("box", StringComparison.OrdinalIgnoreCase));
+            if (plan.ClockFile.Length > 0)
+                OpenRoads();
             foreach (string house in plan.Houses)
                 Build(house);
             if (plan.Time > 0)
@@ -230,7 +245,21 @@ internal sealed class HostEntry : Mod
         // The day waits for the farmhand, and never ends.
         if (Game1.otherFarmers.Count == 0)
             waitedUntil = Game1.ticks + 120;
-        if (Game1.ticks < waitedUntil || (plan.ClockStop > 0 && Game1.timeOfDay >= plan.ClockStop) || Game1.timeOfDay >= 2500)
+        if (plan.ClockFile.Length > 0 && File.Exists(plan.ClockFile))
+        {
+            string[] asked = File.ReadAllText(plan.ClockFile).Split(' ');
+            File.Delete(plan.ClockFile);
+            Game1.timeOfDay = int.Parse(asked[0]);
+            Game1.gameTimeInterval = int.Parse(asked[1]);
+            clockRuns = asked[2] == "run";
+            // (The game itself tells the farmhands the time only as ten minutes go by.)
+            Game1.netWorldState.Value.UpdateFromGame1();
+            Monitor.Log($"Host: the clock is at {asked[0]} ({asked[2]}).", LogLevel.Info);
+        }
+        if (clockRuns && Game1.timeOfDay < 2550)
+        {
+        }
+        else if (Game1.ticks < waitedUntil || (plan.ClockStop > 0 && Game1.timeOfDay >= plan.ClockStop) || Game1.timeOfDay >= 2500)
             Game1.gameTimeInterval = 0;
 
         if (Game1.timeOfDay != lastTime)
@@ -240,6 +269,20 @@ internal sealed class HostEntry : Mod
         }
         if (plan.Crabs > 0)
             PlaceCrabs();
+    }
+
+    /// <summary>The state of the world is the host's: the roads open, as they are for a farm that's past its first week and has been to the island.</summary>
+    private static void OpenRoads()
+    {
+        foreach (string mail in new[] { "landslideDone", "Island_FirstParrot", "Island_Turtle", "willyBoatFixed" })
+            Game1.player.mailReceived.Add(mail);
+        if (Game1.getLocationFromName("Mountain") is Mountain mountain)
+        {
+            ((Netcode.NetBool)AccessTools.Field(typeof(Mountain), "landslide").GetValue(mountain)!).Value = false;
+            ((Netcode.NetBool)AccessTools.Field(typeof(Mountain), "railroadAreaBlocked").GetValue(mountain)!).Value = false;
+        }
+        if (Game1.getLocationFromName("IslandSouth") is IslandSouth south)
+            south.westernTurtleMoved.Value = true;
     }
 
     /// <summary>Put up a building on the last block of open ground there is (the farmhand's lab uses the first ones).</summary>

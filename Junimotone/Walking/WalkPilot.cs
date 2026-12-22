@@ -43,6 +43,9 @@ internal sealed class WalkPilot
     /// <summary>Holding movement keys this long without moving means the way is blocked (ticks).</summary>
     private const int StuckTicks = 40;
 
+    /// <summary>On the way home: how long to push against someone who's standing in the way (ticks; the game lets the farmer through after 90).</summary>
+    private const int PushPastTicks = 130;
+
     /// <summary>A tile the farmer got stuck at is kept off for this long (ticks).</summary>
     private const int KeepOffTicks = 300;
 
@@ -65,7 +68,19 @@ internal sealed class WalkPilot
     private const int MessageWait = 90;
 
     /// <summary>What walking through a shut door inside a house costs, in tiles (it has to be opened first).</summary>
-    private const float DoorWork = 3f;
+    internal const float DoorWork = 3f;
+
+    /// <summary>On the way home: how long to stand on the tile that asks about the ride before stepping off and on again (ticks).</summary>
+    private const int RideWait = 90;
+
+    /// <summary>On the way home: how much longer it may turn out to be, on coming into a place, before the whole way is worked out again (ticks).</summary>
+    private const float Surprise = 240f;
+
+    /// <summary>On the way home: how long to push into the bed (ticks).</summary>
+    private const int BedWait = 180;
+
+    /// <summary>On the way home: how long after a menu or a cutscene the keys can be missing without it meaning "stop" (ticks).</summary>
+    private const int AfterInterruption = 45;
 
     private enum Phase
     {
@@ -80,6 +95,28 @@ internal sealed class WalkPilot
 
         /// <summary>The action button was pressed on a door inside this place.</summary>
         Inside,
+
+        /// <summary>Standing where the game asks whether to go (the bus back, the boat), or on the way there.</summary>
+        Ride,
+
+        /// <summary>Stepping into bed.</summary>
+        Bed,
+    }
+
+    /// <summary>How a walk ended.</summary>
+    public enum WalkEnd
+    {
+        None,
+        Reached,
+
+        /// <summary>There's no way there (any more).</summary>
+        NoWay,
+
+        /// <summary>The player stopped it.</summary>
+        ByPlayer,
+
+        /// <summary>Something else did.</summary>
+        Interrupted,
     }
 
     /// <summary>What happened, for the closing message and for testing.</summary>
@@ -97,6 +134,10 @@ internal sealed class WalkPilot
 
         /// <summary>What the game said about the last door that wouldn't open.</summary>
         public string Shut = "";
+        public WalkEnd How;
+
+        /// <summary>Rides taken: the bus, the boat, minecarts.</summary>
+        public int Rides;
     }
 
     private sealed class Run
@@ -115,6 +156,21 @@ internal sealed class WalkPilot
 
         /// <summary>Set when it's a place it's going to and not a person: that place, by the game's name for it. The farm chores do that.</summary>
         public string? Target;
+
+        /// <summary>Set on the way home: how long it still takes from every tile of every place. Ways are picked by it.</summary>
+        public HomeField? Field;
+
+        /// <summary>On the way home: also get into bed.</summary>
+        public bool ToBed;
+
+        /// <summary>On the way home: when a menu, a question or a cutscene was last in the way.</summary>
+        public int InterruptedAt;
+
+        /// <summary>A tile to step to first, so that the one that asks about the ride can be stepped on again.</summary>
+        public Point? StepOff;
+
+        /// <summary>On the way home: just come into this place, and the way out of it is still to be chosen.</summary>
+        public bool JustIn;
 
         public readonly GateKeeper Gates = new();
         public GameLocation? Place;
@@ -245,6 +301,45 @@ internal sealed class WalkPilot
         return true;
     }
 
+    /// <summary>
+    /// Set off home, for the way-home safeguard: to beside the bed (or into it), by whichever ways are the
+    /// quickest. This walk doesn't let go: cutscenes, menus and being hurt only hold it up, and nothing but
+    /// the player ends it before it's there or there's no way left. It says nothing on screen itself.
+    /// </summary>
+    /// <param name="ways">The ways it may take.</param>
+    /// <param name="field">How long home is from everywhere, worked out over the same ways.</param>
+    /// <param name="shut">Ways already found shut.</param>
+    /// <param name="shutDoors">Doors inside houses already found shut.</param>
+    /// <param name="busyAt">When a menu, a question or a cutscene was last in the way.</param>
+    public bool StartHome(GameLocation house, Point bed, bool toBed, PlaceGraph ways, HomeField field, IEnumerable<Way> shut, IEnumerable<(string Place, Point Door)> shutDoors, int busyAt)
+    {
+        Run run = runs.Value;
+        if (run.Active || !Context.IsWorldReady || Game1.currentLocation is not { } place || Game1.player.isRidingHorse() || !PilotInput.Available || run.Input.SlotTaken)
+            return false;
+        run.Villager = null;
+        run.Player = 0;
+        run.Target = null;
+        SetOff(run, "home", new Spot(house, bed, false, "", null), place, ways);
+        run.Field = field;
+        run.ToBed = toBed;
+        run.Ground.OverTouchTiles = true;
+        run.InterruptedAt = busyAt;
+        foreach (Way way in shut)
+            run.Shut.Add(way);
+        run.ShutInside.UnionWith(shutDoors);
+        return true;
+    }
+
+    /// <summary>The ways the last walk found shut, and the doors inside houses that wouldn't open.</summary>
+    public IReadOnlyCollection<Way> ShutWays => runs.Value.Shut;
+    public IReadOnlyCollection<(string Place, Point Door)> ShutDoors => runs.Value.ShutInside;
+
+    /// <summary>The way the last walk was taking, or took last.</summary>
+    public Way? LastWay => runs.Value.Going;
+
+    /// <summary>Whether the walk that's on, on this screen, is the way home.</summary>
+    public static bool HomewardHere => Instance is not null && Instance.runs.Value is { Active: true, Field: not null };
+
     /// <summary>A place's name for the middle of a sentence: "the greenhouse", not "The greenhouse".</summary>
     internal static string InASentence(string name) =>
         name.StartsWith("The ", StringComparison.Ordinal) || name.StartsWith("A ", StringComparison.Ordinal) ? char.ToLowerInvariant(name[0]) + name.Substring(1) : name;
@@ -252,6 +347,11 @@ internal sealed class WalkPilot
     private static void SetOff(Run run, string name, Spot spot, GameLocation place, PlaceGraph graph)
     {
         run.Active = true;
+        run.Field = null;
+        run.ToBed = false;
+        run.StepOff = null;
+        run.JustIn = false;
+        run.Ground.OverTouchTiles = false;
         run.Name = name;
         run.Gates.Reset();
         run.Place = place;
@@ -288,7 +388,7 @@ internal sealed class WalkPilot
     public void Stop(string message = "Walking stopped", bool quiet = false)
     {
         if (runs.Value.Active)
-            Finish(runs.Value, message, reached: false, quiet);
+            Finish(runs.Value, message, reached: false, quiet, how: WalkEnd.ByPlayer);
     }
 
     /// <summary>Stop every screen's walk without a word (back at the title screen, or the day is over).</summary>
@@ -307,15 +407,18 @@ internal sealed class WalkPilot
         return false;
     }
 
-    private void Finish(Run run, string message, bool reached, bool quiet = false, bool noWay = false)
+    private void Finish(Run run, string message, bool reached, bool quiet = false, bool noWay = false, WalkEnd how = WalkEnd.Interrupted)
     {
         run.Active = false;
         run.Input.Remove();
+        run.Tally.How = reached ? WalkEnd.Reached : noWay ? WalkEnd.NoWay : how;
         run.Tally.Reached = reached;
         run.Tally.NoWay = noWay;
         run.Tally.Gates = run.Gates.Opened;
         run.Tally.Ended = message;
-        if (!quiet && run.Target is null)
+        if (run.Field is not null)
+            Log?.Invoke($"the way home ended: {run.Tally.How}, {message}");
+        else if (!quiet && run.Target is null)
             Say(message);
     }
 
@@ -353,6 +456,13 @@ internal sealed class WalkPilot
     {
         Farmer player = Game1.player;
         int tick = Game1.ticks;
+        bool homeward = run.Field is not null;
+        // The bus is driving in, or the boat: the farmer is on board, wherever the game says they stand.
+        if (homeward && (Game1.freezeControls || !Game1.displayFarmer))
+        {
+            Hold(run, tick);
+            return;
+        }
         // Between two places (a farmhand's game waits for the host to send the one it's walking into): nothing to do yet.
         if (!Context.IsWorldReady || Game1.currentLocation is not { } place)
         {
@@ -363,7 +473,10 @@ internal sealed class WalkPilot
         // A cutscene: whatever started it wants the player's attention.
         if (Game1.eventUp)
         {
-            Finish(run, "Walking stopped: something is happening here", reached: false);
+            if (homeward)
+                Hold(run, tick);   // (The boat's crossing is one of these.)
+            else
+                Finish(run, "Walking stopped: something is happening here", reached: false);
             return;
         }
 
@@ -373,7 +486,13 @@ internal sealed class WalkPilot
             Idle(run);
             if (box.isQuestion)
             {
-                Finish(run, "Walking stopped: the game is asking you something", reached: false);
+                if (homeward)
+                {
+                    Hold(run, tick);
+                    AnswerForHome(run, place, box);
+                }
+                else
+                    Finish(run, "Walking stopped: the game is asking you something", reached: false);
                 return;
             }
             if (run.MessageSince == 0)
@@ -394,7 +513,11 @@ internal sealed class WalkPilot
         run.MessageSince = 0;
         if (Game1.activeClickableMenu is not null)
         {
-            Finish(run, "Walking stopped: a menu opened", reached: false);
+            // (Esc opens the game's menu too, and takes the keys away as it does: that's the player saying stop.)
+            if (homeward && (run.Input.Installed || tick - run.InterruptedAt <= 1))
+                Hold(run, tick);
+            else
+                Finish(run, "Walking stopped: a menu opened", reached: false, how: homeward ? WalkEnd.ByPlayer : WalkEnd.Interrupted);
             return;
         }
         if (Game1.fadeToBlack || Game1.globalFade || Game1.locationRequest is not null || Game1.dialogueUp || Game1.IsChatting)
@@ -406,10 +529,14 @@ internal sealed class WalkPilot
         // While Esc is down the game drops whatever is holding keys for the player. Take that as "stop".
         if (!run.Input.Installed)
         {
-            Finish(run, "Walking stopped", reached: false);
-            return;
+            // (Esc can also have been for the menu that was just open, or to skip a cutscene.)
+            if (!homeward || tick - run.InterruptedAt > AfterInterruption || !run.Input.Install())
+            {
+                Finish(run, "Walking stopped", reached: false, how: WalkEnd.ByPlayer);
+                return;
+            }
         }
-        if (player.health < run.Health)
+        if (player.health < run.Health && !homeward)
         {
             Finish(run, "Walking stopped: you were hurt", reached: false);
             return;
@@ -437,8 +564,12 @@ internal sealed class WalkPilot
             run.Ground.Reset();
             run.StuckCount = 0;
             run.LookedAt = int.MinValue / 2;
+            run.StepOff = null;
+            run.JustIn = true;
+            if (run.Going is Way taken && taken.Kind is WayKind.Ride or WayKind.Cart)
+                run.Tally.Rides++;
             Replan(run);
-            Log?.Invoke($"now in {place.NameOrUniqueName}");
+            Log?.Invoke($"t{tick} now in {place.NameOrUniqueName} at {player.TilePoint}");
         }
         if (run.Target == place.NameOrUniqueName)
         {
@@ -451,6 +582,9 @@ internal sealed class WalkPilot
             Idle(run);
             return;
         }
+        // Someone who has the game set to walk still runs home.
+        if (homeward && !player.running && player.Stamina > 0f && !player.bathingClothes.Value && !player.canOnlyWalk)
+            player.setRunning(isRunning: true);
         if (run.Phase == Phase.Walk && run.Gates.ShutBehind(place, player))
         {
             Idle(run);
@@ -459,7 +593,7 @@ internal sealed class WalkPilot
         }
 
         // Where are they now?
-        if (run.Target is null && tick - run.LookedAt >= LookEvery)
+        if (run.Target is null && !homeward && tick - run.LookedAt >= LookEvery)
         {
             run.LookedAt = tick;
             Spot spot = Whereabouts.Locate(run.Villager, run.Player);
@@ -486,6 +620,14 @@ internal sealed class WalkPilot
             run.Route.Build(run.Ground.Grid, at.X, at.Y);
             run.LastScan = tick;
             run.Dirty = false;
+        }
+        if (run.Phase == Phase.Walk && !run.Ground.Grid.Inside(at.X, at.Y))
+        {
+            // Some roads end a tile off the edge of the next map (the island's south-east one): first onto it.
+            run.Input.MoveX = at.X < 0 ? 1 : at.X >= run.Ground.Grid.Width ? -1 : 0;
+            run.Input.MoveY = at.Y < 0 ? 1 : at.Y >= run.Ground.Grid.Height ? -1 : 0;
+            run.Dirty = true;
+            return;
         }
 
         switch (run.Phase)
@@ -522,6 +664,23 @@ internal sealed class WalkPilot
                 else if (tick - run.PhaseSince > DoorWait)
                     GiveUp(run, "");
                 return;
+
+            case Phase.Ride:
+                // On the tile that asks. (The question is answered above, and the ride goes from there.)
+                Idle(run);
+                if (tick - run.PhaseSince > RideWait)
+                    StepOffAndOn(run, at);
+                return;
+
+            case Phase.Bed:
+                run.Input.MoveX = Math.Sign(run.Spot.Tile!.Value.X - at.X);
+                run.Input.MoveY = Math.Sign(run.Spot.Tile!.Value.Y - at.Y);
+                if (tick - run.PhaseSince > BedWait)
+                {
+                    Idle(run);
+                    Finish(run, "Beside the bed", reached: true);
+                }
+                return;
         }
 
         if (ReferenceEquals(run.Spot.Place, place))
@@ -536,6 +695,88 @@ internal sealed class WalkPilot
         run.Input.MoveX = 0;
         run.Input.MoveY = 0;
         run.StuckSince = 0;
+    }
+
+    /*********
+    ** On the way home
+    *********/
+    /// <summary>Something is in the way for now: hold still until it's over.</summary>
+    private static void Hold(Run run, int tick)
+    {
+        Idle(run);
+        run.InterruptedAt = tick;
+        run.LastScan = int.MinValue / 2;
+    }
+
+    /// <summary>Answer the question the way home brought up itself: "Yes" to the bus, the boat and the bed, the stop's name to a minecart. Any other question is the player's.</summary>
+    private static void AnswerForHome(Run run, GameLocation place, DialogueBox box)
+    {
+        if (box.transitioning || box.responses is null)
+            return;
+        string? answer = run.Phase == Phase.Bed ? "Yes"
+            : run.Going is not Way way ? null
+            : run.Phase == Phase.Ride ? "Yes"
+            : run.Phase == Phase.Knock && way.Kind == WayKind.Cart ? PlaceMap.StopFor(place, way) : null;
+        int index = answer is null ? -1 : Array.FindIndex(box.responses, response => response.responseKey == answer);
+        if (index < 0)
+            return;
+        run.PhaseSince = Game1.ticks;
+        box.selectedResponse = index;
+        box.receiveLeftClick(0, 0);
+    }
+
+    /// <summary>The quickest way home from here, now that the ground can be seen: the walk to each way out, and how long it is from where that one lands.</summary>
+    private bool PickWayHome(Run run, GameLocation place, Point at)
+    {
+        HomeField field = run.Field!;
+        float best = float.PositiveInfinity;
+        List<string>? options = Log is null ? null : new();
+        foreach (Way way in run.Graph.From(place.NameOrUniqueName))
+        {
+            if (run.Shut.Contains(way) || !Reachable(run, way, out Point stand))
+                continue;
+            float total = run.Route.CostTo(stand.X, stand.Y) * field.TileTicks + field.After(way);
+            options?.Add($"{way.To} by {way.X},{way.Y} {total:0}");
+            if (total < best)
+            {
+                best = total;
+                run.Going = way;
+                run.Stand = stand;
+            }
+        }
+        if (run.Going is not Way going)
+        {
+            Finish(run, "no way home from here", reached: false, noWay: true);
+            return false;
+        }
+        // The way was planned with what this place looked like from afar. Now that it can be seen, does that still hold?
+        float told = field.Ticks(place.NameOrUniqueName, at.X, at.Y);
+        if (run.JustIn && best > told + Surprise)
+        {
+            Finish(run, $"{place.NameOrUniqueName} isn't as it looked from afar: {best:0} ticks from home, not {told:0}", reached: false, noWay: true);
+            return false;
+        }
+        run.JustIn = false;
+        run.Path.Clear();
+        run.StuckCount = 0;
+        if (PlaceMap.Circles(place).Count > 0)
+            run.Dirty = true;
+        Log?.Invoke($"t{Game1.ticks} home by {going.To}: the {going.Kind} at {going.X},{going.Y}, standing at {run.Stand}, {run.Route.CostTo(run.Stand.X, run.Stand.Y):0} tiles from {at}; {best:0} ticks from home (of {string.Join(", ", options!)})");
+        return true;
+    }
+
+    /// <summary>The tile that asks about the ride only asks when it's stepped on: off it, and on again.</summary>
+    private void StepOffAndOn(Run run, Point at)
+    {
+        run.PhaseSince = Game1.ticks;
+        run.Phase = Phase.Walk;
+        if (++run.Tries > 3 || !run.Route.BestSide(at.X, at.Y, straightOnly: false, out int x, out int y))
+        {
+            GiveUp(run, "");
+            return;
+        }
+        run.StepOff = new Point(x, y);
+        run.Path.Clear();
     }
 
     /// <summary>Work the way out again from where the farmer is.</summary>
@@ -577,6 +818,12 @@ internal sealed class WalkPilot
         }
         if (said.Length > 0)
             run.Tally.Shut = said;
+        // How long home is from everywhere was worked out with that way in it: it has to be done again.
+        if (run.Field is not null)
+        {
+            Finish(run, "a way home is shut", reached: false, noWay: true);
+            return;
+        }
         run.Tally.Replans++;
         run.StuckCount = 0;
         Idle(run);
@@ -621,10 +868,19 @@ internal sealed class WalkPilot
         {
             if (!grid.Inside(door.X, door.Y))
                 continue;
-            if (run.ShutInside.Contains((name, door)))
+            if (run.ShutInside.Contains((name, door)) || (run.Field is not null && !PlaceMap.Opens(place, door, Game1.player)))
                 grid[door.X, door.Y] = MineGrid.Closed;
             else
                 grid[door.X, door.Y] = place.interiorDoors[door] ? 0f : DoorWork;   // (an open door is a doorway)
+        }
+        if (run.Field is not null && run.Going is Way going)
+        {
+            // A magic circle is only stepped on to be taken.
+            foreach ((Point circle, _) in PlaceMap.Circles(place))
+            {
+                if (going.Kind != WayKind.Ride || circle.X != going.X || circle.Y != going.Y)
+                    grid[circle.X, circle.Y] = MineGrid.Closed;
+            }
         }
         run.Ground.KeepOff(tick);
     }
@@ -634,6 +890,19 @@ internal sealed class WalkPilot
     *********/
     private void WalkOut(Run run, GameLocation place, Farmer player, Point at, int tick)
     {
+        if (run.Field is not null)
+        {
+            if (run.StepOff is Point off)
+            {
+                if (at == off)
+                    run.StepOff = null;
+                else
+                    WalkTo(run, place, player, off.X, off.Y, tick, () => run.StepOff = null);
+                return;
+            }
+            if (run.Going is null && !PickWayHome(run, place, at))
+                return;
+        }
         if (run.Going is null)
         {
             string here = place.NameOrUniqueName;
@@ -713,14 +982,22 @@ internal sealed class WalkPilot
             return;
         }
 
-        if (going.Kind == WayKind.Door)
+        if (going.Kind == WayKind.Ride)
+        {
+            Idle(run);
+            run.Phase = Phase.Ride;
+            run.PhaseSince = tick;
+            return;
+        }
+        if (going.Kind is WayKind.Door or WayKind.Cart)
         {
             Idle(run);
             if (!MineActions.CanAct(player))
                 return;
             run.Phase = Phase.Knock;
             run.PhaseSince = tick;
-            run.Tally.Doors++;
+            if (going.Kind == WayKind.Door)
+                run.Tally.Doors++;
             MineActions.Check(player, new Point(going.X, going.Y));
             return;
         }
@@ -819,6 +1096,12 @@ internal sealed class WalkPilot
     /// <summary>Whether a way out can be walked up to from where the farmer is, and where to stand for it.</summary>
     private static bool Reachable(Run run, Way way, out Point stand)
     {
+        if (way.Kind == WayKind.Ride)
+        {
+            // Stood on.
+            stand = new Point(way.X, way.Y);
+            return run.Ground.Grid.IsOpen(way.X, way.Y) && run.Route.CanReach(way.X, way.Y);
+        }
         // Beside it, straight on: a door is opened from in front, and a way out is walked into head on.
         if (run.Route.BestSide(way.X, way.Y, straightOnly: true, out int x, out int y) || run.Route.BestSide(way.X, way.Y, straightOnly: false, out x, out y))
         {
@@ -843,6 +1126,12 @@ internal sealed class WalkPilot
 
         if (at != them && FieldPlan.Steps(at.X, at.Y, them.X, them.Y) <= 1)
         {
+            if (run.ToBed)
+            {
+                run.Phase = Phase.Bed;
+                run.PhaseSince = tick;
+                return;
+            }
             Arrive(run, player);
             return;
         }
@@ -856,7 +1145,9 @@ internal sealed class WalkPilot
         {
             run.GoalFor = them;
             run.GoalIsNear = false;
-            if (run.Route.BestSide(them.X, them.Y, straightOnly: false, out int x, out int y) && run.Ground.Grid.IsOpen(x, y))
+            // (Into a bed goes straight on: from its side.)
+            if ((run.ToBed && run.Route.BestSide(them.X, them.Y, straightOnly: true, out int x, out int y) && run.Ground.Grid.IsOpen(x, y))
+                || (run.Route.BestSide(them.X, them.Y, straightOnly: false, out x, out y) && run.Ground.Grid.IsOpen(x, y)))
                 run.Goal = new Point(x, y);
             else if (AcrossACounter(run, place, them, out Point near))
             {
@@ -865,7 +1156,7 @@ internal sealed class WalkPilot
             }
             else
             {
-                Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}" : $"Can't get to {run.Name} from here: something is in the way", reached: false);
+                CantGetNear(run);
                 return;
             }
             run.Path.Clear();
@@ -881,8 +1172,17 @@ internal sealed class WalkPilot
         }
         WalkTo(run, place, player, goal.X, goal.Y, tick, () =>
         {
-            Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}" : $"Can't get to {run.Name} from here: something is in the way", reached: false);
+            CantGetNear(run);
         });
+    }
+
+    private void CantGetNear(Run run)
+    {
+        // At home, with the bed boxed in by furniture: home all the same.
+        if (run.Field is not null)
+            Finish(run, "In the house, but the bed can't be reached", reached: true);
+        else
+            Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}" : $"Can't get to {run.Name} from here: something is in the way", reached: false);
     }
 
     /// <summary>
@@ -1001,7 +1301,7 @@ internal sealed class WalkPilot
             run.StuckFrom = player.Position;
             return;
         }
-        if (tick - run.StuckSince < StuckTicks)
+        if (tick - run.StuckSince < (run.Field is not null && PushingPast(place, player) ? PushPastTicks : StuckTicks))
             return;
 
         // Walking into something the map didn't show (a villager, usually). Keep off the tile ahead for a while and go round.
@@ -1025,6 +1325,14 @@ internal sealed class WalkPilot
         }
     }
 
+    /// <summary>
+    /// Whether it's a villager or a pet the farmer is up against. The game lets the farmer walk through one
+    /// after a second and a half of pushing: the way home waits for that where any other walk goes round,
+    /// since in a corridor there is no round.
+    /// </summary>
+    private static bool PushingPast(GameLocation place, Farmer player) =>
+        place.isCollidingWithCharacter(player.nextPosition(player.FacingDirection)) is NPC npc && !npc.IsMonster;
+
     /*********
     ** Drawing
     *********/
@@ -1032,7 +1340,8 @@ internal sealed class WalkPilot
     public void DrawHud(SpriteBatch batch)
     {
         Run run = runs.Value;
-        if (!run.Active || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
+        // (The way home has a line of its own.)
+        if (!run.Active || run.Field is not null || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
             return;
         string where = run.Spot.Place is null ? "" : $"  ·  {Whereabouts.PlaceName(run.Spot.Place)}{(run.Spot.Guess ? " (by schedule)" : "")}";
         string text = run.Target is not null ? $"Farming  ·  on to {run.Name}  ·  Esc stops" : $"Walking to {run.Name}{where}  ·  Esc stops";

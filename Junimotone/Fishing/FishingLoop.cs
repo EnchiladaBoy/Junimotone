@@ -40,6 +40,9 @@ internal static class FishingLoop
         public GameLocation? Location;
         public Vector2 Position;
 
+        /// <summary>No more casts: this catch is the last (see <see cref="WindUp"/>).</summary>
+        public int NoCastsUntil;
+
         /// <summary>The loop is starting a cast right now (so <see cref="CastStarted"/> knows it isn't the player's).</summary>
         public bool Starting;
     }
@@ -70,6 +73,36 @@ internal static class FishingLoop
             session.Position = who.Position;
         }
         session.Loop.CastStarted(byLoop: session.Starting);
+    }
+
+    /// <summary>Don't cast again after the catch that's on: called every tick for as long as that holds.</summary>
+    public static void NoNewCast() => Sessions.Value.NoCastsUntil = Game1.ticks + 2;
+
+    /// <summary>
+    /// Bring the fishing on this screen to an end, for the way-home safeguard: an empty line is reeled in, a
+    /// fish that's on the hook is landed and put away first, and nothing is cast again. Called every tick
+    /// until the rod is free. Returns whether it still isn't.
+    /// </summary>
+    public static bool WindUp()
+    {
+        Session session = Sessions.Value;
+        NoNewCast();
+        Farmer who = Game1.player;
+        if (who.CurrentTool is not FishingRod rod || !who.UsingTool)
+            return false;
+        bool biting = rod.isNibbling || rod.hit || rod.isReeling || rod.pullingOutOfWater || rod.fishCaught || rod.showingTreasure || rod.treasureCaught;
+        if (Game1.activeClickableMenu is null && who.IsLocalPlayer)
+        {
+            if (rod.isFishing && !biting)
+            {
+                // What a click does with the line out and nothing on it.
+                Vector2 bobber = rod.bobber.Value;
+                rod.DoFunction(who.currentLocation, (int)bobber.X, (int)bobber.Y, 1, who);
+            }
+            else if (rod.fishCaught && !session.Loop.Active)
+                rod.doneHoldingFish(who);
+        }
+        return true;
     }
 
     /// <summary>Forget everything (back at the title screen).</summary>
@@ -132,6 +165,10 @@ internal static class FishingLoop
                 case LoopStep.CloseMenu:
                     end = Close(catchMenu!);
                     break;
+
+                case LoopStep.Cast when Game1.ticks <= session.NoCastsUntil:
+                    Forget(session);
+                    return;
 
                 case LoopStep.Cast:
                     end = Cast(session, who, rod);

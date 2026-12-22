@@ -149,6 +149,8 @@ case('Getting there', 'into a room behind a door inside the house', From='Town<B
     ('it opened the doors inside on the way', count('inside doors opened', 'insideDoors', lambda n: n >= 1)),
     ('in the shop', ends_in('SeedShop')),
 ])
+case('Getting there', 'from the farm\'s side of the backwoods to the mountain, straight on', From='Backwoods<Farm', Target='Linus', Put='Mountain<Backwoods', checks=[
+    ('reached them', reached), ('through the backwoods, not back round by the town', through('Backwoods', 'Mountain'))])
 case('Getting there', 'into the forest from the top of town', From='Town<Mountain', Target='Leah', Put='Forest<Farm', checks=[
     ('it ends beside them', reached),
     ('facing them', facing_them),

@@ -436,13 +436,21 @@ internal sealed class MineScanner
         return roll;
     }
 
+    /// <summary>
+    /// What the game lays across the backwoods, between the farm and the mountain, for anyone who hasn't seen
+    /// something that very rarely shows itself there. It does nothing to who steps on it: it's no reason to stay off
+    /// the road.
+    /// </summary>
+    private const string Harmless = "asdlfkjg";
+
     /// <summary>Whether the farmer can stand on a bare tile, by the game's own collision test (other characters aside).</summary>
-    internal static bool IsOpenGround(GameLocation location, Farmer player, int x, int y)
+    /// <param name="touch">Things a tile may do to whoever steps on it (the map's TouchAction) and still count as open, or null for none.</param>
+    internal static bool IsOpenGround(GameLocation location, Farmer player, int x, int y, HashSet<string>? touch = null)
     {
         var tile = new Rectangle(x * 64 + 1, y * 64 + 1, 62, 62);
         return !location.isCollidingPosition(tile, Game1.viewport, isFarmer: true, 0, glider: false, player, pathfinding: true, projectile: false, ignoreCharacterRequirement: false, skipCollisionEffects: true)
             && location.isCollidingWithWarpOrDoor(tile, player) is null
-            && location.doesTileHaveProperty(x, y, "TouchAction", "Back") is null;
+            && (location.doesTileHaveProperty(x, y, "TouchAction", "Back") is not string does || does == Harmless || touch?.Contains(does.Split(' ')[0]) == true);
     }
 
     /// <summary>A tile on the Buildings layer blocks the way unless the map marks it as passable.</summary>

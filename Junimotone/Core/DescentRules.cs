@@ -31,6 +31,9 @@ public enum LeaveReason
 
     /// <summary>Meal after meal with a monster on the player: damage is coming faster than food mends it.</summary>
     Overwhelmed,
+
+    /// <summary>The way-home safeguard says it's time.</summary>
+    Home,
 }
 
 /// <summary>The limits the player set for a descent.</summary>

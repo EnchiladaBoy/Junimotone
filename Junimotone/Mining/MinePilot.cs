@@ -159,6 +159,7 @@ internal sealed class MinePilot
         public int OutOfReach;
         public int LadderCallsRight, LadderCallsWrong;
         public string Ended = "";
+        public bool ByPlayer;
 
         /// <summary>Reward chests opened, coal carts emptied, and chests left shut because the backpack had no room.</summary>
         public int ChestsOpened, CartsEmptied, ChestsLeft;
@@ -384,6 +385,60 @@ internal sealed class MinePilot
         if (MineActions.FindPickaxe(player) < 0)
             return Refuse("You need a pickaxe in your backpack");
 
+        Begin(run, mine);
+        int weaponSlot = MineActions.FindWeapon(player);
+        string weapon = weaponSlot < 0 ? " (no weapon in your backpack: it can't fight)" : "";
+        Say($"Mine descent started{(run.Clearing ? ", clearing each floor" : "")}{weapon}. {Key()} stops it");
+        // Only the row in front can be held: with the two on different rows the toolbar has to be turned
+        // every time it goes from rock to monster and back.
+        if (weaponSlot >= 0 && weaponSlot / 12 != MineActions.FindPickaxe(player) / 12)
+            Game1.addHUDMessage(new HUDMessage("Tip: with the pickaxe and the weapon on the same row of the backpack it works faster") { noIcon = true });
+        return true;
+    }
+
+    /// <summary>
+    /// Take the farmer out of the mines from the floor they're on, for the way-home safeguard: to the ladder
+    /// up, fighting off and eating as on any descent, and out by it. Works with a descent running or without,
+    /// and without a pickaxe if the way is clear.
+    /// </summary>
+    public bool Leave()
+    {
+        Run run = runs.Value;
+        if (!Context.IsWorldReady || Game1.currentLocation is not MineShaft mine || !PilotInput.Available)
+            return false;
+        if (!run.Active)
+        {
+            if (run.Input.SlotTaken)
+                return false;
+            Begin(run, mine);
+        }
+        if (!run.Leaving)
+        {
+            run.Leaving = true;
+            run.Why = LeaveReason.Home;
+            run.Goal = default;
+            run.Path.Clear();
+        }
+        return true;
+    }
+
+    /// <summary>Whether the player ended this screen's last descent themselves.</summary>
+    public bool EndedByPlayer => runs.Value.Tally.ByPlayer;
+
+    private readonly PerScreen<(MineScanner Scanner, MineRoute Route)> wayOut = new(() => (new MineScanner(), new MineRoute()));
+
+    /// <summary>How far the ladder up is on the floor the farmer is on, in tiles of walking, what has to be broken on the way included; infinity if there's no way to it.</summary>
+    public float TilesToLadderUp(MineShaft mine, Farmer player)
+    {
+        (MineScanner scanner, MineRoute route) = wayOut.Value;
+        scanner.Scan(mine, player, getConfig(), Pickaxe(player), swingCost: 3f, Game1.ticks);
+        Point at = player.TilePoint;
+        route.Build(scanner.Grid, at.X, at.Y);
+        return scanner.LadderUp is Point up && route.BestSide(up.X, up.Y, false, out int x, out int y) ? route.CostTo(x, y) : float.PositiveInfinity;
+    }
+
+    private void Begin(Run run, MineShaft mine)
+    {
         run.Active = true;
         run.Leaving = false;
         run.LastHardMeal = 0;
@@ -419,15 +474,6 @@ internal sealed class MinePilot
         run.Tally = new Tally { StartFloor = ShownFloor(mine), Floor = ShownFloor(mine) };
         run.Input.PlayerSteering = false;
         run.Input.Install();
-
-        int weaponSlot = MineActions.FindWeapon(player);
-        string weapon = weaponSlot < 0 ? " (no weapon in your backpack: it can't fight)" : "";
-        Say($"Mine descent started{(run.Clearing ? ", clearing each floor" : "")}{weapon}. {Key()} stops it");
-        // Only the row in front can be held: with the two on different rows the toolbar has to be turned
-        // every time it goes from rock to monster and back.
-        if (weaponSlot >= 0 && weaponSlot / 12 != MineActions.FindPickaxe(player) / 12)
-            Game1.addHUDMessage(new HUDMessage("Tip: with the pickaxe and the weapon on the same row of the backpack it works faster") { noIcon = true });
-        return true;
     }
 
     /// <summary>Stop this screen's descent, if one is running.</summary>
@@ -457,6 +503,8 @@ internal sealed class MinePilot
     private void Finish(Run run, string message, bool byPlayer = false)
     {
         run.Active = false;
+        // (Esc takes the keys away; a menu that opens by itself doesn't.)
+        run.Tally.ByPlayer = byPlayer || !run.Input.Installed;
         run.Input.Remove();
         // The toolbar goes back to the row it started on: now, or as soon as the game lets it be turned
         // (it won't in the middle of a swing).
@@ -999,6 +1047,7 @@ internal sealed class MinePilot
         LeaveReason.PackFull => "the backpack is full",
         LeaveReason.NoWayDown => "no way down from this floor",
         LeaveReason.Overwhelmed => "monsters are hurting you faster than food can mend",
+        LeaveReason.Home => "it's time to go home",
         _ => "time to go",
     };
 
