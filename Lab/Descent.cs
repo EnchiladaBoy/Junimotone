@@ -57,11 +57,12 @@ internal sealed partial class LabEntry
 
     /// <summary>
     /// A brand-new save plays cutscenes the first time the player walks into the mine entrance and the
-    /// desert cave. A player using the descent has long since seen them, so mark them seen.
+    /// desert cave, and onto the farm with the greenhouse mended. A player using the descent (or going round
+    /// a whole farm) has long since seen them, so mark them seen.
     /// </summary>
     private static void SkipFirstVisitEvents()
     {
-        foreach (string place in new[] { "Mine", "SkullCave", "Mountain", "Desert" })
+        foreach (string place in new[] { "Mine", "SkullCave", "Mountain", "Desert", "Farm", "FarmHouse" })
         {
             try
             {

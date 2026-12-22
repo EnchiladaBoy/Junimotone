@@ -180,4 +180,13 @@ public class PlaceGraphTests
         // Cut off every way through, and there's none.
         Assert.Null(graph.Route("BusStop", 12, 12, "Mountain", cut: (_, second) => second == up));
     }
+
+    [Fact]
+    public void LengthAddsUpTheWalksAndTheChanges()
+    {
+        // 3 tiles to the first way, then 5 from where it lands to the next.
+        var route = new[] { new Way("a", "b", WayKind.Door, 3, 0, 10, 10), new Way("b", "c", WayKind.Step, 15, 12, 0, 0) };
+        Assert.Equal(3 + 5 + 2 * PlaceGraph.ChangeCost, PlaceGraph.Length(route, 0, 0));
+        Assert.Equal(0, PlaceGraph.Length(System.Array.Empty<Way>(), 4, 4));
+    }
 }

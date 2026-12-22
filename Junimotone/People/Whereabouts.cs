@@ -413,7 +413,7 @@ internal static class Whereabouts
             {
                 "Greenhouse" => "The greenhouse",
                 "FarmCave" => "The farm cave",
-                _ => null,
+                _ => location?.ParentBuilding is { } around ? NameOfBuilding(around) : null,
             },
         };
         if (building is not null)
@@ -429,6 +429,13 @@ internal static class Whereabouts
             : Spaced(key);
         Names[name] = result;
         return result;
+    }
+
+    /// <summary>"The Big Barn": what the carpenter calls a building.</summary>
+    private static string NameOfBuilding(StardewValley.Buildings.Building building)
+    {
+        string? name = building.GetData()?.Name is string token ? StardewValley.TokenizableStrings.TokenParser.ParseText(token) : null;
+        return "The " + (string.IsNullOrWhiteSpace(name) ? Spaced(building.buildingType.Value) : name);
     }
 
     private static bool TryFloor(string name, string prefix, out int floor)

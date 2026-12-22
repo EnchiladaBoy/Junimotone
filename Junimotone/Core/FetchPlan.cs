@@ -86,6 +86,55 @@ public sealed class FetchList
     /// <summary>Empty slots in the backpack.</summary>
     public int FreeSlots;
 
+    /// <summary>
+    /// For a run over several places: what each is short of, in the order they'll be come to. The rows here
+    /// are then theirs put together, and how many to take is worked out place by place: what one has taken
+    /// isn't there for the next, and a seed is only counted for soil it would grow in.
+    /// </summary>
+    private readonly List<FetchList> places = new();
+
+    /// <summary>One list out of what several places are short of. (Each has its rows as if it were the only one.)</summary>
+    public static FetchList Together(IReadOnlyList<FetchList> places)
+    {
+        if (places.Count == 1)
+            return places[0];
+        var whole = new FetchList();
+        foreach (FetchList place in places)
+        {
+            whole.places.Add(place);
+            whole.FreeSlots = Math.Max(whole.FreeSlots, place.FreeSlots);
+            whole.FertilizerHeld = Math.Max(whole.FertilizerHeld, place.FertilizerHeld);
+            whole.Soil += place.Soil;
+            whole.TrellisSoil += place.TrellisSoil;
+            whole.SeedsHeld += place.SeedsHeld;
+            whole.Fertilized += place.Fertilized;
+            foreach (FetchRow row in place.Rows)
+            {
+                FetchRow? same = whole.Rows.Find(other => other.Id == row.Id);
+                if (same is null)
+                {
+                    whole.Rows.Add(new FetchRow
+                    {
+                        Id = row.Id, Name = row.Name, Kind = row.Kind, Available = row.Available, Held = row.Held, Need = row.Need,
+                        Raised = row.Raised, Late = row.Late, TurnedDown = row.TurnedDown,
+                    });
+                    continue;
+                }
+                same.Available = Math.Max(same.Available, row.Available);
+                same.Held = Math.Max(same.Held, row.Held);
+                same.Need += row.Need;
+                same.Late &= row.Late;      // (it has time to ripen in one of them)
+                same.TurnedDown |= row.TurnedDown;
+            }
+        }
+        whole.Sort();
+        return whole;
+    }
+
+    /// <summary>The order the rows are shown in: by kind, what may not ripen last, then what there's most of.</summary>
+    public void Sort() => Rows.Sort((a, b) => a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : a.Late != b.Late ? a.Late.CompareTo(b.Late)
+        : a.Available != b.Available ? b.Available.CompareTo(a.Available) : string.Compare(a.Name, b.Name, StringComparison.CurrentCulture));
+
     /// <summary>Whether anything at all would be taken.</summary>
     public bool TakesAnything
     {
@@ -160,7 +209,17 @@ public sealed class FetchList
     }
 
     /// <summary>How many of a kind are still wanted, with what's being taken.</summary>
-    private int Wanting(FetchKind kind) => kind switch
+    private int Wanting(FetchKind kind)
+    {
+        if (places.Count == 0)
+            return WantingHere(kind);
+        int wanting = 0;
+        foreach (FetchList place in places)
+            wanting += Math.Max(0, place.WantingHere(kind));
+        return wanting;
+    }
+
+    private int WantingHere(FetchKind kind) => kind switch
     {
         FetchKind.Seed => Soil - SeedsHeld - Total(FetchKind.Seed),
         FetchKind.Fertilizer => FertilizerNeed() - Total(FetchKind.Fertilizer),
@@ -173,6 +232,11 @@ public sealed class FetchList
     /// <summary>Work out how many of each ticked thing to take.</summary>
     public void Recount()
     {
+        if (places.Count > 0)
+        {
+            RecountPlaces();
+            return;
+        }
         int slots = FreeSlots;
         foreach (FetchKind kind in new[] { FetchKind.Tool, FetchKind.Seed, FetchKind.Fertilizer, FetchKind.Placed })
         {
@@ -215,6 +279,42 @@ public sealed class FetchList
                     break;
             }
         }
+    }
+
+    private void RecountPlaces()
+    {
+        int slots = FreeSlots, fertilizer = FertilizerHeld;
+        foreach (FetchRow row in Rows)
+        {
+            row.Take = 0;
+            row.NoSlot = false;
+        }
+        foreach (FetchList place in places)
+        {
+            place.FreeSlots = slots;
+            place.FertilizerHeld = fertilizer;
+            foreach (FetchRow row in place.Rows)
+            {
+                FetchRow whole = Rows.Find(other => other.Id == row.Id)!;
+                // (One that's in time in the greenhouse and too late outdoors is only taken for the greenhouse.)
+                row.Ticked = whole.Ticked && (!row.Late || whole.Late);
+                row.Available = whole.Available - whole.Take;
+                row.Held = whole.Held + whole.Take;
+            }
+            place.Recount();
+            foreach (FetchRow row in place.Rows)
+            {
+                FetchRow whole = Rows.Find(other => other.Id == row.Id)!;
+                if (row.Take > 0 && (row.Held <= 0 || row.Kind == FetchKind.Tool))
+                    slots--;
+                whole.Take += row.Take;
+                whole.NoSlot |= row.NoSlot;
+            }
+            int planted = Math.Min(place.Soil, place.SeedsHeld + place.Total(FetchKind.Seed));
+            fertilizer = Math.Max(0, fertilizer - Math.Max(0, planted - place.Fertilized));
+        }
+        foreach (FetchRow row in Rows)
+            row.NoSlot &= row.Take == 0;
     }
 
     /// <summary>Share a number out evenly between the ticked kinds; what one is short of goes to the others.</summary>

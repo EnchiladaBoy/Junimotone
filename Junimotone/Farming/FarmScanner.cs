@@ -156,8 +156,14 @@ internal sealed class FarmScanner
     /// <summary>Where things the backpack has room for are lying on the ground (in pixels): the point the game measures a farmer's reach from.</summary>
     public readonly List<Vector2> Drops = new();
 
+    /// <summary>Shut gates on the way (see <see cref="GateKeeper"/>).</summary>
+    public HashSet<Point> Gates => ground.Gates;
+
     private GameLocation? place;
     private List<Point>? water;
+
+    /// <summary>Tiles that do something to a farmer who steps on them: lead out of the place, or (a bed) ask about going to sleep.</summary>
+    private readonly List<Point> steps = new();
 
     /// <summary>Forget what's known about the place.</summary>
     public void Reset()
@@ -206,11 +212,17 @@ internal sealed class FarmScanner
         {
             Reset();
             place = location;
+            FindSteps(location);
         }
 
         // What can be walked on. (The tiles to keep off for now are added at the very end: bare ground is
         // bare whether or not the farmer got stuck beside it.)
         ground.Read(location, player);
+        foreach (Point step in steps)
+        {
+            if (Grid.Inside(step.X, step.Y))
+                Grid[step.X, step.Y] = MineGrid.Closed;
+        }
         int width = Grid.Width, height = Grid.Height;
         HashSet<Point> taken = ground.Taken;
         Plots.Clear();
@@ -439,6 +451,25 @@ internal sealed class FarmScanner
         }
 
         ground.KeepOff(tick);
+    }
+
+    /// <summary>List the tiles the work has to keep off: the ways out, and indoors whatever the map has happen underfoot.</summary>
+    private void FindSteps(GameLocation location)
+    {
+        steps.Clear();
+        foreach (Warp warp in location.warps)
+            steps.Add(new Point(warp.X, warp.Y));
+        if (location.IsOutdoors)
+            return;
+        xTile.Layers.Layer back = location.map.RequireLayer("Back");
+        for (int y = 0; y < back.LayerHeight; y++)
+        {
+            for (int x = 0; x < back.LayerWidth; x++)
+            {
+                if (location.doesTileHaveProperty(x, y, "TouchAction", "Back") is not null)
+                    steps.Add(new Point(x, y));
+            }
+        }
     }
 
     /// <summary>What's to be collected from an object standing on a tile, if anything.</summary>

@@ -60,7 +60,13 @@ internal sealed partial class LabEntry
         AccessTools.Method(FarmPilotType, "Reset")!.Invoke(FarmPilotNow, null);
         Game1.player.team.GetOrCreateGlobalInventory("JunimoChests").Clear();
 
-        foreach (string entry in scenario.Chests)
+        PutChests(place, scenario.Chests);
+    }
+
+    /// <summary>Put chests with things in them down on the plot.</summary>
+    private void PutChests(GameLocation place, IReadOnlyList<string> chests, string prefix = "")
+    {
+        foreach (string entry in chests)
         {
             string[] parts = entry.Split(':', 2);
             string[] at = parts[0].Split(',');
@@ -75,7 +81,7 @@ internal sealed partial class LabEntry
                 string[] what = stack.Split('*');
                 chest.GetItemsForPlayer().Add(ItemRegistry.Create(what[0], what.Length > 1 ? int.Parse(what[1]) : 1));
             }
-            stockedChests[$"{at[0]},{at[1]}"] = chest;
+            stockedChests[$"{prefix}{at[0]},{at[1]}"] = chest;
         }
     }
 

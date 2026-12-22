@@ -16,7 +16,6 @@ namespace JunimotoneLab;
 /// </summary>
 internal sealed partial class LabEntry
 {
-    private readonly Dictionary<string, GameLocation> farmHouses = new();
     private readonly List<(string Name, Character Animal)> farmAnimals = new();
 
     private bool InAnimalHouse => scenario.House.Length > 0;
@@ -24,30 +23,32 @@ internal sealed partial class LabEntry
     /// <summary>The inside of a building of this type, built if there isn't one yet.</summary>
     private GameLocation HouseFor(string type)
     {
-        if (farmHouses.TryGetValue(type, out GameLocation? inside))
-            return Game1.getLocationFromName(inside.NameOrUniqueName) ?? inside;
         Farm farm = Game1.getFarm();
         // (As a farmhand: only the host's game can make the inside of a building, so its lab has put one there.)
         foreach (Building standing in farm.buildings)
         {
             if (standing.buildingType.Value == type && standing.GetIndoors() is { } there)
-                return farmHouses[type] = there;
+            {
+                // The inside a new building has at first is thrown away, and the game goes on finding that one by its name.
+                if (!ReferenceEquals(Game1.getLocationFromName(there.NameOrUniqueName), there))
+                    Game1.flushLocationLookup();
+                return there;
+            }
         }
         Point at = FindGround(farm, 9, 8, diggable: true, last: true);
         ClearGround(farm, at.X, at.Y, 9, 8);
         if (!farm.buildStructure(type, new Vector2(at.X + 1, at.Y + 2), Game1.player, out Building built, magicalConstruction: true, skipSafetyChecks: true))
             throw new InvalidOperationException($"The lab couldn't build a {type}");
         built.daysOfConstructionLeft.Value = 0;
+        built.load();   // (or the game does it at the building's first update, and makes its inside anew)
         farmGround.Clear();
-        inside = built.GetIndoors() ?? throw new InvalidOperationException($"A {type} has no inside");
-        farmHouses[type] = inside;
-        return inside;
+        return built.GetIndoors() ?? throw new InvalidOperationException($"A {type} has no inside");
     }
 
-    /// <summary>Put the scenario's animals where they start: "Kind@x,y" with ":ready" for one with something to milk or shear, ":petted" and ":baby".</summary>
-    private void StockAnimals(GameLocation place)
+    /// <summary>Put animals where they start: "Kind@x,y" with ":ready" for one with something to milk or shear, ":petted" and ":baby".</summary>
+    /// <param name="prefix">What to put before their names in the results.</param>
+    private void StockAnimals(GameLocation place, IReadOnlyList<string> animals, string prefix = "")
     {
-        farmAnimals.Clear();
         foreach (FarmAnimal old in place.animals.Values.ToList())
             place.animals.Remove(old.myID.Value);
         place.characters.RemoveWhere(character => character is Pet);
@@ -69,7 +70,7 @@ internal sealed partial class LabEntry
         }
         if (scenario.Hay >= 0)
             Game1.getFarm().piecesOfHay.Value = scenario.Hay;
-        foreach (string entry in scenario.Animals)
+        foreach (string entry in animals)
         {
             string[] parts = entry.Split('@', 2);
             string[] where = parts[1].Split(':');
@@ -81,7 +82,7 @@ internal sealed partial class LabEntry
                 if (where.Contains("petted"))
                     pet.lastPetDay[Game1.player.UniqueMultiplayerID] = Game1.Date.TotalDays;
                 place.characters.Add(pet);
-                farmAnimals.Add((entry, pet));
+                farmAnimals.Add((prefix + entry, pet));
                 continue;
             }
             var animal = new FarmAnimal(parts[0], Game1.random.NextInt64(1, long.MaxValue), Game1.player.UniqueMultiplayerID);
@@ -97,7 +98,7 @@ internal sealed partial class LabEntry
                 animal.currentLocation = place;
             }
             animal.Position = position;
-            farmAnimals.Add((entry, animal));
+            farmAnimals.Add((prefix + entry, animal));
         }
     }
 
@@ -109,7 +110,7 @@ internal sealed partial class LabEntry
         {
             after[name] = animal switch
             {
-                FarmAnimal farmAnimal => new Dictionary<string, object?> { ["petted"] = farmAnimal.wasPet.Value, ["carries"] = farmAnimal.currentProduce.Value ?? "", ["tile"] = farmAnimal.TilePoint.ToString() },
+                FarmAnimal farmAnimal => new Dictionary<string, object?> { ["petted"] = farmAnimal.wasPet.Value, ["carries"] = farmAnimal.currentProduce.Value ?? "", ["tile"] = farmAnimal.TilePoint.ToString(), ["in"] = string.Join("+", PlacesWith(farmAnimal)) },
                 Pet pet => new Dictionary<string, object?> { ["petted"] = pet.lastPetDay.TryGetValue(Game1.player.UniqueMultiplayerID, out int day) && day == Game1.Date.TotalDays, ["carries"] = "", ["tile"] = pet.TilePoint.ToString() },
                 _ => null,
             };
@@ -117,10 +118,19 @@ internal sealed partial class LabEntry
         return after;
     }
 
-    private void RemoveAnimals(GameLocation place)
+    /// <summary>The places that have an animal in them, by the game's own lists.</summary>
+    private IEnumerable<string> PlacesWith(FarmAnimal animal)
+    {
+        var places = new List<GameLocation> { Game1.getFarm() };
+        places.AddRange(Game1.getFarm().buildings.Select(building => building.GetIndoors()).Where(inside => inside is not null));
+        return places.Where(place => place.animals.ContainsKey(animal.myID.Value)).Select(place => $"{LabelOf(place)}{(ReferenceEquals(place.animals[animal.myID.Value], animal) ? "" : " (another of it)")}");
+    }
+
+    private void RemoveAnimals()
     {
         foreach ((_, Character animal) in farmAnimals)
         {
+            GameLocation place = animal.currentLocation ?? farmPlace!;
             if (animal is FarmAnimal farmAnimal)
                 place.animals.Remove(farmAnimal.myID.Value);
             else if (animal is Pet pet)

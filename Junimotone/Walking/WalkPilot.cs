@@ -87,8 +87,12 @@ internal sealed class WalkPilot
     {
         /// <summary>Every place walked through, the one it started in first.</summary>
         public readonly List<string> Places = new();
-        public int Doors, InsideDoors, Stuck, Replans;
+        public int Doors, InsideDoors, Gates, Stuck, Replans;
         public bool Reached;
+
+        /// <summary>It ended because there's no way there (and not because it was stopped), and what's in the way.</summary>
+        public bool NoWay;
+        public string Why = "";
         public string Ended = "";
 
         /// <summary>What the game said about the last door that wouldn't open.</summary>
@@ -109,6 +113,10 @@ internal sealed class WalkPilot
         public long Player;
         public string Name = "";
 
+        /// <summary>Set when it's a place it's going to and not a person: that place, by the game's name for it. The farm chores do that.</summary>
+        public string? Target;
+
+        public readonly GateKeeper Gates = new();
         public GameLocation? Place;
         public PlaceGraph Graph = new();
         public readonly HashSet<Way> Shut = new();
@@ -189,12 +197,12 @@ internal sealed class WalkPilot
         Run run = runs.Value;
         if (!Context.IsWorldReady || Game1.currentLocation is not { } place)
             return false;
+        if (FarmPilot.ActiveHere)
+            return Refuse("Stop the farm chores first");
         if (run.Active)
             Finish(run, "Walking stopped", reached: false, quiet: true);
         if (MinePilot.ActiveHere)
             return Refuse("Stop the mine descent first");
-        if (FarmPilot.ActiveHere)
-            return Refuse("Stop the farm chores first");
         if (Game1.eventUp || Game1.isFestival())
             return Refuse("Not while something is going on");
         if (Game1.player.isRidingHorse())
@@ -212,10 +220,40 @@ internal sealed class WalkPilot
         if (!ReferenceEquals(spot.Place, place) && graph.Route(place.NameOrUniqueName, at.X, at.Y, spot.Place.NameOrUniqueName) is null)
             return Refuse($"Can't walk to {shownName}: there's no way on foot to {Whereabouts.PlaceName(spot.Place)}");
 
-        run.Active = true;
         run.Villager = villager;
         run.Player = otherPlayer;
-        run.Name = shownName;
+        run.Target = null;
+        SetOff(run, shownName, spot, place, graph);
+        Log?.Invoke($"{graph.Count} ways between places read in {(System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0.0} ms");
+        Say($"Walking to {shownName} ({Whereabouts.PlaceName(spot.Place)}{(spot.Guess ? ", by schedule" : "")}). Esc stops it");
+        return true;
+    }
+
+    /// <summary>
+    /// Set off to a place, for the farm chores: into the greenhouse, out of a barn. It says nothing on
+    /// screen when it ends; <see cref="Report"/> has whether it got there, and if not, why.
+    /// </summary>
+    public bool StartFor(GameLocation target, PlaceGraph graph)
+    {
+        Run run = runs.Value;
+        if (run.Active || !Context.IsWorldReady || Game1.currentLocation is not { } place || Game1.player.isRidingHorse() || !PilotInput.Available || run.Input.SlotTaken)
+            return false;
+        run.Villager = null;
+        run.Player = 0;
+        run.Target = target.NameOrUniqueName;
+        SetOff(run, InASentence(Whereabouts.PlaceName(target)), new Spot(target, null, false, "", null), place, graph);
+        return true;
+    }
+
+    /// <summary>A place's name for the middle of a sentence: "the greenhouse", not "The greenhouse".</summary>
+    internal static string InASentence(string name) =>
+        name.StartsWith("The ", StringComparison.Ordinal) || name.StartsWith("A ", StringComparison.Ordinal) ? char.ToLowerInvariant(name[0]) + name.Substring(1) : name;
+
+    private static void SetOff(Run run, string name, Spot spot, GameLocation place, PlaceGraph graph)
+    {
+        run.Active = true;
+        run.Name = name;
+        run.Gates.Reset();
         run.Place = place;
         run.Graph = graph;
         run.Shut.Clear();
@@ -244,17 +282,13 @@ internal sealed class WalkPilot
         run.Tally.Places.Add(place.NameOrUniqueName);
         run.Input.PlayerSteering = false;
         run.Input.Install();
-
-        Log?.Invoke($"{graph.Count} ways between places read in {(System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0.0} ms");
-        Say($"Walking to {shownName} ({Whereabouts.PlaceName(spot.Place)}{(spot.Guess ? ", by schedule" : "")}). Esc stops it");
-        return true;
     }
 
     /// <summary>Stop this screen's walk, if one is on.</summary>
-    public void Stop(string message = "Walking stopped")
+    public void Stop(string message = "Walking stopped", bool quiet = false)
     {
         if (runs.Value.Active)
-            Finish(runs.Value, message, reached: false);
+            Finish(runs.Value, message, reached: false, quiet);
     }
 
     /// <summary>Stop every screen's walk without a word (back at the title screen, or the day is over).</summary>
@@ -273,13 +307,15 @@ internal sealed class WalkPilot
         return false;
     }
 
-    private void Finish(Run run, string message, bool reached, bool quiet = false)
+    private void Finish(Run run, string message, bool reached, bool quiet = false, bool noWay = false)
     {
         run.Active = false;
         run.Input.Remove();
         run.Tally.Reached = reached;
+        run.Tally.NoWay = noWay;
+        run.Tally.Gates = run.Gates.Opened;
         run.Tally.Ended = message;
-        if (!quiet)
+        if (!quiet && run.Target is null)
             Say(message);
     }
 
@@ -404,14 +440,26 @@ internal sealed class WalkPilot
             Replan(run);
             Log?.Invoke($"now in {place.NameOrUniqueName}");
         }
+        if (run.Target == place.NameOrUniqueName)
+        {
+            Idle(run);
+            Finish(run, $"Reached {run.Name}", reached: true);
+            return;
+        }
         if (!player.CanMove || player.UsingTool || player.isEating || player.freezePause > 0)
         {
             Idle(run);
             return;
         }
+        if (run.Phase == Phase.Walk && run.Gates.ShutBehind(place, player))
+        {
+            Idle(run);
+            run.Dirty = true;
+            return;
+        }
 
         // Where are they now?
-        if (tick - run.LookedAt >= LookEvery)
+        if (run.Target is null && tick - run.LookedAt >= LookEvery)
         {
             run.LookedAt = tick;
             Spot spot = Whereabouts.Locate(run.Villager, run.Player);
@@ -615,9 +663,11 @@ internal sealed class WalkPilot
                 // Why not: a door said so; or something stands in the way in a place on the route (a new farm's
                 // rocks and trees can wall a cabin in); or there never was a way on foot (the desert, the island).
                 string placeName = Whereabouts.PlaceName(target);
+                run.Tally.Why = run.Tally.Shut.Length > 0 ? run.Tally.Shut
+                    : run.BlockedIn is string wall ? $"the way is blocked in {InASentence(Whereabouts.PlaceName(wall))}" : "there's no way there on foot";
                 Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}"
                     : run.BlockedIn is string blocked ? $"Can't walk to {run.Name}: the way is blocked in {Whereabouts.PlaceName(blocked)}"
-                    : $"Can't walk to {run.Name}: there's no way on foot to {placeName} from here", reached: false);
+                    : $"Can't walk to {run.Name}: there's no way on foot to {placeName} from here", reached: false, noWay: true);
                 return;
             }
 
@@ -646,7 +696,7 @@ internal sealed class WalkPilot
                     if (way.To == next)
                         run.Shut.Add(way);
                 }
-                run.BlockedIn = here;
+                run.BlockedIn ??= here;
                 run.Tally.Replans++;
                 Log?.Invoke($"no way to {next} can be reached from {at}");
                 return;
@@ -703,7 +753,7 @@ internal sealed class WalkPilot
                     continue;
                 // Not that way out, then; and the others to the same place are asked about now, since an
                 // edge of a map is a row of ways side by side that are nearly always all in reach or all out of it.
-                run.BlockedIn = route[i].To;
+                run.BlockedIn ??= route[i].To;   // (the first is on the shortest way: the rest are detours)
                 int cut = 0;
                 foreach (Way other in run.Graph.From(route[i].To))
                 {
@@ -906,6 +956,17 @@ internal sealed class WalkPilot
                 Idle(run);
                 if (!MineActions.CanAct(player))
                     return;
+                if (run.Ground.Gates.Contains(new Point(doorX, doorY)))
+                {
+                    // (One that won't move is a fence like the rest of it.)
+                    if (!run.Gates.Open(place, player, new Point(doorX, doorY)))
+                    {
+                        run.Ground.Avoid(new Point(doorX, doorY), int.MaxValue);
+                        run.Path.Clear();
+                    }
+                    run.Dirty = true;
+                    return;
+                }
                 run.Phase = Phase.Inside;
                 run.PhaseSince = tick;
                 run.Door = new Point(doorX, doorY);
@@ -974,7 +1035,7 @@ internal sealed class WalkPilot
         if (!run.Active || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
             return;
         string where = run.Spot.Place is null ? "" : $"  ·  {Whereabouts.PlaceName(run.Spot.Place)}{(run.Spot.Guess ? " (by schedule)" : "")}";
-        string text = $"Walking to {run.Name}{where}  ·  Esc stops";
+        string text = run.Target is not null ? $"Farming  ·  on to {run.Name}  ·  Esc stops" : $"Walking to {run.Name}{where}  ·  Esc stops";
         SpriteFont font = Game1.smallFont;
         Vector2 size = font.MeasureString(text);
         const int edge = 24, clock = 316;

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Junimotone.Core;
 using StardewValley;
 using StardewValley.Buildings;
+using StardewValley.Extensions;
 using StardewValley.Locations;
 
 namespace Junimotone.Walking;
@@ -50,12 +52,37 @@ internal static class PlaceMap
             if (Name(warp.TargetName) is string to)
                 graph.Add(new Way(from, to, WayKind.Step, warp.X, warp.Y, warp.TargetX, warp.TargetY));
         }
+        foreach (Warp warp in StairsDown(location))
+        {
+            if (Name(warp.TargetName) is string to)
+                graph.Add(new Way(from, to, WayKind.Step, warp.X, warp.Y, warp.TargetX, warp.TargetY));
+        }
         foreach (Point door in location.doors.Keys)
             AddDoor(graph, location, from, door, player);
         foreach (Building building in location.buildings)
         {
             if (building.HasIndoors())
                 AddDoor(graph, location, from, building.getPointForHumanDoor(), player);
+        }
+    }
+
+    /// <summary>
+    /// The stairs from a farmhouse or a cabin to the cellar under it. They aren't among the place's warps: the
+    /// map has it happen on the tile ("Warp Cellar 3 2"), for whoever steps there.
+    /// </summary>
+    public static IEnumerable<Warp> StairsDown(GameLocation location)
+    {
+        if (location is not FarmHouse { upgradeLevel: >= 3 })
+            yield break;
+        xTile.Layers.Layer back = location.map.RequireLayer("Back");
+        for (int y = 0; y < back.LayerHeight; y++)
+        {
+            for (int x = 0; x < back.LayerWidth; x++)
+            {
+                string[] action = location.GetTilePropertySplitBySpaces("TouchAction", "Back", x, y);
+                if (action.Length >= 4 && action[0] == "Warp" && action[1].StartsWith("Cellar") && int.TryParse(action[2], out int toX) && int.TryParse(action[3], out int toY))
+                    yield return new Warp(x, y, action[1], toX, toY, flipFarmer: false);
+            }
         }
     }
 

@@ -5,6 +5,7 @@ using Junimotone.Core;
 using Junimotone.Mining;
 using StardewValley;
 using StardewValley.Extensions;
+using StardewValley.Objects;
 using StardewValley.TerrainFeatures;
 using xTile.Layers;
 
@@ -12,9 +13,9 @@ namespace Junimotone.Walking;
 
 /// <summary>
 /// Reads a place above ground into a grid of what can be walked on: not through the things that stand on
-/// tiles (chests, fences, rocks, trees, stumps, bushes), and not through walls, water, buildings or
-/// furniture, which are asked of the game's own collision test once per tile and remembered. The farm
-/// chores and the walk to a person both go by it.
+/// tiles (chests, fences, rocks, trees, stumps, bushes; a shut gate at a price), and not through walls,
+/// water, buildings or furniture, which are asked of the game's own collision test once per tile and
+/// remembered. The farm chores and the walk to a person both go by it.
 /// </summary>
 internal sealed class GroundScanner
 {
@@ -22,6 +23,9 @@ internal sealed class GroundScanner
 
     /// <summary>Tiles with something standing or growing on them, walkable or not.</summary>
     public readonly HashSet<Point> Taken = new();
+
+    /// <summary>Shut gates: the way can go through one, once <see cref="GateKeeper"/> has opened it.</summary>
+    public readonly HashSet<Point> Gates = new();
 
     private GameLocation? place;
     private sbyte[] ground = Array.Empty<sbyte>();   // 0 = not asked yet, 1 = open, -1 = closed
@@ -59,6 +63,7 @@ internal sealed class GroundScanner
 
         Grid.Reset(width, height);
         Taken.Clear();
+        Gates.Clear();
 
         // What stands on the tiles.
         foreach (KeyValuePair<Vector2, StardewValley.Object> pair in location.objects.Pairs)
@@ -67,7 +72,12 @@ internal sealed class GroundScanner
             if (!Grid.Inside(tile.X, tile.Y))
                 continue;
             Taken.Add(tile);
-            if (!pair.Value.isPassable())
+            if (GateKeeper.IsShut(pair.Value))
+            {
+                Gates.Add(tile);
+                Grid[tile.X, tile.Y] = GateKeeper.Work;
+            }
+            else if (!pair.Value.isPassable())
                 Grid[tile.X, tile.Y] = MineGrid.Closed;
         }
         foreach (KeyValuePair<Vector2, TerrainFeature> pair in location.terrainFeatures.Pairs)
@@ -99,6 +109,23 @@ internal sealed class GroundScanner
             {
                 for (int y = box.Top / 64; y <= (box.Bottom - 1) / 64; y++)
                     Close(x, y);
+            }
+        }
+
+        // The stairs down to the cellar take whoever steps on them: they're walked into on purpose or not at all.
+        foreach (Warp stairs in PlaceMap.StairsDown(location))
+            Close(stairs.X, stairs.Y);
+
+        // Beds: the tile one is slept on asks whether to go to sleep.
+        foreach (Furniture furniture in location.furniture)
+        {
+            if (furniture is not BedFurniture bed)
+                continue;
+            int left = (int)bed.TileLocation.X, row = (int)bed.TileLocation.Y + 1;
+            for (int x = left; x < left + bed.getTilesWide(); x++)
+            {
+                if (Grid.Inside(x, row) && location.doesTileHaveProperty(x, row, "TouchAction", "Back") == "Sleep")
+                    Grid[x, row] = MineGrid.Closed;
             }
         }
 

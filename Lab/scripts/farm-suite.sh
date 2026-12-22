@@ -37,4 +37,4 @@ else
   "$S/lab/go.sh" "$PLAN" "${FARM_SUITE_SECONDS:-3000}" "$S/lab/out/$NAME.log"
 fi
 grep -E 'ERROR|rror\]' "$S/lab/out/$NAME.log" | grep -v -i 'steam' | head -20
-python3 "$HERE/farmsuite.py" check "${ONLY[@]}" "${PART[@]}" "${PAD[@]}" "$NAME"
+python3 "$HERE/farmsuite.py" check "${ONLY[@]}" "${PART[@]}" "${PAD[@]}" "${JOIN[@]}" "$NAME"

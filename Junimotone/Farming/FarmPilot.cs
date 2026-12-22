@@ -74,6 +74,9 @@ internal sealed partial class FarmPilot
     /// </summary>
     private const int SettleTicks = 20;
 
+    /// <summary>How long it takes over stepping out of a gate so that it can be shut (ticks).</summary>
+    private const int GateWait = 120;
+
     /// <summary>How long one of the game's message boxes stays up before it's clicked away (ticks).</summary>
     private const int MessageWait = 90;
 
@@ -87,7 +90,10 @@ internal sealed partial class FarmPilot
     {
         public int Watered, Harvested, Planted, Fertilized, Tilled, Cleared, Refills, FoodEaten;
         public int Sprinklers, Scarecrows, Emptied, Gathered, Shaken, Dug, Fed, Petted, Milked;
-        public int Fetched, Stuck, RowTurns, OutOfReach, GaveUp, Rounds, Stops, PlannedWalk;
+        public int Fetched, Stuck, RowTurns, OutOfReach, GaveUp, Rounds, Stops, PlannedWalk, Gates;
+
+        /// <summary>The places it worked in, in order.</summary>
+        public readonly List<string> Places = new();
 
         /// <summary>Why it ended, and what it said on the way.</summary>
         public string Ended = "";
@@ -105,9 +111,42 @@ internal sealed partial class FarmPilot
         public GameLocation? Place;
         public string PlaceName = "";
 
+        /// <summary>Whether it goes round the whole farm, or only does the place it was started in.</summary>
+        public bool Touring;
+
+        /// <summary>The place it's walking to, while <see cref="Junimotone.Walking.WalkPilot"/> has the farmer.</summary>
+        public GameLocation? GoingTo;
+        public PlaceGraph? Ways;
+
+        /// <summary>How often each place has been done (or looked into, and found to need nothing), and the ones that couldn't be got to.</summary>
+        public readonly Dictionary<string, int> Visits = new();
+        public readonly HashSet<string> Blocked = new();
+
+        /// <summary>What each place leaves to be said at the end; <see cref="Booked"/> once this one's is written down.</summary>
+        public readonly Dictionary<string, int> OutOfReach = new();
+        public readonly Dictionary<string, Dictionary<string, int>> Kept = new();
+        public readonly List<GameLocation> FieldPlaces = new();
+        public bool Booked;
+
+        /// <summary>Whether any place it goes to has a field marked; and whether seeds, or sprinklers and scarecrows, would have needed one.</summary>
+        public bool AnyFields;
+        public GameLocation? SeedsWantField;
+        public string ThingsWantField = "";
+
+        /// <summary>The can has been filled for a place that has no water.</summary>
+        public bool ToppedUp;
+
+        public readonly Junimotone.Walking.GateKeeper Gates = new();
+
+        /// <summary>Since when it has been stepping out of a gate at the end, to shut it.</summary>
+        public int GateSince;
+
         public FieldPlan? Plan;
         public int StationIndex;
         public int ActedThisRound;
+
+        /// <summary>How many trips have been planned in this place.</summary>
+        public int Round;
 
         /// <summary>
         /// The marked fields that are being cleared and dug. A field with something in it that the player's
@@ -180,8 +219,9 @@ internal sealed partial class FarmPilot
         /// <summary>The question about the chests, while it's up.</summary>
         public FetchMenu? Ask;
 
-        /// <summary>What the question had ticked when it came up.</summary>
+        /// <summary>What the question had ticked when it came up, and the chests in other places it counted on.</summary>
         public readonly HashSet<string> Suggested = new();
+        public readonly List<ChestHere> Elsewhere = new();
 
         /// <summary>The round of the chests, while it's being made.</summary>
         public Errand? Errand;
@@ -277,50 +317,33 @@ internal sealed partial class FarmPilot
             return Refuse("This version of the game doesn't let the mod walk for you");
 
         run.Active = true;
-        run.Place = place;
-        run.PlaceName = FieldMarker.NameOf(place);
-        run.Plan = null;
-        run.StationIndex = 0;
-        run.ActedThisRound = 0;
-        run.TillSet.Clear();
-        run.Seeds.Clear();
-        run.Placings.Clear();
-        run.WillSprinkle.Clear();
-        run.PutDown.Clear();
-        run.Feed.Clear();
-        run.Chasing = run.Tending = null;
-        run.TendTries = 0;
+        run.Tally = new Tally();
+        run.GoingTo = null;
+        run.Ways = null;
+        run.Visits.Clear();
+        run.Blocked.Clear();
+        run.OutOfReach.Clear();
+        run.Kept.Clear();
+        run.FieldPlaces.Clear();
+        run.SeedsWantField = null;
+        run.ThingsWantField = "";
+        run.ToppedUp = false;
+        run.Touring = false;
+        run.AnyFields = FieldsIn(place).Count > 0;
+        if (clearOnly is null && getConfig().Farming.WholeFarm && IsOwnGround(place) && PlacesOf(place, Game1.player) is var farm && IsOneOf(farm, place))
+        {
+            run.Touring = true;
+            run.AnyFields = farm.Exists(other => FieldsIn(other).Count > 0);
+        }
         run.AnimalsLeft.Clear();
-        run.Tried.Clear();
-        run.Failed.Clear();
-        run.Unreached.Clear();
-        run.LastJob = Job.None;
-        run.Refilling = false;
-        run.NoWater = false;
         run.Leaving = null;
-        run.YieldUntil = 0;
         run.MessageSince = 0;
-        run.LastScan = int.MinValue / 2;
-        run.StuckSince = 0;
-        run.WaitSince = 0;
-        run.StuckAtStation = 0;
-        run.SettleSince = 0;
-        run.Settled = false;
-        run.Health = Game1.player.health;
-        run.Dirty = true;
-        run.Path.Clear();
         if (run.RestoreUntil == 0)
             run.RowsTurned = 0;
         run.RestoreUntil = 0;
         run.TurnsAtStart = MineActions.Turns;
         run.Hands.Reset();
-        run.FoodsListedAt = int.MinValue / 2;
         run.Said.Clear();
-        run.Touched.Clear();
-        run.DropsLeft.Clear();
-        run.Fetching = null;
-        run.ShuffleSince = 0;
-        run.Fields.Clear();
         run.ClearOnly = clearOnly;
         run.ClearArea = clearOnly is TileRect only ? new[] { only } : Array.Empty<TileRect>();
         run.Left.Clear();
@@ -333,13 +356,59 @@ internal sealed partial class FarmPilot
             if (item is StardewValley.Object { bigCraftable.Value: false } seed && seed.Category == StardewValley.Object.SeedsCategory)
                 run.SeedKinds.Add(seed.ItemId);
         }
-        run.Scanner.Reset();
-        run.Tally = new Tally();
+        SettleIn(run, place);
         run.Input.PlayerSteering = false;
         run.Input.Install();
 
         Say($"{(clearOnly is null ? "Farming" : "Clearing")} started. {Key()} stops it");
         return true;
+    }
+
+    /// <summary>Start afresh on the place the farmer is in: nothing is known about it yet.</summary>
+    private static void SettleIn(Run run, GameLocation place)
+    {
+        run.Place = place;
+        run.PlaceName = FieldMarker.NameOf(place);
+        if (!run.Tally.Places.Contains(run.PlaceName))
+            run.Tally.Places.Add(run.PlaceName);
+        run.Booked = false;
+        run.Gates.Reset();
+        run.GateSince = 0;
+        run.Round = 0;
+        run.Plan = null;
+        run.StationIndex = 0;
+        run.ActedThisRound = 0;
+        run.TillSet.Clear();
+        run.Seeds.Clear();
+        run.Placings.Clear();
+        run.WillSprinkle.Clear();
+        run.PutDown.Clear();
+        run.Feed.Clear();
+        run.Chasing = run.Tending = null;
+        run.TendTries = 0;
+        run.Tried.Clear();
+        run.Failed.Clear();
+        run.Unreached.Clear();
+        run.LastJob = Job.None;
+        run.Refilling = false;
+        run.NoWater = false;
+        run.YieldUntil = 0;
+        run.LastScan = int.MinValue / 2;
+        run.StuckSince = 0;
+        run.WaitSince = 0;
+        run.StuckAtStation = 0;
+        run.SettleSince = 0;
+        run.Settled = false;
+        run.Health = Game1.player.health;
+        run.Dirty = true;
+        run.Path.Clear();
+        run.FoodsListedAt = int.MinValue / 2;
+        run.Touched.Clear();
+        run.DropsLeft.Clear();
+        run.Fetching = null;
+        run.ShuffleSince = 0;
+        run.Fields.Clear();
+        run.Scanner.Reset();
     }
 
     /// <summary>Stop this screen's chores, if they're running.</summary>
@@ -371,6 +440,12 @@ internal sealed partial class FarmPilot
     {
         run.Active = false;
         run.Input.Remove();
+        if (run.GoingTo is not null)
+        {
+            run.GoingTo = null;
+            Junimotone.Walking.WalkPilot.Instance?.Stop(quiet: true);
+        }
+        CloseBooks(run);
         // (The question about the chests goes with the run it was for. A chest it has open is left to the player.)
         if (run.Ask is not null && ReferenceEquals(Game1.activeClickableMenu, run.Ask))
             Game1.exitActiveMenu();
@@ -379,11 +454,14 @@ internal sealed partial class FarmPilot
             EndErrand(run, run.Errand, cutShort: true);
         run.RestoreUntil = Context.IsWorldReady && !MineActions.RestoreRows(Game1.player, ref run.RowsTurned) ? Game1.ticks + RestoreWait : 0;
         bool clearing = run.ClearOnly is not null;
+        if (done && run.Tally.Places.Count > 1)
+            message += $" in {run.Tally.Places.Count} places";
         if (clearing && message.StartsWith("Farming", StringComparison.Ordinal))
             message = "Clearing" + message.Substring("Farming".Length);
         Tally t = run.Tally;
         t.RowTurns = MineActions.Turns - run.TurnsAtStart;
-        t.OutOfReach = run.Unreached.Count;
+        t.OutOfReach = run.OutOfReach.Values.Sum();
+        t.Gates += run.Gates.Opened;
 
         // What it did.
         var did = new List<string>();
@@ -409,15 +487,11 @@ internal sealed partial class FarmPilot
         string summary = did.Count > 0 ? $"{message}: {string.Join(", ", did)}" : done ? $"{message}: nothing needed doing" : message;
 
         // What it left, and why.
-        if (done && run.Place is not null)
+        if (done)
         {
             var kept = new Dictionary<string, int>();
-            foreach (KeyValuePair<Point, string> pair in run.Scanner.Kept)
-            {
-                // (Not what it has just put there itself.)
-                if (!run.PutDown.Contains(pair.Key))
-                    kept[pair.Value] = kept.GetValueOrDefault(pair.Value) + 1;
-            }
+            foreach (KeyValuePair<string, int> pair in run.Kept.Values.SelectMany(place => place))
+                kept[pair.Key] = kept.GetValueOrDefault(pair.Key) + pair.Value;
             if (kept.Count > 0)
                 t.Notes.Add($"left alone in the {(clearing ? "area" : "fields")}: " + string.Join(", ", kept.Select(pair => pair.Value > 1 ? $"{pair.Value} x {pair.Key}" : pair.Key)));
         }
@@ -428,14 +502,31 @@ internal sealed partial class FarmPilot
                 left.Add(new LeftItem(pair.Key.Name, pair.Value.Count, pair.Key.Tool.ToString().ToLowerInvariant(), LevelName(pair.Key.Level)));
             t.Notes.Add(LeftBehind.Describe(left));
         }
-        if (t.OutOfReach > 0)
-            t.Notes.Add(t.OutOfReach == 1 ? "1 tile couldn't be reached" : $"{t.OutOfReach} tiles couldn't be reached");
-        if (done && !clearing && run.Place is not null && getConfig().Farming.Plant && run.Fields.Count > 0)
+        foreach (KeyValuePair<string, int> pair in run.OutOfReach)
         {
-            int left = SeedsHeld(run, Game1.player, run.Place).Sum(seed => seed.Count);
-            if (left > 0)
+            // (Where, if there's any doubt.)
+            string where = t.Places.Count == 1 && t.Places[0] == pair.Key ? "" : $" in {Junimotone.Walking.WalkPilot.InASentence(Junimotone.People.Whereabouts.PlaceName(pair.Key))}";
+            if (pair.Value > 0)
+                t.Notes.Add(pair.Value == 1 ? $"1 tile couldn't be reached{where}" : $"{pair.Value} tiles couldn't be reached{where}");
+        }
+        if (!clearing && run.Place is not null && getConfig().Farming.Plant && (run.SeedsWantField is not null || (done && run.FieldPlaces.Count > 0)))
+        {
+            // The seeds that would grow in one of those places and are still in the backpack.
+            var held = new Dictionary<string, int>();
+            foreach (GameLocation place in run.SeedsWantField is { } bare ? new List<GameLocation> { bare } : run.FieldPlaces)
+            {
+                foreach (SeedStock seed in SeedsHeld(run, Game1.player, place))
+                    held[seed.Id] = seed.Count;
+            }
+            int left = held.Values.Sum();
+            if (left > 0 && run.SeedsWantField is not null)
+                t.Notes.Add("seeds left over: mark a field (Farming tab) to have new ground dug for them");
+            else if (left > 0)
                 t.Notes.Add(left == 1 ? "1 seed left over: no more ground for it in the fields" : $"{left} seeds left over: no more ground for them in the fields");
         }
+
+        if (run.ThingsWantField.Length > 0)
+            t.Notes.Add($"mark a field (Farming tab) to have the {run.ThingsWantField} you carry put down");
 
         t.Ended = summary;
         Say(summary);
@@ -492,6 +583,11 @@ internal sealed partial class FarmPilot
         FarmingSettings settings = getConfig().Farming;
         int tick = Game1.ticks;
 
+        if (run.GoingTo is not null)
+        {
+            Travel(run);
+            return;
+        }
         if (!ReferenceEquals(Game1.currentLocation, run.Place))
         {
             Idle(run);
@@ -623,8 +719,16 @@ internal sealed partial class FarmPilot
             return;
         }
 
+        // Out of a gate it opened: shut it again.
+        if (run.Gates.ShutBehind(place, player))
+        {
+            Idle(run);
+            run.Dirty = true;
+            return;
+        }
+
         // Look at the place, and see what the last thing done came to.
-        IReadOnlyList<TileRect> fields = run.ClearOnly is not null ? run.ClearArea : FieldMarker.Instance?.Marks.In(run.PlaceName) ?? Array.Empty<TileRect>();
+        IReadOnlyList<TileRect> fields = run.ClearOnly is not null ? run.ClearArea : FieldsIn(place);
         if (run.Dirty || tick - run.LastScan >= ScanEvery)
         {
             run.Scanner.Scan(place, player, fields, tick, Wanted(run, settings, place));
@@ -667,19 +771,39 @@ internal sealed partial class FarmPilot
 
         if (run.Plan is null)
         {
-            if (run.Tally.Rounds >= MaxRounds || !MakePlan(run, place, player, settings, fields))
+            if (run.Round >= MaxRounds || !MakePlan(run, place, player, player.TilePoint, settings, fields))
             {
                 if (TendAnimals(run, place, player, settings, tick))
                     return;
                 // Nothing more to do but fetch what the work dropped: scythed crops, and wood, stone and fibre.
                 if (Fetch(run, player, tick))
                     return;
+                if (StepOutOfGate(run, place, player, tick))
+                    return;
                 Idle(run);
-                Finish(run, "Farming done", done: true);
+                if (!GoOn(run, place, player, settings))
+                    Finish(run, "Farming done", done: true);
                 return;
             }
         }
         Work(run, place, player, settings, tick);
+    }
+
+    /// <summary>The work here is done, but the farmer is still standing half in a gate that's to be shut: step clear of it. False once there's no need.</summary>
+    private bool StepOutOfGate(Run run, GameLocation place, Farmer player, int tick)
+    {
+        if (run.Gates.InTheWayOf(place, player) is not Point gate)
+            return false;
+        if (run.GateSince == 0)
+            run.GateSince = tick;
+        if (tick - run.GateSince > GateWait)
+            return false;
+        Point to = player.TilePoint;
+        if (to == gate && !run.Route.BestSide(gate.X, gate.Y, straightOnly: true, out to.X, out to.Y))
+            return false;
+        run.Dirty = true;
+        WalkTo(run, player, to.X, to.Y, tick, () => run.GateSince = tick - GateWait);
+        return true;
     }
 
     /// <summary>Hold no movement keys (the pilot stays in the game's input slot, to notice the player steering).</summary>
@@ -845,13 +969,14 @@ internal sealed partial class FarmPilot
         plot.Ripe && settings.Harvest && !(plot.Flower && settings.LeaveFlowers) && (!plot.ByScythe || ToolOf(player, FarmTool.Scythe) is not null);
 
     /// <summary>Work out the trip: what's to do, where to stand for it, in what order. False if there's nothing to do.</summary>
-    private bool MakePlan(Run run, GameLocation place, Farmer player, FarmingSettings settings, IReadOnlyList<TileRect> fields)
+    /// <param name="at">Where it starts from.</param>
+    private bool MakePlan(Run run, GameLocation place, Farmer player, Point at, FarmingSettings settings, IReadOnlyList<TileRect> fields)
     {
         FarmScanner scan = run.Scanner;
         MineRoute route = run.Route;
-        Point at = player.TilePoint;
-        if (run.Tally.Rounds > 0 && run.ActedThisRound == 0)
+        if (run.Round > 0 && run.ActedThisRound == 0)
             return false;   // the last trip changed nothing: going round again won't either
+        run.Round++;
         run.Tally.Rounds++;
         run.ActedThisRound = 0;
         // What's out of reach is worked out afresh: clearing opens ways to what was shut in before.
@@ -966,8 +1091,8 @@ internal sealed partial class FarmPilot
             var sprinklers = new List<SprinklerStock>();
             var scarecrows = new List<ScarecrowStock>();
             CountStock(player.Items, settings, place, sprinklers, scarecrows);
-            if (sprinklers.Count + scarecrows.Count > 0 && fields.Count == 0)
-                Note(run, $"mark a field (Farming tab) to have the {(sprinklers.Count > 0 ? "sprinklers" : "scarecrows")} you carry put down");
+            if (sprinklers.Count + scarecrows.Count > 0 && !run.AnyFields)
+                run.ThingsWantField = sprinklers.Count > 0 ? "sprinklers" : "scarecrows";
             foreach (Placing spot in Lay(run, place, player, settings, run.Fields, sprinklers, scarecrows, obstacle => Breaker(player, obstacle) is not null, run.WillSprinkle))
             {
                 var tile = new Point(spot.X, spot.Y);
@@ -987,12 +1112,20 @@ internal sealed partial class FarmPilot
         // New ground, for the seeds that are left over: only in the marked fields.
         run.TillSet.Clear();
         int leftOver = seeds - toPlant.Count;
+        // (On the way round the farm, a field somewhere else may be waiting for them; and nobody wants one in a barn.)
+        bool couldHaveField = !run.AnyFields && (!run.Touring || place.IsOutdoors || place.IsGreenhouse);
         if (settings.Till && settings.Plant && leftOver > 0)
         {
             if (hoe is null)
-                Note(run, "no hoe in the backpack: no new ground was dug");
+            {
+                if (fields.Count > 0 || couldHaveField)
+                    Note(run, "no hoe in the backpack: no new ground was dug");
+            }
             else if (fields.Count == 0)
-                Note(run, "seeds left over: mark a field (Farming tab) to have new ground dug for them");
+            {
+                if (couldHaveField)
+                    run.SeedsWantField ??= place;
+            }
             else if (run.Fields.Count > 0)
             {
                 bool CanTill(int x, int y)
@@ -1027,7 +1160,7 @@ internal sealed partial class FarmPilot
             work.Add(new WorkTile(tile.X, tile.Y, FromBeside: trellis));
 
         // A spot can be on something that's cleared on the way to it.
-        FieldPlan plan = FieldPlan.Make(work, (x, y) => !scan.Grid.IsClosed(x, y) && route.CanReach(x, y), at.X, at.Y,
+        FieldPlan plan = FieldPlan.Make(work, (x, y) => !scan.Grid.IsClosed(x, y) && route.CanReach(x, y) && !scan.Gates.Contains(new Point(x, y)), at.X, at.Y,
             clearedOnArrival: (x, y) => !scan.Grid.IsOpen(x, y));
         foreach ((int x, int y) in plan.OutOfReach)
             run.Unreached.Add(new Point(x, y));
@@ -1053,7 +1186,7 @@ internal sealed partial class FarmPilot
         run.Path.Clear();
         run.Tally.Stops += plan.Stations.Count;
         run.Tally.PlannedWalk += (int)plan.Walk;
-        Log?.Invoke($"round {run.Tally.Rounds}: {work.Count} tiles of work from {plan.Stations.Count} spots, {plan.Walk:0} tiles of walking; {run.TillSet.Count} to dig, {run.Seeds.Count} to plant, {plan.OutOfReach.Count} out of reach");
+        Log?.Invoke($"{run.PlaceName}, round {run.Round}: {work.Count} tiles of work from {plan.Stations.Count} spots, {plan.Walk:0} tiles of walking; {run.TillSet.Count} to dig, {run.Seeds.Count} to plant, {plan.OutOfReach.Count} out of reach");
         return true;
     }
 
@@ -1660,7 +1793,8 @@ internal sealed partial class FarmPilot
     ** Water
     *********/
     /// <summary>The can is empty: find the nearest water that can be walked up to. False if there's none.</summary>
-    private bool BeginRefill(Run run, GameLocation place)
+    /// <param name="justInCase">Nothing here is waiting for it: it's for a place still to come.</param>
+    private bool BeginRefill(Run run, GameLocation place, bool justInCase = false)
     {
         float best = float.PositiveInfinity;
         foreach (Point water in run.Scanner.Water(place))
@@ -1681,6 +1815,8 @@ internal sealed partial class FarmPilot
         }
         if (float.IsInfinity(best))
         {
+            if (justInCase)
+                return false;
             run.NoWater = true;
             Note(run, "no water in reach to fill the can: the rest wasn't watered");
             Log?.Invoke("no water in reach");
@@ -1688,7 +1824,7 @@ internal sealed partial class FarmPilot
         }
         run.Refilling = true;
         run.Path.Clear();
-        Log?.Invoke($"the can is empty: to the water at {run.RefillAt}, standing at {run.RefillStand} ({best:0} tiles away)");
+        Log?.Invoke($"{(justInCase ? "filling the can for a place with no water" : "the can is empty")}: to the water at {run.RefillAt}, standing at {run.RefillStand} ({best:0} tiles away)");
         return true;
     }
 
@@ -1814,6 +1950,20 @@ internal sealed partial class FarmPilot
     {
         var tile = new Point(next.X, next.Y);
         MineGrid grid = run.Scanner.Grid;
+        if (run.Scanner.Gates.Contains(tile))
+        {
+            if (!MineActions.CanAct(player))
+                return;
+            Log?.Invoke($"opening the gate at {tile} from {player.TilePoint}");
+            // (One that won't move is a fence like the rest of it.)
+            if (!run.Gates.Open(run.Place!, player, tile))
+            {
+                run.Scanner.Avoid(tile, int.MaxValue);
+                run.Path.Clear();
+            }
+            run.Dirty = true;
+            return;
+        }
         // Gone, given up on, or not what the way was planned through: plan the way again.
         if (run.Leaving is not null || grid.IsOpen(tile.X, tile.Y) || grid.IsClosed(tile.X, tile.Y)
             || !run.Scanner.Obstacles.TryGetValue(tile, out Obstacle? obstacle))

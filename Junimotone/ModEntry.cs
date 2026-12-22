@@ -195,17 +195,18 @@ internal sealed class ModEntry : Mod
         if (config.MineKey.JustPressed() && (menu is null || MinePilot.ActiveHere))
         {
             // One of the three at a time: they'd fight over the movement keys.
-            if (WalkPilot.ActiveHere)
-                walkPilot.Stop();
-            else if (FarmPilot.ActiveHere)
+            // (The farm chores walk from building to building: that walk is theirs.)
+            if (FarmPilot.ActiveHere)
                 farmPilot.Stop("Farming stopped");
+            else if (WalkPilot.ActiveHere)
+                walkPilot.Stop();
             else
                 minePilot.Toggle();
         }
         if (config.FarmKey.JustPressed() && (menu is null || FarmPilot.ActiveHere))
         {
             // While marking fields, the farming key is "done, now start".
-            if (WalkPilot.ActiveHere)
+            if (WalkPilot.ActiveHere && !FarmPilot.ActiveHere)
                 walkPilot.Stop();
             else if (fieldMarker.Marking)
                 fieldMarker.FinishAndStart();

@@ -144,9 +144,21 @@ internal sealed class Scenario
     /// <summary>Descent: big boulders on every open tile round the floor's reward chest or coal cart, so there's no way to it but through one.</summary>
     public bool ShutIn { get; set; }
 
+    /// <summary>
+    /// Farming: the whole farm cleared of what it's strewn with first. (A new farm is strewn differently every
+    /// time, and about one in seven has the pond walled off from the test plot.)
+    /// </summary>
+    public bool Open { get; set; }
+
     /// <summary>Farming: do it inside a building of this type ("Big Barn", "Big Coop"), with the plot's top-left tile at <see cref="HouseTile"/>.</summary>
     public string House { get; set; } = "";
     public string HouseTile { get; set; } = "5,7";
+
+    /// <summary>Farming: other places of the farm with things to do in them, for a run that goes round all of it.</summary>
+    public List<ElsewherePlan> Elsewhere { get; set; } = new();
+
+    /// <summary>Farming: where the farmer starts, if it isn't by the plot: "bed", or one of the places in <see cref="Elsewhere"/> by its name or building type.</summary>
+    public string StartIn { get; set; } = "";
 
     /// <summary>Farming: animals, each as "White Cow@x,y:ready" from the plot's top-left tile ("ready" = has milk or wool, "petted", "baby"; "Cat" and "Dog" too).</summary>
     public List<string> Animals { get; set; } = new();
@@ -231,6 +243,12 @@ internal sealed class Scenario
     /// own room), or "sched" (where their schedule has them at the scenario's time). Empty leaves them be.
     /// </summary>
     public string Put { get; set; } = "";
+
+    /// <summary>
+    /// Walk: a ring of fence round the villager, this many tiles off, with a shut gate in the west side of it
+    /// ("3"), one that stands open ("3 open"), or none ("3 none").
+    /// </summary>
+    public string Pen { get; set; } = "";
 
     /// <summary>Walk: how many hearts the farmer has with the villager (for doors that need friendship).</summary>
     public int Hearts { get; set; }
@@ -338,4 +356,25 @@ internal sealed class Scenario
 
     /// <summary>Shot: show the People tab as a co-op farmhand would see it (everyone placed by schedule).</summary>
     public bool AsFarmhand { get; set; }
+}
+
+/// <summary>Farming: another place of the farm, with a plot of its own.</summary>
+internal sealed class ElsewherePlan
+{
+    /// <summary>The place, by the game's name for it ("Greenhouse", "FarmCave", "FarmHouse"), or empty for a building.</summary>
+    public string Place { get; set; } = "";
+
+    /// <summary>The inside of a building of this type ("Big Barn", "Shed").</summary>
+    public string House { get; set; } = "";
+
+    /// <summary>The plot's top-left tile, as "x,y" (empty = the first open ground there is).</summary>
+    public string Tile { get; set; } = "";
+
+    public List<string> Plot { get; set; } = new();
+    public List<string> Fields { get; set; } = new();
+    public List<string> Animals { get; set; } = new();
+    public List<string> Chests { get; set; } = new();
+
+    /// <summary>Put a ring of stones round the building's door, so there's no way in.</summary>
+    public bool WalledOff { get; set; }
 }

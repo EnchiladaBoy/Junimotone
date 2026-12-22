@@ -393,6 +393,9 @@ internal sealed class MiningSettings
 /// <summary>Settings for farm chores.</summary>
 internal sealed class FarmingSettings
 {
+    /// <summary>Do the whole farm: when the place the player is in is done, go on to every other one that has something to do.</summary>
+    public bool WholeFarm { get; set; } = true;
+
     /// <summary>Clear what stands in the way inside the fields you've marked (weeds, rocks, trees, stumps: whatever your tools can break).</summary>
     public bool Clear { get; set; } = true;
 

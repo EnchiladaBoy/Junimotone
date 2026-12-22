@@ -156,6 +156,34 @@ case('Getting there', 'into the forest from the top of town', From='Town<Mountai
 ])
 
 # --- Keeping track
+PENNED = dict(From='FarmHouse', Target='Abigail', Put='Farm<BusStop')
+
+
+def gate(state, opened):
+    def check(r):
+        if (r['gate'], r['gates']) != (state, opened):
+            return f"the gate is {r['gate']}, and it opened {r['gates']}"
+    return check
+
+
+case('Gates', 'someone in a pen with a shut gate', Pen='3', **PENNED, checks=[
+    ('it gets there', reached),
+    ('facing them', facing_them),
+    ('it opened the gate and shut it again', gate('shut', 1)),
+])
+case('Gates', 'someone right behind the gate', Pen='2', **PENNED, checks=[
+    ('it gets there', reached),
+    ('it opened the one gate', lambda r: None if r['gates'] == 1 else f"it opened {r['gates']}"),
+])
+case('Gates', 'a gate that stands open is left open', Pen='3 open', **PENNED, checks=[
+    ('it gets there', reached),
+    ('the gate is as it was', gate('open', 0)),
+])
+case('Gates', 'a pen with no gate', Pen='3 none', **PENNED, checks=[
+    ('it goes to the farm, and says something is in the way', said("Can't get to Abigail from here: something is in the way")),
+])
+
+
 case('Keeping track', 'someone walking is caught up with', From='Town<BusStop', Target='Lewis', Put='Town<Mountain', Act='walkto@1:Town<Beach', checks=[
     ('it ends beside them, wherever they had got to', reached),
 ])

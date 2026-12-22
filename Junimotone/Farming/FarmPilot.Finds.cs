@@ -41,7 +41,7 @@ internal sealed partial class FarmPilot
             wanted |= FindKind.Machine;
         if (settings.FruitTrees)
             wanted |= FindKind.Fruit | FindKind.Tea;
-        if (settings.Animals && place is AnimalHouse)
+        if (settings.Animals && place is AnimalHouse { animalsThatLiveHere.Count: > 0 })
             wanted |= FindKind.Trough | FindKind.Hopper;
         return wanted;
     }
@@ -162,6 +162,45 @@ internal sealed partial class FarmPilot
         }
     }
 
+    /// <summary>The nearest animal here that wants something, and the tile beside it to go to. Null if there's none that can be got to.</summary>
+    private static Character? NearestAnimal(Run run, GameLocation place, Farmer player, out Point stand)
+    {
+        Character? nearest = null;
+        Point at = default;
+        float best = float.PositiveInfinity;
+        void Consider(Character animal)
+        {
+            if (CareFor(run, animal, player, out _) == Care.None)
+                return;
+            Rectangle box = animal.GetBoundingBox();
+            int left = box.Left / 64, right = (box.Right - 1) / 64, top = box.Top / 64, bottom = (box.Bottom - 1) / 64;
+            for (int y = top - 1; y <= bottom + 1; y++)
+            {
+                for (int x = left - 1; x <= right + 1; x++)
+                {
+                    if ((x >= left && x <= right && y >= top && y <= bottom) || !run.Scanner.Grid.IsOpen(x, y) || !run.Route.CanReach(x, y))
+                        continue;
+                    // (Straight beside it rather than off a corner: it may take a step.)
+                    float cost = run.Route.CostTo(x, y) + (x >= left && x <= right || y >= top && y <= bottom ? 0f : 0.6f);
+                    if (cost >= best)
+                        continue;
+                    best = cost;
+                    nearest = animal;
+                    at = new Point(x, y);
+                }
+            }
+        }
+        foreach (FarmAnimal animal in place.animals.Values)
+            Consider(animal);
+        foreach (NPC character in place.characters)
+        {
+            if (character is Pet)
+                Consider(character);
+        }
+        stand = at;
+        return nearest;
+    }
+
     /// <summary>One tick of looking after the animals here. False once there's nothing more to do for them.</summary>
     private bool TendAnimals(Run run, GameLocation place, Farmer player, FarmingSettings settings, int tick)
     {
@@ -189,41 +228,7 @@ internal sealed partial class FarmPilot
             run.Tending = null;
         }
 
-        // The nearest one that wants something, counted from a tile beside it.
-        Character? nearest = null;
-        Point stand = default, touch = default;
-        float best = float.PositiveInfinity;
-        void Consider(Character animal)
-        {
-            if (CareFor(run, animal, player, out _) == Care.None)
-                return;
-            Rectangle box = animal.GetBoundingBox();
-            int left = box.Left / 64, right = (box.Right - 1) / 64, top = box.Top / 64, bottom = (box.Bottom - 1) / 64;
-            for (int y = top - 1; y <= bottom + 1; y++)
-            {
-                for (int x = left - 1; x <= right + 1; x++)
-                {
-                    if ((x >= left && x <= right && y >= top && y <= bottom) || !run.Scanner.Grid.IsOpen(x, y) || !run.Route.CanReach(x, y))
-                        continue;
-                    // (Straight beside it rather than off a corner: it may take a step.)
-                    float cost = run.Route.CostTo(x, y) + (x >= left && x <= right || y >= top && y <= bottom ? 0f : 0.6f);
-                    if (cost >= best)
-                        continue;
-                    best = cost;
-                    nearest = animal;
-                    stand = new Point(x, y);
-                    touch = new Point(Math.Clamp(x, left, right), Math.Clamp(y, top, bottom));
-                }
-            }
-        }
-        foreach (FarmAnimal animal in place.animals.Values)
-            Consider(animal);
-        foreach (NPC character in place.characters)
-        {
-            if (character is Pet)
-                Consider(character);
-        }
-        if (nearest is null)
+        if (NearestAnimal(run, place, player, out Point stand) is not { } nearest)
             return false;
 
         if (!ReferenceEquals(run.Chasing, nearest))
@@ -253,7 +258,7 @@ internal sealed partial class FarmPilot
         run.Path.Clear();
         if (!MineActions.CanAct(player))
             return true;
-        touch = new Point(Math.Clamp(at.X, near.Left / 64, (near.Right - 1) / 64), Math.Clamp(at.Y, near.Top / 64, (near.Bottom - 1) / 64));
+        var touch = new Point(Math.Clamp(at.X, near.Left / 64, (near.Right - 1) / 64), Math.Clamp(at.Y, near.Top / 64, (near.Bottom - 1) / 64));
         Care care = CareFor(run, nearest, player, out Tool? tool);
         if (care == Care.Milk ? !TakeInHand(run, player, tool!, HandUse.Work) : !FreeHand(run, player))
             return true;

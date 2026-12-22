@@ -8,6 +8,7 @@ using Newtonsoft.Json;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
+using StardewValley.Buildings;
 using StardewValley.Locations;
 using StardewValley.Monsters;
 using StardewValley.Menus;
@@ -270,7 +271,10 @@ internal sealed class HostEntry : Mod
                     if (area.Contains((int)tile.X, (int)tile.Y))
                         farm.terrainFeatures.Remove(tile);
                 }
-                bool built = farm.buildStructure(type, new Vector2(x + 1, y + 2), Game1.player, out _, magicalConstruction: true, skipSafetyChecks: true);
+                bool built = farm.buildStructure(type, new Vector2(x + 1, y + 2), Game1.player, out Building house, magicalConstruction: true, skipSafetyChecks: true);
+                // The game loads a new building the first time it's updated, which makes its inside anew and empty: have
+                // that done now, as it is for every building of a saved farm, and not when a farmhand has moved things in.
+                house?.load();
                 Monitor.Log($"Host: a {type} at {x + 1},{y + 2}: {(built ? "built" : "couldn't be built")}.", LogLevel.Info);
                 return;
             }

@@ -174,6 +174,7 @@ internal sealed partial class LabEntry
                 player.mailReceived.Add("doorUnlock" + npc.Name);
             if (scenario.Put.Length > 0)
                 Put(npc, scenario.Put);
+            FenceIn(npc);
             // (Only the game that runs the world shuts doors: a farmhand's is told about them.)
             if (Game1.IsMasterGame && npc.currentLocation is GameLocation theirs)
             {
@@ -215,6 +216,37 @@ internal sealed partial class LabEntry
         npc.ignoreScheduleToday = true;
         npc.followSchedule = false;
         npc.IsInvisible = false;
+    }
+
+    /// <summary>The fence round the villager, and the gate in it.</summary>
+    private readonly List<Vector2> walkPen = new();
+    private Vector2? walkGate;
+
+    private void FenceIn(NPC npc)
+    {
+        walkPen.Clear();
+        walkGate = null;
+        if (scenario.Pen.Length == 0)
+            return;
+        string[] how = scenario.Pen.Split(' ');
+        int off = int.Parse(how[0]);
+        GameLocation place = npc.currentLocation;
+        Point middle = npc.TilePoint;
+        ClearGround(place, middle.X - off - 1, middle.Y - off - 1, off * 2 + 3, off * 2 + 3);
+        for (int x = middle.X - off; x <= middle.X + off; x++)
+        {
+            for (int y = middle.Y - off; y <= middle.Y + off; y++)
+            {
+                if (Math.Max(Math.Abs(x - middle.X), Math.Abs(y - middle.Y)) != off || !place.isTileOnMap(x, y))
+                    continue;
+                bool gate = x == middle.X - off && y == middle.Y && !how.Contains("none");
+                var tile = new Vector2(x, y);
+                Build(place, !gate ? 'f' : how.Contains("open") ? '/' : '|', tile);
+                walkPen.Add(tile);
+                if (gate)
+                    walkGate = tile;
+            }
+        }
     }
 
     /// <summary>What the Go button does.</summary>
@@ -526,6 +558,8 @@ internal sealed partial class LabEntry
             ["toward"] = toward,
             ["walked"] = Math.Round(walkWalked, 1),
             ["box"] = walkBox,
+            ["gate"] = walkGate is not Vector2 gateTile ? "" : walkNpc!.currentLocation.objects.TryGetValue(gateTile, out StardewValley.Object? gate) && !gate.isPassable() ? "shut" : "open",
+            ["gates"] = said.GetValueOrDefault("Gates") ?? 0,
             ["hud"] = Game1.hudMessages.Count > 0 ? Game1.hudMessages[^1].message : "",
             ["health"] = player.health,
             ["steerMoved"] = Math.Round(walkSteerMoved, 1),
@@ -539,6 +573,9 @@ internal sealed partial class LabEntry
         if (plan.Trace.Length > 0 && walkLog.Count > 0)
             File.AppendAllText(plan.Trace, $"===== {scenario.Name} =====\n" + string.Join("\n", walkLog) + "\n");
         walkLog.Clear();
+        foreach (Vector2 tile in walkPen)
+            walkNpc!.currentLocation.objects.Remove(tile);
+        walkPen.Clear();
         Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {result["ended"]} ({walkStopTick} ticks, {result["end"]}, them {result["them"]}).", LogLevel.Info);
 
         Game1.hudMessages.Clear();

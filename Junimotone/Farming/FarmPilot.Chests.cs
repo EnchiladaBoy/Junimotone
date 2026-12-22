@@ -18,7 +18,8 @@ namespace Junimotone.Farming;
 /// The part of the farm chores that fetches what the work is short of out of the player's own chests.
 /// Before the first trip it looks at what the work could use that the backpack hasn't got (a tool, seeds
 /// for soil that would stay empty, fertilizer for what will be planted, sprinklers and scarecrows there's a
-/// place for) and whether a chest here has it.
+/// place for) and whether a chest has it. When it goes round the whole farm, that's what every place on the
+/// way needs and every chest in them, in one question.
 /// If one does, it asks (<see cref="FetchMenu"/>); nothing is taken without a yes. Then it walks to the
 /// chest, opens it with the action button, and clicks the items in the chest's own menu, a stack with the
 /// left button or one at a time with the right, as a player would.
@@ -48,8 +49,12 @@ internal sealed partial class FarmPilot
         public readonly List<FetchItem> Items = new();
 
         /// <summary>Chests that couldn't be got to, or didn't open.</summary>
-        public readonly HashSet<Point> Skip = new();
-        public readonly HashSet<Point> Visited = new();
+        public readonly HashSet<(string Place, Point Tile)> Skip = new();
+        public readonly HashSet<(string Place, Point Tile)> Visited = new();
+
+        /// <summary>The farm's other places with chests worth going to, and the ones that have been (or can't be) gone to for them.</summary>
+        public readonly List<ChestHere> Elsewhere = new();
+        public readonly HashSet<string> Been = new();
 
         /// <summary>The chest it's going to (or has open).</summary>
         public Chest? Chest;
@@ -63,7 +68,14 @@ internal sealed partial class FarmPilot
         public int NextClick;
     }
 
-    private readonly record struct ChestHere(Chest Chest, Point Tile, Point Stand, float Walk);
+    private readonly record struct ChestHere(Chest Chest, Point Tile, Point Stand, float Walk, GameLocation Place);
+
+    /// <summary>What the places looked at so far have a use for out of the backpack: the next one can't count on it.</summary>
+    private sealed class Spoken
+    {
+        public readonly Dictionary<string, int> Seeds = new(), Placed = new();
+        public int Fertilizer;
+    }
 
     /*********
     ** What's needed, and who has it
@@ -79,12 +91,12 @@ internal sealed partial class FarmPilot
             if (chest.SpecialChestType is not (Chest.SpecialChestTypes.None or Chest.SpecialChestTypes.BigChest or Chest.SpecialChestTypes.JunimoChest))
                 continue;
             var tile = new Point((int)pair.Key.X, (int)pair.Key.Y);
-            if (!run.Route.BestSide(tile.X, tile.Y, straightOnly: false, out int x, out int y) || !run.Scanner.Grid.IsOpen(x, y) || run.Route.ClearedOnTheWay(x, y) > 0)
+            if (!run.Route.BestSide(tile.X, tile.Y, straightOnly: false, out int x, out int y) || !run.Scanner.Grid.IsOpen(x, y))
                 continue;
             float walk = run.Route.CostTo(x, y);
-            var here = new ChestHere(chest, tile, new Point(x, y), walk);
+            var here = new ChestHere(chest, tile, new Point(x, y), walk, place);
             // (Junimo chests all open onto the same things: the nearest one will do.)
-            int twin = found.FindIndex(other => ReferenceEquals(other.Chest.GetItemsForPlayer(), chest.GetItemsForPlayer()));
+            int twin = TwinOf(found, here);
             if (twin < 0)
                 found.Add(here);
             else if (walk < found[twin].Walk)
@@ -92,6 +104,9 @@ internal sealed partial class FarmPilot
         }
         return found;
     }
+
+    private static int TwinOf(List<ChestHere> chests, ChestHere one) =>
+        chests.FindIndex(other => ReferenceEquals(other.Chest.GetItemsForPlayer(), one.Chest.GetItemsForPlayer()));
 
     /// <summary>The best tool of a kind in the chests.</summary>
     private static Tool? ToolIn(List<ChestHere> chests, FarmTool kind)
@@ -108,9 +123,10 @@ internal sealed partial class FarmPilot
         return best;
     }
 
-    /// <summary>Work out what the chests have that this run is short of.</summary>
+    /// <summary>Work out what the chests have that the work in a place is short of.</summary>
     /// <param name="show">An item to draw for each line.</param>
-    private FetchList WhatToFetch(Run run, GameLocation place, Farmer player, FarmingSettings settings, IReadOnlyList<TileRect> fields, List<ChestHere> chests, Dictionary<string, Item> show)
+    /// <param name="spoken">What other places need of what the backpack has; what this one needs is added to it.</param>
+    private FetchList WhatToFetch(Run run, GameLocation place, Farmer player, FarmingSettings settings, IReadOnlyList<TileRect> fields, List<ChestHere> chests, Dictionary<string, Item> show, Spoken spoken)
     {
         FarmScanner scan = run.Scanner;
         bool clearing = run.ClearOnly is not null;
@@ -184,11 +200,18 @@ internal sealed partial class FarmPilot
             var takes = new HashSet<(int X, int Y)>();
             foreach (ChestHere here in chests)
                 CountStock(here.Chest.GetItemsForPlayer(), settings, place, sprinklers, scarecrows);
+            for (int i = sprinklers.Count - 1; i >= 0; i--)
+            {
+                sprinklers[i] = sprinklers[i] with { Count = sprinklers[i].Count - spoken.Placed.GetValueOrDefault(sprinklers[i].Id) };
+                if (sprinklers[i].Count <= 0)
+                    sprinklers.RemoveAt(i);
+            }
             foreach (IGrouping<string, Placing> kind in Lay(run, place, player, settings, open, sprinklers, scarecrows, CanBreak, new HashSet<Point>()).GroupBy(at => at.Id))
             {
                 foreach (Placing at in kind)
                     takes.Add((at.X, at.Y));
-                int held = CountHeld(player, kind.Key), need = kind.Count() - held;
+                int held = Math.Max(0, CountHeld(player, kind.Key) - spoken.Placed.GetValueOrDefault(kind.Key)), need = kind.Count() - held;
+                spoken.Placed[kind.Key] = spoken.Placed.GetValueOrDefault(kind.Key) + kind.Count();
                 if (need <= 0)
                     continue;
                 Item thing = chests.SelectMany(here => here.Chest.GetItemsForPlayer()).First(item => item?.QualifiedItemId == kind.Key);
@@ -226,12 +249,18 @@ internal sealed partial class FarmPilot
             if (settings.Plant)
             {
                 foreach (SeedStock held in SeedsHeld(run, player, place))
-                    list.SeedsHeld += held.Count;
+                {
+                    int spare = Math.Max(0, held.Count - spoken.Seeds.GetValueOrDefault(held.Id));
+                    int uses = Math.Clamp(list.Soil - list.SeedsHeld, 0, spare);
+                    list.SeedsHeld += spare;
+                    spoken.Seeds[held.Id] = spoken.Seeds.GetValueOrDefault(held.Id) + uses;
+                }
                 foreach (Item? item in player.Items)
                 {
                     if (IsFertilizer(item))
                         list.FertilizerHeld += item!.Stack;
                 }
+                list.FertilizerHeld = Math.Max(0, list.FertilizerHeld - spoken.Fertilizer);
                 foreach (ChestHere here in chests)
                 {
                     foreach (Item? item in here.Chest.GetItemsForPlayer())
@@ -263,6 +292,7 @@ internal sealed partial class FarmPilot
                     list.Rows.RemoveAll(row => row.Kind == FetchKind.Seed);
                 if (Math.Min(list.Soil, list.SeedsHeld + offered) - list.Fertilized <= list.FertilizerHeld)
                     list.Rows.RemoveAll(row => row.Kind == FetchKind.Fertilizer);
+                spoken.Fertilizer += Math.Max(0, Math.Min(list.Soil, list.SeedsHeld + offered) - list.Fertilized);
                 if (ground.Count > 0 && list.SeedsHeld + offered > inSoil && !Has(FarmTool.Hoe))
                     Need(FarmTool.Hoe);
                 bool rain = place.IsOutdoors && place.IsRainingHere();
@@ -278,8 +308,7 @@ internal sealed partial class FarmPilot
             list.Rows.Add(new FetchRow { Id = id, Name = pair.Value.DisplayName, Kind = FetchKind.Tool, Available = 1 });
             show[id] = pair.Value;
         }
-        list.Rows.Sort((a, b) => a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : a.Late != b.Late ? a.Late.CompareTo(b.Late)
-            : a.Available != b.Available ? b.Available.CompareTo(a.Available) : string.Compare(a.Name, b.Name, StringComparison.CurrentCulture));
+        list.Sort();
         foreach (FetchRow row in list.Rows)
             row.TurnedDown = run.TurnedDown.Contains(row.Id);
         return list;
@@ -310,7 +339,7 @@ internal sealed partial class FarmPilot
     /*********
     ** Asking
     *********/
-    /// <summary>Before the first trip: if a chest here has something the work is short of, ask. True if the question is up.</summary>
+    /// <summary>Before the first trip: if a chest has something the work is short of, ask. True if the question is up.</summary>
     private bool AskAboutChests(Run run, GameLocation place, Farmer player, FarmingSettings settings, IReadOnlyList<TileRect> fields)
     {
         if (run.TurnedDownDay != Game1.Date.TotalDays)
@@ -320,12 +349,44 @@ internal sealed partial class FarmPilot
         }
         if (!settings.UseChests || !ActionPress.Available)
             return false;
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
         List<ChestHere> chests = ChestsHere(run, place);
+        // Going round the whole farm: what the other places need and have in their chests goes in the same question.
+        var looks = new List<(Run Look, GameLocation Place)>();
+        var elsewhere = new List<ChestHere>();
+        if (run.Touring)
+        {
+            foreach (Ahead ahead in PlacesAhead(run, place, player))
+            {
+                if (!Known(ahead.Place))
+                    continue;
+                Run look = LookInto(run, ahead, player, settings);
+                looks.Add((look, ahead.Place));
+                foreach (ChestHere chest in ChestsHere(look, ahead.Place))
+                {
+                    if (TwinOf(chests, chest) >= 0)
+                        continue;
+                    chests.Add(chest);
+                    elsewhere.Add(chest);
+                }
+            }
+        }
         if (chests.Count == 0)
             return false;
         var show = new Dictionary<string, Item>();
-        FetchList list = WhatToFetch(run, place, player, settings, fields, chests, show);
+        var spoken = new Spoken();
+        var lists = new List<FetchList> { WhatToFetch(run, place, player, settings, fields, chests, show, spoken) };
+        foreach ((Run look, GameLocation other) in looks)
+        {
+            FetchList there = WhatToFetch(look, other, player, settings, FieldsIn(other), chests, show, spoken);
+            if (there.Rows.Count > 0)
+                lists.Add(there);
+        }
+        if (lists.Count > 1 && lists[0].Rows.Count == 0)
+            lists.RemoveAt(0);
+        FetchList list = FetchList.Together(lists);
         list.Suggest();
+        Log?.Invoke($"chests looked into in {looks.Count + 1} places in {(System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0.0} ms");
         Log?.Invoke($"chests: {chests.Count} in reach; soil for {list.Soil} (trellis {list.TrellisSoil}), seeds held {list.SeedsHeld}, fertilizer held {list.FertilizerHeld}; "
             + string.Join(", ", list.Rows.Select(row => $"{row.Id} {row.Take}/{row.Available}{(row.Late ? " late" : "")}{(row.TurnedDown ? " turned down" : "")}")));
         if (!list.TakesAnything)
@@ -336,6 +397,8 @@ internal sealed partial class FarmPilot
             if (row.Ticked)
                 run.Suggested.Add(row.Id);
         }
+        run.Elsewhere.Clear();
+        run.Elsewhere.AddRange(elsewhere);
         run.Ask = new FetchMenu(list, show);
         Game1.activeClickableMenu = run.Ask;
         Game1.playSound("bigSelect");
@@ -364,6 +427,7 @@ internal sealed partial class FarmPilot
                     if (!row.Ticked && run.Suggested.Contains(row.Id))
                         run.TurnedDown.Add(row.Id);
                 }
+                errand.Elsewhere.AddRange(run.Elsewhere);
                 run.Errand = errand;
                 run.Path.Clear();
                 return;
@@ -403,6 +467,9 @@ internal sealed partial class FarmPilot
             errand.Chest = null;
             if (!PickChest(run, errand, place))
             {
+                errand.Been.Add(place.NameOrUniqueName);
+                if (ChestElsewhere(run, errand, place, player) is { } other && SetOut(run, other))
+                    return true;
                 EndErrand(run, errand);
                 return false;
             }
@@ -448,6 +515,30 @@ internal sealed partial class FarmPilot
         return true;
     }
 
+    /// <summary>The nearest other place of the farm with a chest that has something still wanted. Null if there's none.</summary>
+    private static GameLocation? ChestElsewhere(Run run, Errand errand, GameLocation here, Farmer player)
+    {
+        if (!errand.Items.Exists(item => item.Left > 0) || errand.Elsewhere.Count == 0)
+            return null;
+        foreach (Ahead ahead in PlacesAhead(run, here, player))
+        {
+            string name = ahead.Place.NameOrUniqueName;
+            if (errand.Been.Contains(name))
+                continue;
+            foreach (ChestHere chest in errand.Elsewhere)
+            {
+                if (chest.Place.NameOrUniqueName != name)
+                    continue;
+                foreach (Item? item in chest.Chest.GetItemsForPlayer())
+                {
+                    if (item is not null && errand.Items.Exists(want => want.Left > 0 && want.Id == item.QualifiedItemId))
+                        return ahead.Place;
+                }
+            }
+        }
+        return null;
+    }
+
     /// <summary>Choose the chest to go to next, by what they have in them now.</summary>
     private bool PickChest(Run run, Errand errand, GameLocation place)
     {
@@ -467,7 +558,7 @@ internal sealed partial class FarmPilot
                     has[index] += item!.Stack;
             }
             stock.Add(has);
-            distance.Add(errand.Skip.Contains(here.Tile) ? float.PositiveInfinity : here.Walk);
+            distance.Add(errand.Skip.Contains((run.PlaceName, here.Tile)) ? float.PositiveInfinity : here.Walk);
         }
         int pick = FetchList.NextChest(wanted, stock, distance);
         if (pick < 0)
@@ -493,7 +584,7 @@ internal sealed partial class FarmPilot
         if (!errand.Opened)
         {
             errand.Opened = true;
-            errand.Visited.Add(errand.At);
+            errand.Visited.Add((run.PlaceName, errand.At));
             errand.NextClick = tick + ChestLook;
         }
         if (tick < errand.NextClick)
@@ -545,7 +636,7 @@ internal sealed partial class FarmPilot
     private static void LeaveChest(Run run, Errand errand, bool skip)
     {
         if (skip)
-            errand.Skip.Add(errand.At);
+            errand.Skip.Add((run.PlaceName, errand.At));
         errand.Chest = null;
         errand.PressedAt = 0;
         errand.Opened = false;

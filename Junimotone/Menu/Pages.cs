@@ -368,7 +368,7 @@ internal static class Pages
                 menu.Close(playSound: false);
                 MinePilot.Instance?.Stop("Mine descent stopped");
                 FarmPilot.Instance?.Toggle();
-            }), $"Does the chores where you're standing: the farm, the greenhouse, the island farm. {Key(c.FarmKey)} does the same as this button.\n\nIt makes one trip over the field, and at each place it stands it picks what's ripe, clears, digs, plants and waters, with your own tools and seeds. Your own movement keys take over while you hold them. {Key(c.FarmKey)}, Esc or opening a menu stops it.");
+            }), $"Does the chores of your whole farm, starting where you're standing (or, with \"The whole farm\" below switched off, only there). {Key(c.FarmKey)} does the same as this button.\n\nIt makes one trip over each field, and at each place it stands it picks what's ripe, clears, digs, plants and waters, with your own tools and seeds. Your own movement keys take over while you hold them. {Key(c.FarmKey)}, Esc or opening a menu stops it.");
             int marked = FieldMarker.Instance?.Here.Count ?? 0;
             page.Add(new ButtonRow("Mark a field", () =>
             {
@@ -391,6 +391,8 @@ internal static class Pages
         }
 
         page.Header("What to do");
+        page.Add(new CheckboxRow("The whole farm", () => f.WholeFarm, v => { f.WholeFarm = v; Changed(); }),
+            "When the place you're in is done, it goes on to the rest of your farm: barns, coops and sheds, the greenhouse, the farm cave, your house and its cellar. Everything ticked below is done in each of them.\n\nIt only goes where there's something to do, the nearest first, by the doors you'd use yourself. It opens the gates in your fences on the way and shuts them behind it.\n\nNot gone to: a slime hutch, and other players' homes. On the island it's the island farm and its house. Switched off, only the place you're standing in is done.");
         page.Add(new CheckboxRow("Pick what's ripe", () => f.Harvest, v => { f.Harvest = v; Changed(); }),
             "Every ripe crop, by hand or with the scythe for the ones that need it (wheat, for one), and dead crops are cleared away. It stops picking when the backpack has no room, so nothing is dropped.");
         page.Add(new CheckboxRow("Leave flowers", () => f.LeaveFlowers, v => { f.LeaveFlowers = v; Changed(); }, () => f.Harvest),
@@ -422,15 +424,15 @@ internal static class Pages
         page.Add(new CheckboxRow("Water", () => f.Water, v => { f.Water = v; Changed(); }),
             "Every crop and garden pot that needs it, skipping what sprinklers or rain have done. When the can is empty it walks to the nearest water and fills it.");
         page.Add(new CheckboxRow("Empty machines", () => f.Machines, v => { f.Machines = v; Changed(); }),
-            "Takes what's finished out of kegs, jars, bee houses, tappers, crab pots and every other machine it can walk up to, anywhere in the place you're in. It never puts anything in one.");
+            "Takes what's finished out of kegs, jars, bee houses, tappers, crab pots and every other machine it can walk up to, anywhere it goes. It never puts anything in one.");
         page.Add(new CheckboxRow("Pick fruit and tea", () => f.FruitTrees, v => { f.FruitTrees = v; Changed(); }),
             "Shakes fruit trees that have fruit on them, picks tea bushes, and gathers what falls.");
         page.Add(new CheckboxRow("Pick things up", () => f.Gather, v => { f.Gather = v; Changed(); }),
             "Forage, truffles and eggs lying on your own ground (the farm, a barn or coop, the greenhouse, the farm's cave). With a hoe in your backpack it also digs up the spots where something's buried.");
         page.Add(new CheckboxRow("Look after animals", () => f.Animals, v => { f.Animals = v; Changed(); }),
-            "In a barn or a coop, or for the animals out on the farm: pets each one (and your cat or dog), milks and shears with the pail and shears you carry, and fills the trough with hay from your backpack or the hopper.\n\nIt sees to the place you're standing in. Animals want to sleep from 7pm: after that they aren't petted.");
+            "In barns and coops, and for the animals out on the farm: pets each one (and your cat or dog), milks and shears with the pail and shears you carry, and fills the trough with hay from your backpack or the hopper.\n\nAnimals want to sleep from 7pm: after that they aren't petted.");
         page.Add(new CheckboxRow("Offer to fetch from chests", () => f.UseChests, v => { f.UseChests = v; Changed(); }),
-            "Before it starts, it looks for what the work could use and you don't carry: a tool that's needed, seeds for soil that would stay empty, fertilizer for what will be planted, sprinklers and scarecrows there's a place for in your fields. If a chest here has some, it asks, with a tick box for each thing and how many it would take. Nothing leaves a chest unless you say yes.\n\nThen it walks to the chest, opens it and takes them, and starts work. What you say no to isn't suggested again that day.\n\nIt only looks in chests in the place you're standing in that it can walk up to.");
+            "Before it starts, it looks for what the work could use and you don't carry: a tool that's needed, seeds for soil that would stay empty, fertilizer for what will be planted, sprinklers and scarecrows there's a place for in your fields. If one of your chests has some, it asks, with a tick box for each thing and how many it would take. Nothing leaves a chest unless you say yes.\n\nThen it walks to the chest, opens it and takes them, and starts work. What you say no to isn't suggested again that day.\n\nIt asks once, for the whole farm, and looks in every chest there that it can walk up to: in a shed or the house as well. (With \"The whole farm\" switched off, only in the place you're standing in.)");
         page.Add(new CheckboxRow("Show the fields while it works", () => f.ShowFields, v => { f.ShowFields = v; Changed(); }),
             "Draws the outlines of the fields you've marked while the chores are being done.");
 

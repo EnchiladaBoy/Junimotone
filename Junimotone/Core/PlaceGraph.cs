@@ -131,6 +131,19 @@ public sealed class PlaceGraph
         return route;
     }
 
+    /// <summary>How long a route is by the same estimate that picks it, from a tile in the place it starts in.</summary>
+    public static int Length(IReadOnlyList<Way> route, int fromX, int fromY)
+    {
+        int length = 0;
+        foreach (Way way in route)
+        {
+            length += Steps(fromX, fromY, way.X, way.Y) + ChangeCost;
+            fromX = way.ArriveX;
+            fromY = way.ArriveY;
+        }
+        return length;
+    }
+
     /// <summary>The distance between two tiles walking straight and diagonally with nothing in the way.</summary>
     private static int Steps(int x1, int y1, int x2, int y2) => Math.Max(Math.Abs(x1 - x2), Math.Abs(y1 - y2));
 }

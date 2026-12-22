@@ -35,6 +35,90 @@ public class FetchPlanTests
         Assert.True(list.TakesAnything);
     }
 
+    /*********
+    ** Several places, one list
+    *********/
+    [Fact]
+    public void OnePlaceIsItsOwnList()
+    {
+        FetchList only = List(4, Seed("a", 10));
+        Assert.Same(only, FetchList.Together(new[] { only }));
+    }
+
+    [Fact]
+    public void WhatSeveralPlacesNeedIsAddedUp()
+    {
+        FetchList whole = FetchList.Together(new[] { List(4, Seed("a", 100), Placed("s", 9, 2)), List(6, Seed("a", 100), Placed("s", 9, 3)) });
+        whole.Suggest();
+        Assert.Equal(new[] { ("a", 10), ("s", 5) }, whole.Rows.Select(row => (row.Id, row.Take)));
+    }
+
+    [Fact]
+    public void WhatOnePlaceTakesIsNotThereForTheNext()
+    {
+        FetchList whole = FetchList.Together(new[] { List(4, Seed("a", 7), Placed("s", 3, 2)), List(6, Seed("a", 7), Placed("s", 3, 2)) });
+        whole.Suggest();
+        Assert.Equal(new[] { 7, 3 }, Takes(whole));
+    }
+
+    [Fact]
+    public void ASeedIsOnlyCountedForSoilItGrowsIn()
+    {
+        // "b" only grows in the greenhouse, which has 3 tiles; "a" grows in both.
+        FetchList whole = FetchList.Together(new[] { List(10, Seed("a", 4)), List(3, Seed("a", 4), Seed("b", 50)) });
+        whole.Suggest();
+        Assert.Equal(new[] { ("b", 3), ("a", 4) }, whole.Rows.Select(row => (row.Id, row.Take)));
+    }
+
+    [Fact]
+    public void ATooLateSeedIsTakenForTheGreenhouseOnly()
+    {
+        FetchList whole = FetchList.Together(new[] { List(10, Seed("a", 50, late: true)), List(3, Seed("a", 50)) });
+        whole.Suggest();
+        Assert.False(whole.Rows[0].Late);
+        Assert.Equal(new[] { 3 }, Takes(whole));
+    }
+
+    [Fact]
+    public void AToolTwoPlacesNeedIsTakenOnce()
+    {
+        FetchList whole = FetchList.Together(new[] { List(0, Tool("hoe")), List(0, Tool("hoe")) });
+        whole.Suggest();
+        Assert.Equal(new[] { 1 }, Takes(whole));
+    }
+
+    [Fact]
+    public void ThingsTakenForTwoPlacesShareASlot()
+    {
+        FetchList first = List(4, Seed("a", 100)), second = List(6, Seed("a", 100), Placed("s", 9, 1));
+        first.FreeSlots = second.FreeSlots = 1;
+        FetchList whole = FetchList.Together(new[] { first, second });
+        whole.Suggest();
+        Assert.Equal(new[] { 10, 0 }, Takes(whole));
+        Assert.True(whole.Rows[1].NoSlot);
+    }
+
+    [Fact]
+    public void HeldFertilizerIsSpentPlaceByPlace()
+    {
+        FetchList first = List(4, Seed("a", 100), Fert("f", 50)), second = List(6, Seed("a", 100), Fert("f", 50));
+        first.FertilizerHeld = second.FertilizerHeld = 5;
+        FetchList whole = FetchList.Together(new[] { first, second });
+        whole.Suggest();
+        Assert.Equal(new[] { 10, 5 }, Takes(whole));
+    }
+
+    [Fact]
+    public void UntickingOneIsCountedInEveryPlace()
+    {
+        FetchList whole = FetchList.Together(new[] { List(4, Seed("a", 100), Seed("b", 60)), List(6, Seed("a", 100), Seed("b", 60)) });
+        whole.Suggest();
+        whole.Rows[0].Ticked = false;
+        whole.Rows[1].Ticked = true;
+        whole.Recount();
+        Assert.Equal(new[] { 0, 10 }, Takes(whole));
+    }
+
     [Fact]
     public void SprinklersAreTakenForThePlacesThereAre()
     {

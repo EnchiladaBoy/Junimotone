@@ -27,7 +27,7 @@ namespace JunimotoneLab;
 /// <item><c>R</c> a ripe crop picked by hand (parsnip); <c>G</c> a ripe one that grows back (blueberry); <c>S</c> a ripe one that needs a scythe (wheat); <c>F</c> a ripe flower (tulip); <c>D</c> a dead crop; <c>T</c> a growing trellis crop (hops);</item>
 /// <item><c>x</c> weeds; <c>s</c> a stone; <c>t</c> a twig; <c>g</c> grass; <c>p</c> a sapling; <c>Y</c> a tree; <c>M</c> a large stump; <c>L</c> a large log; <c>B</c> a boulder (the last three cover this tile and the three right of and below it);</item>
 /// <item><c>v</c> a growing crop that has sprouted (cauliflower, watered); <c>a</c> a keg with something finished in it, <c>m</c> one that's still working; <c>z</c> a tapper that's full; <c>E</c> a fruit tree with three apricots, <c>b</c> a tea bush to pick (from day 22 of the month), <c>&amp;</c> one in a garden pot; <c>o</c> wild horseradish lying about; <c>d</c> an artifact spot; <c>#</c> soil with quality fertilizer in it;</item>
-/// <item><c>C</c> a chest; <c>f</c> a fence; <c>P</c> a path; <c>K</c> a sprinkler, <c>Q</c> a quality sprinkler; <c>W</c> an egg on the floor; <c>%</c> a crab pot with a crab in it; <c>A</c> a scarecrow; <c>U</c> a fruit tree; <c>Z</c> a tree with a tapper on it; <c>O</c> a garden pot with a thirsty crop.</item>
+/// <item><c>C</c> a chest; <c>f</c> a fence, <c>|</c> a gate that's shut, <c>/</c> one that's open; <c>P</c> a path; <c>K</c> a sprinkler, <c>Q</c> a quality sprinkler; <c>W</c> an egg on the floor; <c>%</c> a crab pot with a crab in it; <c>A</c> a scarecrow; <c>U</c> a fruit tree; <c>Z</c> a tree with a tapper on it; <c>O</c> a garden pot with a thirsty crop.</item>
 /// </list>
 /// The map written afterwards uses the same letters, with <c>c</c> for any growing crop, <c>y</c> for a tree's stump and <c>?</c> for anything else.
 /// </summary>
@@ -68,6 +68,7 @@ internal sealed partial class LabEntry
     *********/
     private void TravelToFarming()
     {
+        BuildElsewhere();
         GameLocation place = InAnimalHouse ? HouseFor(scenario.House) : Game1.getLocationFromName(scenario.Place) ?? throw new InvalidOperationException($"No place called '{scenario.Place}'");
         farmPlace = place;
         farmHeight = scenario.Plot.Count;
@@ -88,6 +89,9 @@ internal sealed partial class LabEntry
         Point start = new(farmOrigin.X - 1, farmOrigin.Y - 1);
         if (!InAnimalHouse)
             ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);
+        if (scenario.StartIn.Length > 0)
+            (place, start) = StartingPoint();
+        farmStart = (place, start);
         if (!ReferenceEquals(Game1.currentLocation, place))
             Game1.warpFarmer(place.NameOrUniqueName, start.X, start.Y, 2);
         else
@@ -96,10 +100,11 @@ internal sealed partial class LabEntry
 
     private bool FarmingInPlace()
     {
-        if (Game1.currentLocation is not { } here || here.NameOrUniqueName != farmPlace?.NameOrUniqueName)
+        if (Game1.currentLocation is not { } here || here.NameOrUniqueName != farmStart.Place.NameOrUniqueName)
             return false;
         // (A farmhand's copy of a place comes from the host on arriving: it isn't the one there was before.)
-        farmPlace = here;
+        if (here.NameOrUniqueName == farmPlace?.NameOrUniqueName)
+            farmPlace = here;
         return true;
     }
 
@@ -188,7 +193,8 @@ internal sealed partial class LabEntry
         // What the game has strewn about the rest of the place would be collected too: only what's in the plot counts.
         foreach (Vector2 at in place.objects.Keys.Where(at => place.objects[at].isSpawnedObject.Value || place.objects[at].QualifiedItemId is "(O)590" or "(O)SeedSpot").ToList())
             place.objects.Remove(at);
-        StockAnimals(place);
+        farmAnimals.Clear();
+        StockAnimals(place, scenario.Animals);
         for (int y = 0; y < farmHeight; y++)
         {
             string row = scenario.Plot[y];
@@ -212,6 +218,7 @@ internal sealed partial class LabEntry
         }
 
         StockChests(place);
+        SetUpElsewhere();
 
         // The fields.
         object marker = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
@@ -272,8 +279,11 @@ internal sealed partial class LabEntry
         player.professions.Remove(Farmer.agriculturist);
         if (scenario.Agriculturist)
             player.professions.Add(Farmer.agriculturist);
-        player.Position = new Vector2((farmOrigin.X - 1) * 64f, (farmOrigin.Y - 1) * 64f);
+        player.Position = new Vector2(farmStart.Tile.X * 64f, farmStart.Tile.Y * 64f);
         player.faceDirection(2);
+        // (Waking up in bed: the game counts the bed as stepped on already.)
+        if (scenario.StartIn == "bed")
+            Game1.currentLocation.lastTouchActionLocation = farmStart.Tile.ToVector2();
         Game1.timeOfDay = scenario.StartTime;
         Game1.gameTimeInterval = 0;
 
@@ -291,8 +301,12 @@ internal sealed partial class LabEntry
         farmSteerMoved = 0f;
         farmSteerUses = 0;
         FarmWatch.Reset();
+        tourSeen.Clear();
+        tourFirst.Clear();
+        tourWalkSince = -1;
 
-        AccessTools.Property(FarmPilotType, "Log")?.SetValue(null, scenario.Verbose ? new Action<string>(line => farmLog.Add($"t{Game1.ticks - scenarioStart} {line}")) : null);
+        foreach (Type pilot in new[] { FarmPilotType, WalkPilotType })
+            AccessTools.Property(pilot, "Log")?.SetValue(null, scenario.Verbose ? new Action<string>(line => farmLog.Add($"t{Game1.ticks - scenarioStart} {line}")) : null);
         // The marking comes last, with everything else in place: it can start the work by itself.
         scenarioStart = Game1.ticks;
         string begin = scenario.ClearMode ? "BeginClearing" : "Begin";
@@ -505,6 +519,11 @@ internal sealed partial class LabEntry
                 place.objects[tile].readyForHarvest.Value = what == 'a';
                 place.objects[tile].MinutesUntilReady = what == 'a' ? 0 : 5000;
                 break;
+            case '7':
+            case '8':
+                // A cask: with wine as good as it gets, and with some that's still ageing (it could be taken out, and shouldn't be).
+                place.objects[tile] = new Cask(tile) { heldObject = { Value = ItemRegistry.Create<StardewValley.Object>("(O)348", 1, what == '7' ? 4 : 1) }, readyForHarvest = { Value = what == '7' }, MinutesUntilReady = what == '7' ? 0 : 999999 };
+                break;
             case 'z':
                 place.terrainFeatures[tile] = new Tree("1", Tree.treeStage);
                 ((Tree)place.terrainFeatures[tile]).tapped.Value = true;
@@ -572,6 +591,11 @@ internal sealed partial class LabEntry
             case 'f':
                 place.objects[tile] = new Fence(tile, "322", isGate: false);
                 break;
+            case '|':
+            case '/':
+                place.objects[tile] = new Fence(tile, "325", isGate: true);
+                ((Fence)place.objects[tile]).gatePosition.Value = what == '/' ? 88 : 0;
+                break;
             case 'P':
                 place.terrainFeatures[tile] = new Flooring("0");
                 break;
@@ -632,8 +656,9 @@ internal sealed partial class LabEntry
                 char what = '.';
                 if (place.objects.TryGetValue(tile, out StardewValley.Object? obj))
                 {
-                    what = obj is CrabPot ? (obj.readyForHarvest.Value ? '%' : '_') : obj is IndoorPot { bush.Value: { } potted } ? (potted.readyForHarvest() ? '&' : '+') : obj is IndoorPot ? 'O' : obj is Chest ? 'C' : obj is Fence ? 'f' : obj.IsSprinkler() ? 'K' : obj.IsScarecrow() ? 'A'
+                    what = obj is CrabPot ? (obj.readyForHarvest.Value ? '%' : '_') : obj is IndoorPot { bush.Value: { } potted } ? (potted.readyForHarvest() ? '&' : '+') : obj is IndoorPot ? 'O' : obj is Chest ? 'C' : obj is Fence { isGate.Value: true } gate ? (gate.isPassable() ? '/' : '|') : obj is Fence ? 'f' : obj.IsSprinkler() ? 'K' : obj.IsScarecrow() ? 'A'
                         : obj.IsWeeds() ? 'x' : obj.IsTwig() ? 't' : obj.IsBreakableStone() ? 's'
+                        : obj is Cask cask ? (cask.heldObject.Value is null ? '9' : cask.readyForHarvest.Value ? '7' : '8')
                         : obj.QualifiedItemId == "(BC)12" ? (obj.readyForHarvest.Value ? 'a' : 'm') : obj.QualifiedItemId == "(O)590" ? 'd' : obj.isSpawnedObject.Value ? 'o'
                         : obj.QualifiedItemId == "(BC)105" && obj.readyForHarvest.Value ? 'z'
                         : obj.QualifiedItemId == "(BC)105" && place.terrainFeatures.TryGetValue(tile, out TerrainFeature? under) && under is Tree { tapped.Value: true, stump.Value: false } ? 'Z' : '?';
@@ -717,6 +742,7 @@ internal sealed partial class LabEntry
             return;
         }
         WatchChests();
+        WatchTour();
         // The clock stands still: the day's length isn't what's being tested.
         Game1.gameTimeInterval = 0;
         Game1.timeOfDay = scenario.StartTime;
@@ -754,7 +780,9 @@ internal sealed partial class LabEntry
         {
             string[] parts = act.Split('@');
             string[] when = parts[1].Split(':');
-            int at = int.Parse(when[0]), length = when.Length > 1 ? int.Parse(when[1]) : 1;
+            if (TickOf(when[0]) is not int at)
+                continue;
+            int length = when.Length > 1 ? int.Parse(when[1]) : 1;
             if (tick < at || tick >= at + length)
                 continue;
             switch (parts[0])
@@ -778,6 +806,9 @@ internal sealed partial class LabEntry
                     break;
                 case "stop":
                     AccessTools.Method(FarmPilotType, "Toggle")!.Invoke(FarmPilotNow, null);
+                    break;
+                case "comein":
+                    ComeIn("Big Barn");
                     break;
                 case "hurt":
                     player.health -= 5;
@@ -810,6 +841,11 @@ internal sealed partial class LabEntry
 
     private static void SetSteering()
     {
+        if (TourWalking)
+        {
+            SetWalkSteering();
+            return;
+        }
         object pilot = FarmPilotNow;
         object runs = AccessTools.Field(FarmPilotType, "runs")!.GetValue(pilot)!;
         object run = AccessTools.Property(runs.GetType(), "Value")!.GetValue(runs)!;
@@ -828,6 +864,7 @@ internal sealed partial class LabEntry
             if (FarmActive)
                 AccessTools.Method(FarmPilotType, "Stop")!.Invoke(FarmPilotNow, new object[] { "Farming stopped: lab" });
             AccessTools.Property(FarmPilotType, "Log")?.SetValue(null, null);
+            AccessTools.Property(WalkPilotType, "Log")?.SetValue(null, null);
             if (Game1.activeClickableMenu is not null)
                 Game1.exitActiveMenu();
             farmSettleUntil = Game1.ticks + 200;
@@ -930,6 +967,9 @@ internal sealed partial class LabEntry
             ["marksAfter"] = MarksNow(),
             ["marksRead"] = farmMarksRead,
             ["origin"] = new[] { farmOrigin.X, farmOrigin.Y },
+            ["went"] = tourSeen.ToList(),
+            ["endedIn"] = LabelOf(Game1.currentLocation),
+            ["elsewhere"] = ElsewhereAfter(),
         };
         if (plan.Out.Length > 0)
             File.AppendAllText(plan.Out, JsonConvert.SerializeObject(result) + "\n");
@@ -941,7 +981,8 @@ internal sealed partial class LabEntry
         // Leave things as they were found: marking mode off, and the ground.
         object marking = AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FieldMarker"), "Instance")!.GetValue(null)!;
         AccessTools.Method(marking.GetType(), "Forget")!.Invoke(marking, null);
-        RemoveAnimals(place);
+        RemoveAnimals();
+        ClearElsewhere();
         player.professions.Remove(Farmer.agriculturist);
         if (!InAnimalHouse)
             ClearGround(place, farmOrigin.X - FarmMargin, farmOrigin.Y - FarmMargin, farmWidth + FarmMargin * 2, farmHeight + FarmMargin * 2);

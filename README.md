@@ -59,14 +59,15 @@ the same buttons you would press, at the right moments:
     <td align="center"><img src="assets/icon-farming.png" width="56" alt=""></td>
     <td>
       <b>Farm chores</b> &nbsp;<kbd>F10</kbd><br>
-      Press it on the farm and it does the crops in one trip: it picks what's ripe, plants the seeds in your
+      One press tends the whole farm: the fields, then the greenhouse, barns, coops, sheds, the cave, the
+      house and its cellar, wherever there's something to do. It picks what's ripe, plants the seeds in your
       backpack, and waters, filling the can when it runs dry. Mark a field by dragging over the ground and
       it also clears that field (weeds, stones, trees, stumps and boulders, if your tools can break them)
       and digs as much new ground as your seeds need. It never clears or digs outside a field you've
       marked, and never touches anything you placed. <b>Clear an area</b> does only the clearing: mark a
       rectangle and it clears it there and then. It puts your sprinklers and scarecrows where they cover the
       most, picks the right fertilizer for each crop, empties machines, picks fruit and forage, and looks
-      after the animals. If a chest nearby has something the work is short of, it <b>asks</b> whether to fetch it.
+      after the animals. If a chest of yours has something the work is short of, it <b>asks</b> whether to fetch it.
     </td>
   </tr>
   <tr>
@@ -120,9 +121,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.15.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.15.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.15.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.16.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.16.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.16.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -191,7 +192,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.15.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.16.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -199,7 +200,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.15.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.16.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -239,7 +240,7 @@ saves. The keys and every setting are the same.
 | Fishing (rod) | Auto-fishing (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
 | Combat (sword) | Combat assist (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: lock range and lock angle. |
 | Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): whether to go straight down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
-| Farming (watering can) | Start/stop button, Mark a field, Clear an area, and everything in [Farm chores](#farm-chores): which jobs to do, flowers, fertilizer, fetching from chests, and the eating and stopping rules. |
+| Farming (watering can) | Start/stop button, Mark a field, Clear an area, and everything in [Farm chores](#farm-chores): the whole farm or one place, which jobs to do, flowers, fertilizer, fetching from chests, and the eating and stopping rules. |
 | Festivals (golden pumpkin) | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
 | People (heart) | In game only. The list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
 | Controls (gamepad) | The six keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
@@ -539,8 +540,8 @@ breaks through, the cart was within reach on 240 visits to that floor out of 240
 
 <img src="assets/icon-farming.png" width="56" align="right" alt="">
 
-*New in 1.11.0.* Stand on the farm, in the greenhouse or on the island farm with your tools in your
-backpack and press **F10** (or F7 > Farming > Start farming). It then does the crop chores for you, with
+*New in 1.11.0.* Stand anywhere on your farm (or on the island farm) with your tools in your
+backpack and press **F10** (or F7 > Farming > Start farming). It then does the chores for you, with
 the game's own inputs: it holds the movement keys, swings your tools, presses the action button on ripe
 crops, and puts seeds and fertilizer down the way a click with them in hand does. Nothing about the game
 is changed: it never sets a crop's state, your energy or what's in your backpack.
@@ -549,7 +550,10 @@ is changed: it never sets a crop's state, your energy or what's in your backpack
 the fertilizer for each crop](#which-fertilizer), [collects](#collecting) what machines, fruit trees and
 the ground have for you, and [looks after animals](#animals). Each has its own switch.
 
-It makes **one trip**, not one per job. First it works out where to stand so that every tile with
+*New in 1.16.0:* one press does [the whole farm](#the-whole-farm), not only the place you're standing in,
+and it goes through the gates in your fences.
+
+In each place it makes **one trip**, not one per job. First it works out where to stand so that every tile with
 something to do is in reach (from one spot the farmer reaches the eight tiles around, and the one
 underfoot for watering, picking and planting), and the shortest order to visit those spots in. At each
 spot it does everything that's due on the tiles in reach, one kind of job at a time so the tool in hand
@@ -583,6 +587,33 @@ place again, because one job uncovers another (a cut weed leaves ground to dig, 
 soil to plant), and goes round for what's new. Last, it fetches anything its work dropped that's still
 lying there. It ends with a message saying what it did and what it left, like "Farming done: 12 harvested, 15 cleared, 8
 tilled, 20 planted, 48 watered".
+
+### The whole farm
+
+*New in 1.16.0.* When the place you're in is done, it goes on to the rest of your farm: **barns, coops and
+sheds, the greenhouse, the farm cave, your house and the cellar under it**. In each of them it does
+everything that's switched on: crops in the ground and in garden pots, machines and casks, animals, forage.
+
+- **It only goes where there's something to do.** It looks round every place first, without going there,
+  and picks the nearest one that has work, each time it's done with one. Then it comes back out by the
+  door, and no place is done twice. (If animals come into a barn after it was there, it goes back for them.)
+- **Start anywhere.** Press F10 in bed, in the barn or in the field: it does that place first.
+- **It walks there** as you would, by the doors, and says "Farming · on to the Big Barn" at the top of
+  the screen on the way. Your movement keys, Esc, F10 and the rest stop it there just as they do at work.
+- **Gates.** A shut gate in a fence is opened, and shut again behind it, so no animal gets out. One that
+  stood open is left open.
+- **The watering can** is filled before it goes where there's no water, if it wouldn't last.
+- **The chests** are asked about [once](#fetching-from-your-chests), at the start, for the whole farm.
+- **What it can't get to** is named at the end: "The Big Barn wasn't tended: the way is blocked in Oak
+  Farm", or "3 tiles couldn't be reached in the greenhouse".
+
+Clearing and digging still happen only in [fields you've marked](#marking-fields), wherever they are. It
+doesn't go to a slime hutch, to another player's home, or to a building that's still going up. The island
+is its own round: there it does the island farm and its farmhouse, and it doesn't take the boat. As a
+farmhand, your game knows what's in the farm's buildings, the greenhouse and the cave. Any place it isn't
+told about until you're in it, the farmer goes to see, and its chests aren't in the question at the start.
+
+To have it do only the place you're standing in, as before, switch off **The whole farm** on the Farming tab.
 
 ### Marking fields
 
@@ -708,10 +739,10 @@ Soil where no sprinkler reaches, and Basic and Quality only before the seed has 
 ### Collecting
 
 *New in 1.15.0.* Anywhere on your own ground (the farm, its barns, coops and sheds, the greenhouse, the
-cellar, the farm's cave, the island farm), in the place you're standing in:
+cellar, the farm's cave, the island farm):
 
 - **Machines** with something finished in them: kegs, jars, bee houses, tappers, crab pots and the rest.
-  It never puts anything in one.
+  It never puts anything in one. A cask counts as finished at iridium quality, and is left to age until then.
 - **Fruit trees** with fruit on them and **tea bushes** that are ready: it shakes them and gathers what falls.
 - **Forage, truffles and eggs** lying about.
 - **Buried spots** (the wriggling worms), with a hoe. The hole that leaves isn't planted, unless it's in a
@@ -726,7 +757,6 @@ nothing, and clearing an area collects nothing either.
 **pets** it (your cat or dog too), and **milks** and **shears** with the pail and shears you carry. In a barn
 or coop it fills the empty places in the **trough** with hay from your backpack, or takes what's missing from the hopper.
 
-- It sees to the place you're standing in: press F10 inside the barn for the animals inside.
 - From 7pm animals want to sleep, so they aren't petted after that. They're still milked and shorn.
 - An animal it can't catch up with in 20 seconds is left.
 - Whatever you were holding is put away first, so nothing is fed to them or put on them by mistake.
@@ -734,7 +764,7 @@ or coop it fills the empty places in the **trough** with hay from your backpack,
 ### Fetching from your chests
 
 *New in 1.15.0.* When you press F10 (or clear an area), it first looks at what the work could use that you
-aren't carrying. If a chest nearby has some of it, a window comes up, **"Fetch these from your chests?"**,
+aren't carrying. If one of your chests has some of it, a window comes up, **"Fetch these from your chests?"**,
 with a line for each thing: a tick box, and how many it would take ("40 of 120"). **Nothing leaves a chest
 unless you say yes.**
 
@@ -757,8 +787,8 @@ What it offers, and how much:
 - **Fertilizer**, for the tiles that will be planted.
 - **Sprinklers and scarecrows**, as many as your fields have a good place for.
 
-It only looks in your own chests (plain, stone, big and Junimo chests) in the place you're standing in, and
-only those it can walk up to over open ground. Food isn't fetched. What you said no to isn't suggested
+It looks in your own chests (plain, stone, big and Junimo chests) anywhere on [the whole farm](#the-whole-farm):
+seeds in a shed's chest are found from the field. It only offers what it can walk up to, and it asks once, not in every building. Food isn't fetched. What you said no to isn't suggested
 again until the next day. The closing message lists what it took. If someone else has a chest open, it
 waits four seconds for it and then goes on without. Closing the chest while it's taking things out stops it.
 
@@ -774,7 +804,7 @@ does with a chest is take out what you said yes to, and with a machine or a tree
 - **Your own movement keys take over** while you hold them, and for a second afterwards. Then it plans
   the rest of the trip from where you left the farmer.
 - **F10** again, **Esc**, or opening any menu stops it. (A chest it opens itself doesn't.)
-- It stops if you're **hurt**, and if you **leave** the place.
+- It stops if you're **hurt**, and if you **leave** the place yourself.
 - **The game's own boxes:** the work turns things up (a first geode from a stone, a lost book from the
   soil), and the game holds each one up and says so. It waits for the message, clicks it away after a
   second and a half and carries on. If the game asks a question, it stops: the answer is yours.
@@ -784,13 +814,14 @@ does with a chest is take out what you said yes to, and with a machine or a tree
 - **The clock:** it stops at "Stop by" (midnight).
 - Before stopping for energy or the clock it picks up what its work dropped, which costs no energy (and
   swings no tool: nothing more is cleared on the way).
-- When there's nothing left to do.
+- When there's nothing left to do anywhere on the farm.
 
 Only one of the three things that walk for you runs at a time: F10 during a mine descent stops the descent,
 F5 during the chores stops the chores, and either stops a [walk to someone](#walking-to-someone).
 
 | Setting (Farming tab) | Default | |
 |---|---|---|
+| The whole farm | on | Off: only the place you're standing in. See [The whole farm](#the-whole-farm). |
 | Pick what's ripe, Clear the fields, Dig new ground, Plant, Water | all on | Each job has its own switch. |
 | Leave flowers | off | Ripe flowers aren't picked. |
 | Fertilize first | on | Fertilizer from the backpack goes down before the seed. |
@@ -809,9 +840,8 @@ F5 during the chores stops the chores, and either stops a [walk to someone](#wal
 
 - **Charged swings.** An upgraded hoe or watering can is used one tile at a time (the button is let go at
   once), so it costs one tile's energy and water per tile, not a charged swing's.
-- **Gates.** A closed gate is a wall to it: crops behind one are reported as out of reach.
-- **Other places.** It works where you're standing, and doesn't walk to the greenhouse or back, or into a
-  shed or a barn for what's in there.
+- **Starting by itself.** It waits for you to press F10 each day.
+- **The island and the mainland in one go.** There's a boat between them, and it doesn't take it.
 - **Putting things away.** It takes from chests, and never puts anything in one.
 - **Loading machines.** It takes out what's finished, and never puts anything in.
 - **Moving things.** Sprinklers and scarecrows that stand somewhere already stay there, however they're laid out.
@@ -824,7 +854,7 @@ F5 during the chores stops the chores, and either stops a [walk to someone](#wal
 Three layers, each for a different question.
 
 **The planning by itself** (`Tests/`, run by `dotnet test Tests`, and so on Linux, macOS and Windows
-before every release): 157 unit tests for the marked fields (adding, overlapping, removing, saving and
+before every release): 166 unit tests for the marked fields (adding, overlapping, removing, saving and
 reading back, damaged save text), how a field is marked (a drag in any direction, two clicks, a click
 that chooses a field, taking a corner back), the standing spots and their order (every tile in reach
 of a spot, no spot on a wall, spots inside a crowded patch that's being cleared, never a longer walk than going to the nearest spot each time, the best
@@ -840,9 +870,9 @@ that says what a clearing left.
 without a screen, builds a patch of ground from a little map, hands over tools and seeds, marks fields
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
-that, not against the mod's own count. 200 cases, 686 checks. Up to 1.13.0 they were run on the Mac
-build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 and 1.15.0 on
-the Mac build again, and all 686 pass:
+that, not against the mod's own count. 230 cases, 796 checks. Up to 1.13.0 they were run on the Mac
+build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.16.0 on
+the Mac build again, and all 796 pass:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -863,6 +893,7 @@ the Mac build again, and all 686 pass:
 | Which fertilizer | 11 | What's in each tile of soil afterwards, and the days the game then gives the crop. Cauliflower on day 5: Quality. On day 18, when it wouldn't ripen: Speed-Gro, and the game grows it in the 10 days left. The same for an Agriculturist, who's in time anyway: Quality. Beans with one more picking to win: Deluxe Speed-Gro. The setting. One kind running out. Retaining Soil only out of a sprinkler's reach. Growing crops fed with what planting leaves, and only where the game takes it. |
 | Collecting | 14 | Finished kegs and a crab pot emptied and a working keg left, with grapes in the backpack that never go in one. A tapper; fruit trees, a tea bush and one in a pot, with nothing left lying. Forage and buried spots, and the hole not planted outside a field. A full backpack: nothing touched, and it says so. Nothing collected in the forest, by a clear-only run, or switched off. |
 | Animals | 12 | In a barn the lab builds: petted, milked and shorn, a calf only petted, no pail, eight cows at once, the evening. Hay from the silo and from the backpack, exactly as many as there are animals. Eggs in a coop. A golden cracker in hand isn't fed to the cow. A cow, a chicken and the cat out on the farm. Switched off. |
+| Whole farm | 30 | One press: farm, greenhouse, cave, coop, barn and shed all tended, each building entered once. Places with nothing to do aren't gone to. Started in the barn, and in bed (without being asked about going to sleep). The cellar, through the house: a finished cask emptied, one still ageing left. A shed with pots and next to no water in the can. An animal that comes in after the barn was seen to. A barn that's walled off: the rest is done, and it says why. A fenced garden, a pasture, a double gate and one in the side: gone through and shut again; an open one left open. One question for chests in two places, and seeds fetched from a shed. Switched off. Away from the farm it stays put, and clearing an area stays in the area. On the way to another place Esc, F10, a menu and being hurt stop it, and the movement keys only pause it. |
 | Layouts | 5 | Tools, seeds and food on three different rows of the backpack (and the toolbar is back on its row afterwards). Crops walled off: left, and counted. Two patches with ten tiles between them. The greenhouse, where seeds out of season outdoors are planted. A gold hoe and can: one tile a swing. |
 
 The suite found six faults while it was being written, all fixed before this version: a trellis seed
@@ -895,11 +926,16 @@ the chores after it watered five tiles out of eight. With a controller the game 
 with the pointer hidden it doesn't look at where a tool is aimed: it takes the tile straight in front of
 the farmer. So from 1.11.0 on, anyone playing with a controller had the chores miss every tile that lay
 diagonally or underfoot: three tries at each, then given up. 1.15.0 keeps the aim, and the suite can be
-run with the game's controller settings on (`--pad`): 184 cases, 647 checks, all passing.
+run with the game's controller settings on (`--pad`): 214 cases, 757 checks for 1.16.0, all passing.
 
 **What 1.15.0's own cases found.** Digging up a buried spot leaves a tile of tilled soil, and the chores
 then walked across the farm to plant a seed in it and water it. The hole is marked now, and left alone
 unless it's in one of your fields or you've planted there yourself.
+
+**What 1.16.0's own cases found.** The first runs left a gate open when the last job was done right beside
+it, and never looked in the cellar: its stairs aren't a door or an exit to the game, but a tile that acts
+when it's stepped on. Both are fixed. A walled-off barn was blamed on the bus stop, the last detour
+it had tried; it now names the first place that's blocked, which is on the shortest way.
 
 **What the lab still can't do** is be a Mac. The trackpad, the two-finger click and how it all feels are
 for the [checklist](#in-game-test-checklist) below.
@@ -910,7 +946,8 @@ box, a gold hoe and can, two clear-only runs, and four with the real mouse: a dr
 on Start farming, and Clear an area) were run again in a real co-op game, on a farm hosted by a second
 copy of the game with no mods: 86 checks, all passing. For 1.15.0 all the cases for what's new in it were
 run that way too (Chests, Sprinklers, Scarecrows, Which fertilizer, Collecting and Animals: 108 cases, 364
-checks, all passing). These look at the farmhand's own game; what the
+checks, all passing), and for 1.16.0 the Whole farm cases (28 of the 30; the other two, everything from one
+press and the cellar, were only run alone; and every place in them was one a farmhand's game knows about). These look at the farmhand's own game; what the
 host sees wasn't checked, though every change is made by the same button presses a farmhand makes by
 hand. One of the farmhand runs is where the message boxes were found: a broken stone dropped the
 farmer's first geode, the game said "You found a 'Geode'!", and the chores took that box for a menu and
@@ -961,7 +998,7 @@ button on doors.
   one road comes in, the next has to be reachable (two ways into the backwoods are on different sides of
   a cliff, for one).
 - **Inside a place** it walks round what's in the way, and opens doors inside a house (a bedroom door)
-  with the action button.
+  with the action button. *New in 1.16.0:* so are shut gates in your fences, and it shuts them again behind it.
 - **It keeps track of them.** Where they are is looked up again twice a second, so if they walk on, or
   leave for somewhere else, the route changes with them. If they come to meet you, it stops when you meet.
 - **When it gets there** it stops beside them, turns to face them, and says "You've reached Abigail".
@@ -989,19 +1026,20 @@ wizard's hatch).
 **How it was tested.** `Lab/scripts/walk-suite.sh` runs it in the real game: the lab puts the farmer and
 a villager where each case says, sets the clock, and starts the walk as the Go button does. Afterwards
 it writes down where the farmer is, how far from the villager, the places walked through and what was
-said. 28 cases, 75 checks, all passing on the Mac build of the game:
+said. 32 cases, 83 checks, all passing on the Mac build of the game:
 
 | | Cases | What's checked |
 |---|---|---|
 | Getting there | 9 | Across town. From the farm to town by the bus stop (and not round by the backwoods). Out of the farmhouse first. Five places, the farmhouse to the beach. Into Pierre's, the carpenter's and the saloon through their doors. Into a bedroom through the doors inside the house. Down through town into the forest. Each ends one tile from the person, facing them. |
 | Keeping track | 4 | Someone walking is caught up with. Someone who moves on within the place, who leaves for another place, and who comes to meet you (it stops where you meet, and doesn't go on to where they had been). |
+| Gates | 4 | Someone in a fenced pen: the gate is opened, gone through and shut again. Someone right behind the gate. A gate that stood open is left open. A pen with no gate: it says something is in the way. |
 | Shut ways | 2 | A shop at 7am: it stops at the door, in town, with the game's opening hours. A bedroom with no hearts: it stops at that door with the game's words. Neither says it got there. |
 | No way | 2 | Someone in the desert, and someone who's away: it says why and the farmer doesn't move. |
 | Stopping | 7 | Esc, a menu, a cutscene starting and being hurt each stop it within a tenth of a second. The movement keys take over, and it carries on after. The real F5 and F10 keys stop it, and neither starts its own thing. |
 | The real thing | 1 | The People key pressed and the Go button clicked with the lab's real keyboard and pointer, in the real list. |
 | Co-op | 3 | As a farmhand: from the cabin, off the farm and across the valley to a villager placed by schedule, and from there back to the host inside the farmhouse. And with the cabin walled in by stones: it says at once that the way is blocked on the farm, and the farmer stays in the cabin. |
 
-The unit tests (`Tests/PlaceGraphTests.cs`, 13 of them) cover the route between places by itself: the
+The unit tests (`Tests/PlaceGraphTests.cs`, 14 of them) cover the route between places by itself: the
 shortest of several, going round a way that's shut, ways that only lead one way, and two ways that can't
 be walked between.
 
@@ -1149,7 +1187,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.15.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.16.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1844,6 +1882,11 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | G13g | In a barn with cows, with a milk pail and hay in the silo, F10 before 7pm | Every animal is petted and milked, and the trough is filled from the hopper |
 | G13h | On the farm with your cat or dog about, F10 | It walks up and pets them; whatever you were holding is still yours |
 | G14 | The greenhouse, with crops and seeds, F10 | It waters, picks and plants there, whatever the season |
+| G14a | On the farm, with dry crops there and in the greenhouse, animals in a barn and finished kegs in a shed, F10 once | It does the field, then walks from building to building by the doors, nearest first, and ends with one message for the lot |
+| G14b | A fenced field or pasture with its gate shut, F10 | It opens the gate, works inside, and the gate is shut behind it when it leaves |
+| G14c | Seeds in a chest in a shed, empty soil on the farm, F10 on the farm | One question; **Fetch and start** walks to the shed for the seeds, comes back and plants them |
+| G14d | F10 in bed in the morning | It gets up and goes to work; the game doesn't ask about going to sleep |
+| G14e | F7 > Farming > The whole farm switched off, F10 in the barn | Only the barn is done |
 | G15 | Co-op as a farmhand, on the host's farm | G1 and G4 behave the same; the host sees the crops and the cleared ground |
 | P1 | In game: press F6 | The menu opens on the People tab: other players first, then villagers with their place; unmet ones are "???" |
 | P2 | Single-player or host: find someone the list says is in town | They're there |

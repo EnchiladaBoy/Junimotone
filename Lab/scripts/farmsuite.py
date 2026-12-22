@@ -23,6 +23,7 @@ KEPT = 'CfPKAUZ'           # chest, fence, path, sprinkler, scarecrow, fruit tre
 
 CASES = []
 PART = (0, 1)      # --part 2/4: the second of every four cases
+JOIN = False       # --join: as a farmhand (without the cases a farmhand's game can't set up)
 PAD = False        # --pad: as someone on a controller (without the cases that are about a mouse)
 
 
@@ -153,6 +154,8 @@ def planted_count(n):
 
 
 def all_wet(r):
+    if not cells(r['wet'], '01'):
+        return f"there's nothing here to water: {r['after']}"
     if dry(r):
         return f"dry: {show(dry(r))}"
 
@@ -610,7 +613,7 @@ case('Water', 'every crop, none twice', THIRSTY, checks=[
     ('none on a tile that was already wet', no_waste),
     ('the can is 20 down', count_is('water left', lambda r: r['canLeft'], 20)),
 ])
-case('Water', 'fills the can when it runs dry', ['uuuuuu', 'uuuuuu'], CanWater=3, Ticks=20000, checks=[
+case('Water', 'fills the can when it runs dry', ['uuuuuu', 'uuuuuu'], CanWater=3, Open=True, Ticks=20000, checks=[
     ('it finishes', done),
     ('every crop is wet', all_wet),
     ('the can was filled', count_is('refills', lambda r: r['refills'], lambda n: n >= 1)),
@@ -1619,6 +1622,225 @@ case('Chests', 'sprinklers, and seeds for the ground that is left', open_ground(
     ('eight planted round it', planted_count(8)),
 ])
 
+# --- The whole farm from one press: other buildings, and gates on the way
+def there(name, check):
+    """A check on one of the other places, as if it were the scenario's own."""
+    def look(r):
+        if name not in r['elsewhere']:
+            return f"the lab has nothing about {name}: {list(r['elsewhere'])}"
+        inside = {k: v for k, v in r['animals'].items() if k.startswith(name + '/')}
+        return check({**r, **r['elsewhere'][name], 'animals': inside})
+    return look
+
+
+def went(*places):
+    """The farmer was in just these places (in any order)."""
+    def check(r):
+        if set(r['went']) != set(places):
+            return f"it was in {r['went']}; expected {sorted(places)}"
+    return check
+
+
+def went_once(r):
+    inside = [p for p in r['went'] if p != 'Farm']
+    if len(inside) != len(set(inside)):
+        return f"it went into the same building twice: {r['went']}"
+
+
+def not_said(text):
+    def check(r):
+        if note(r, text):
+            return f"it said: {r['notes']}"
+    return check
+
+
+def has(letters, n):
+    return count_is(f"'{letters}' afterwards", lambda r: len(cells(r['after'], letters)), n)
+
+
+def place(name, plot, tile='', **options):
+    where = dict(House=name) if name.split()[0] in ('Big', 'Deluxe', 'Shed', 'Barn', 'Coop') else dict(Place=name)
+    return dict(where, Plot=plot, Tile=tile, **options)
+
+
+def shed(plot, **options):
+    return place('Shed', plot, '3,5', **options)
+
+
+COWS = place('Big Barn', ['.'], '5,7', Animals=['White Cow@2,1:ready', 'White Cow@6,2'])
+CHICKENS = place('Big Coop', ['W.W', '...', '.W.'], '3,5', Animals=['White Chicken@2,1', 'White Chicken@4,2'])
+MELON_BED = place('Greenhouse', ['eeee', 'eeee'])
+
+
+def tour(name, plot, others, checks, **options):
+    case('Whole farm', name, plot, Elsewhere=others, checks=checks, **dict(dict(Ticks=20000, Hay=20), **options))
+
+
+tour('everything from one press', ['uuuRR', 'uuuRR'], [COWS, CHICKENS, shed(['a.O', 'a.O']), place('Greenhouse', ['uuRR', 'uuRR']), place('FarmCave', ['o.o'])], Tools='can,hoe,scythe,pail', Alone=True, checks=[
+    ('it finishes', done),
+    ('the farm: watered and picked', lambda r: all_wet(r) or none_left('R')(r)),
+    ('the barn: both petted, one milked, hay out', there('Big Barn', lambda r: animals(petted=2, carrying=0)(r) or count_is('hay', lambda r: r['hayOut'], 2)(r))),
+    ('the coop: both petted, no egg left', there('Big Coop', lambda r: animals(petted=2)(r) or count_is('lying', lambda r: r['lying'], 0)(r))),
+    ('the shed: both kegs emptied, both pots watered', there('Shed', lambda r: all_wet(r) or none_left('a')(r))),
+    ('the greenhouse: watered and picked', there('Greenhouse', lambda r: all_wet(r) or none_left('R')(r))),
+    ('the cave: both picked up', there('FarmCave', count_is('lying', lambda r: r['lying'], 0))),
+    ('it was in all six, and in each building once', lambda r: went('Farm', 'Big Barn', 'Big Coop', 'Shed', 'Greenhouse', 'FarmCave')(r) or went_once(r)),
+])
+tour('barn, coop, shed and greenhouse', ['uuRR'], [COWS, CHICKENS, shed(['a.O']), place('Greenhouse', ['uuRR'])], Tools='can,hoe,scythe,pail', checks=[
+    ('it finishes', done),
+    ('the farm: watered and picked', lambda r: all_wet(r) or none_left('R')(r)),
+    ('the barn: both petted, one milked, hay out', there('Big Barn', lambda r: animals(petted=2, carrying=0)(r) or count_is('hay', lambda r: r['hayOut'], 2)(r))),
+    ('the coop: both petted, no egg left', there('Big Coop', lambda r: animals(petted=2)(r) or count_is('lying', lambda r: r['lying'], 0)(r))),
+    ('the shed: the keg emptied, the pot watered', there('Shed', lambda r: all_wet(r) or none_left('a')(r))),
+    ('the greenhouse: watered and picked', there('Greenhouse', lambda r: all_wet(r) or none_left('R')(r))),
+    ('in each building once', went_once),
+])
+tour('a place with nothing to do is not gone to', ['uu'], [place('Big Barn', ['.'], '5,7', Animals=['White Cow@2,1:petted']), shed(['m.C']), place('Greenhouse', ['ww'])], Hay=0, checks=[
+    ('it finishes', done),
+    ('the plot is watered', all_wet),
+    ('it never leaves the farm', went('Farm')),
+])
+tour('started in the barn', ['uuR'], [COWS, place('Greenhouse', ['uR'])], Tools='can,scythe,pail', StartIn='Big Barn', checks=[
+    ('it finishes', done),
+    ('the barn is seen to', there('Big Barn', animals(petted=2, carrying=0))),
+    ('and the farm', lambda r: all_wet(r) or none_left('R')(r)),
+    ('and the greenhouse', there('Greenhouse', lambda r: all_wet(r) or none_left('R')(r))),
+])
+tour('started in bed', ['uuR'], [place('FarmHouse', ['a.O'], '5,7')], StartIn='bed', checks=[
+    ('it finishes (it is never asked about going to sleep)', done),
+    ('the house: the keg emptied, the pot watered', there('FarmHouse', lambda r: all_wet(r) or none_left('a')(r))),
+    ('and the farm', lambda r: all_wet(r) or none_left('R')(r)),
+])
+tour('switched off, it does the one place', ['uu'], [COWS], Tools='can,pail', Config={'Farming.WholeFarm': 'false'}, checks=[
+    ('it finishes', done),
+    ('the plot is watered', all_wet),
+    ('it never leaves the farm', went('Farm')),
+    ('the barn is as it was', there('Big Barn', animals(petted=0, carrying=1))),
+])
+tour('switched off, in the barn it does the barn', ['uu'], [COWS], Tools='can,pail', StartIn='Big Barn', Config={'Farming.WholeFarm': 'false'}, checks=[
+    ('it finishes', done),
+    ('it never leaves the barn', went('Big Barn')),
+    ('the plot is as it was', unchanged),
+])
+tour('clearing an area stays with the area', ['xst'], [COWS], Clear='0,0,3,1', checks=[
+    ('it finishes', stopped('Clearing done')),
+    ('the area is cleared', none_left(DEBRIS)),
+    ('it never leaves the farm', went('Farm')),
+    ('the barn is as it was', there('Big Barn', animals(petted=0, carrying=1))),
+])
+tour('away from the farm it stays where it is', ['.'], [COWS], Place='Forest', Undiggable=True, checks=[
+    ('it finishes', done),
+    ('it never leaves the forest', went('Forest')),
+])
+tour('a building that is walled off', ['uu'], [dict(COWS, WalledOff=True), place('Greenhouse', ['uu'])], Tools='can,pail', checks=[
+    ('it finishes', done),
+    ('it says why the barn was left', lambda r: said("The Big Barn wasn't tended: the way is blocked in Lab Coop Farm" if JOIN else "The Big Barn wasn't tended: the way is blocked in Assist Test Farm")(r)),
+    ('the farm and the greenhouse are watered', lambda r: all_wet(r) or there('Greenhouse', all_wet)(r)),
+    ('the barn is as it was', there('Big Barn', animals(petted=0, carrying=1))),
+])
+tour('pots in a shed and next to no water in the can', ['.'], [shed(['O.O.O', '.....', 'O.O.O'])], Tools='can', CanWater=1, checks=[
+    ('it finishes', done),
+    ('all six are watered', there('Shed', all_wet)),
+    ('the can was filled once', count_is('refills', lambda r: r['refills'], 1)),
+])
+tour('seeds that only grow in the greenhouse', ['ee'], [MELON_BED], Give=f'{MELON}*8', checks=[
+    ('it finishes', done),
+    ('eight planted in the greenhouse', there('Greenhouse', planted_count(8))),
+    ('none outdoors', planted_count(0)),
+    ('all of them used', pack(MELON, -8)),
+    ('it does not ask for a field', not_said('mark a field')),
+])
+tour('an animal that comes in after the barn was seen to', ['.'], [COWS, place('Greenhouse', ['uuuu', 'uuuu', 'uuuu'])], Tools='can,pail', StartIn='Big Barn', Act='comein@Greenhouse+10', checks=[
+    ('it finishes', done),
+    ('all three are petted', there('Big Barn', animals(petted=3))),
+])
+tour('things out of reach in another place', ['uu'], [place('Greenhouse', ['ffffff', 'fuuuff', 'ffffff', 'uu....'])], checks=[
+    ('it finishes', done),
+    ('it says where', said("couldn't be reached in the greenhouse")),
+])
+
+GARDEN = ['ffffffff', 'fuuuuuRf', 'fuuuuuRf', 'f......f', 'fff{}fff'.format('|f')]
+tour('a fenced garden with a gate', GARDEN, [], checks=[
+    ('it finishes', done),
+    ('the garden is watered and picked', lambda r: all_wet(r) or none_left('R')(r)),
+    ('the gate is shut again', has('|', 1)),
+    ('nothing was out of reach', not_said("couldn't be reached")),
+])
+tour('a gate that was open stays open', [row.replace('|', '/') for row in GARDEN], [], checks=[
+    ('it finishes', done),
+    ('the garden is watered', all_wet),
+    ('the gate is as it was', has('/', 1)),
+])
+tour('a double gate', GARDEN[:-1] + ['fff||fff'], [], checks=[
+    ('it finishes', done),
+    ('the garden is watered', all_wet),
+    ('both halves are shut again', has('|', 2)),
+])
+tour('a gate in the side of the fence', ['ffffff.', 'fuuuuf.', 'fuuuu|.', 'fuuuuf.', 'ffffff.'], [], checks=[
+    ('it finishes', done),
+    ('the garden is watered', all_wet),
+    ('the gate is shut again', has('|', 1)),
+])
+tour('animals in a pasture', ['fffffffff', 'f.......f', 'f.......f', 'f.......f', 'f.......f', 'ffff|ffff'], [], Tools='pail', Animals=['White Cow@2,2:ready', 'White Cow@5,3'], checks=[
+    ('it finishes', done),
+    ('both are petted and one milked', animals(petted=2, carrying=0)),
+    ('the gate is shut again', has('|', 1)),
+])
+tour('a chest behind a gate', ['fffff.eee', 'f.C.f.eee', 'f...f....', 'ff|ff....'], [], Chests=[f'2,1:{PARSNIP}*20'], Answer=['take'], checks=[
+    ('it suggests six seeds', suggested(parsnip=6)),
+    ('it finishes', done),
+    ('six planted', planted_count(6)),
+    ('the gate is shut again', has('|', 1)),
+])
+
+tour('seeds from a chest in the shed', ['eee', 'eee'], [shed(['.'], Chests=[f'1,0:{PARSNIP}*20'])], Answer=['take'], checks=[
+    ('it suggests six seeds', suggested(parsnip=6)),
+    ('it asks once', asked_times(1)),
+    ('it finishes', done),
+    ('six planted on the farm', planted_count(6)),
+    ('the rest stays in the chest', chest_has('Shed/1,0', parsnip=14)),
+])
+tour('one question for the farm and the greenhouse', ['eeee'], [MELON_BED], Chests=[f'1,2:{PARSNIP}*30,{MELON}*3'], Answer=['take'], checks=[
+    ('it asks once', asked_times(1)),
+    ('it suggests twelve seeds', suggested(parsnip=12)),
+    ('it finishes', done),
+    ('four planted outdoors', planted_count(4)),
+    ('eight in the greenhouse', there('Greenhouse', planted_count(8))),
+])
+tour('no to the chests, and it still does the rest', ['eeu'], [shed(['.'], Chests=[f'1,0:{PARSNIP}*20']), COWS], Tools='can,pail', Answer=['without'], checks=[
+    ('it finishes', done),
+    ('nothing is planted', planted_count(0)),
+    ('the chest is as it was', chest_has('Shed/1,0', parsnip=20)),
+    ('the barn is seen to', there('Big Barn', animals(petted=2))),
+])
+tour('chests in two other places', ['eee'], [shed(['.'], Chests=[f'1,0:{PARSNIP}*20']), place('Greenhouse', ['.'], Chests=[f'0,0:{CAULI}*5'])], Answer=['tick:Cauliflower Seeds', 'take'], checks=[
+    ('it asks once', asked_times(1)),
+    ('it finishes', done),
+    ('three planted', planted_count(3)),
+    ('both chests were opened', opened(2)),
+])
+
+for how, act, ends in (('the farming key', 'stop@walk+40', 'Farming stopped'), ('Esc', 'esc@walk+40:5', 'Farming stopped'), ('a menu', 'menu@walk+40', 'Farming stopped: a menu opened'),
+                       ('being hurt', 'hurt@walk+40', 'Farming stopped: you were hurt')):
+    tour(f'{how} on the way to another place stops it', ['uu'], [COWS], Tools='can,pail', Act=act, checks=[
+        ('it stops, and says so', stopped(ends)),
+        ('the plot was watered first', all_wet),
+        ('the barn is as it was', there('Big Barn', animals(petted=0, carrying=1))),
+    ])
+tour('the movement keys on the way: it goes on afterwards', ['uu'], [COWS], Tools='can,pail', Act='steer@walk+40:60', checks=[
+    ('it finishes', done),
+    ('the barn is seen to', there('Big Barn', animals(petted=2, carrying=0))),
+])
+
+# (The last one: it has the farmhouse made bigger, and then small again.)
+tour('the cellar under the house', ['uu'], [place('Cellar', ['7.8.O'], '3,14')], Tools='can', Alone=True, checks=[
+    ('it finishes', done),
+    ('the farm is watered', all_wet),
+    ('the cellar: the finished cask emptied, the one still ageing left, the pot watered', there('Cellar', lambda r: all_wet(r) or (None if r['after'] == ['9.8.O'] else f"it's {r['after']}"))),
+    ('down through the house', went('Farm', 'FarmHouse', 'Cellar')),
+])
+
+
 # ---------------------------------------------------------------- plan, check, list
 def label(c):
     return f"{c['group']}: {c['name']}"
@@ -1628,24 +1850,24 @@ def chosen(only):
     """The cases whose name has the text in it (several texts can be given, with | between them)."""
     wanted = [text.strip().lower() for text in only.split('|') if text.strip()]
     cases = [c for c in CASES if not wanted or any(text in label(c).lower() for text in wanted)]
-    return [c for c in cases if not (PAD and 'Mouse' in c['options'])][PART[0]::PART[1]]
+    return [c for c in cases if not (PAD and 'Mouse' in c['options']) and not (JOIN and 'Alone' in c['options'])][PART[0]::PART[1]]
 
 
 def plan(name, speed, only, join=False):
     scenarios = []
     for c in chosen(only):
         sc = dict(Name=label(c), Kind='farming', Ticks=8000, Plot=c['plot'], Fields=c['fields'], Tools=BASIC, Verbose=name.startswith('v'))
-        sc.update(c['options'])
+        sc.update((k, v) for k, v in c['options'].items() if k != 'Alone')
         if PAD:
             sc['Pad'] = True
         scenarios.append(sc)
     path = f'{S}/lab/plans/{name}.json'
-    json.dump(dict(Out=f'{S}/lab/out/{name}.jsonl', Trace=f'{S}/lab/out/{name}.trace', Speed=speed, DrawEvery=30, Join='127.0.0.1' if join else '', Scenarios=scenarios),
+    json.dump(dict(Out=f'{S}/lab/out/{name}.jsonl', Trace=f'{S}/lab/out/{name}.trace', Speed=speed, DrawEvery=30, Join='127.0.0.1' if join else '', JoinWait=int(os.environ.get('JOIN_WAIT', 120)), Scenarios=scenarios),
               open(path, 'w'), indent=1)
     if join:
         # The host's copy of the game (which has no Junimotone): it holds the clock in the morning.
         host = dict(Out=f'{S}/lab/out/{name}-host.jsonl', Ready=f'{S}/lab/out/{name}.ready', Speed=speed, DrawEvery=30, Season='spring', Day=5, ClockStop=700,
-                    Houses=sorted({c['options']['House'] for c in chosen(only) if 'House' in c['options']}))
+                    Houses=sorted({c['options']['House'] for c in chosen(only) if 'House' in c['options']} | {e['House'] for c in chosen(only) for e in c['options'].get('Elsewhere', []) if 'House' in e}))
         json.dump(host, open(f'{S}/lab/plans/{name}-host.json', 'w'), indent=1)
     print(path)
 
@@ -1721,7 +1943,7 @@ if __name__ == '__main__':
         elif opt == '--only':
             only = args.pop(0)
         elif opt == '--join':
-            join = True
+            join = JOIN = True
         elif opt == '--pad':
             PAD = True
         elif opt == '--part':
