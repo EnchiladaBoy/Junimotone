@@ -54,8 +54,13 @@ jobs:
           dotnet-version: 9.0.x
 
       # The logic that has no game in it: casting, the keep-fishing loop, combat, the mine descent's rules.
+      # (If any fail, which ones and why goes on the run's page too: the log can only be read signed in.)
       - name: Unit tests
-        run: dotnet test Tests
+        shell: bash
+        run: |
+          dotnet test Tests 2>&1 | tee "$RUNNER_TEMP/tests.txt" && exit 0
+          { grep -A2 '^ *Failed ' "$RUNNER_TEMP/tests.txt" || tail -n 5 "$RUNNER_TEMP/tests.txt"; } | head -n 9 | sed 's/^/::error::/'
+          exit 1
 
       # One script installs on a Mac and on Linux, and its tests cover both wherever they run. On the Mac
       # that's with the bash 3.2 and the BSD tools Mac players have; on Linux, with the GNU ones.
