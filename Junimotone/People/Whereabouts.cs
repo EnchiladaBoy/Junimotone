@@ -207,6 +207,25 @@ internal static class Whereabouts
             : new Spot(place, null, true, "", npc);
     }
 
+    /// <summary>
+    /// Where a villager will be at a time later today, and until when, or null if that can't be told: where
+    /// they're standing now, if they don't set off for anywhere before that, and otherwise what their schedule says.
+    /// </summary>
+    public static Stay? StayAt(string villager, int time)
+    {
+        if (!Context() || !Villagers().TryGetValue(villager, out Sighting sighting) || sighting.Npc.IsInvisible)
+            return null;
+        NPC npc = sighting.Npc;
+        List<Leg> legs = Utility.isFestivalDay() ? new List<Leg>() : ScheduleOf(npc);
+        // Seen for real, standing still, and staying there.
+        if (sighting.Live && !EstimateEverything && npc.controller is null && !legs.Exists(leg => leg.Time > Game1.timeOfDay && leg.Time <= time))
+        {
+            string place = sighting.Place.NameOrUniqueName;
+            return new Stay(place, npc.TilePoint.X, npc.TilePoint.Y, DayPlan.LeavesAt(legs, place, npc.TilePoint.X, npc.TilePoint.Y, time));
+        }
+        return DayPlan.StayAt(legs, time) ?? (npc.DefaultMap is { Length: > 0 } home ? new Stay(home, -1, -1, DayPlan.LeavesAt(legs, home, -1, -1, time)) : null);
+    }
+
     /// <summary>Whether any place in the list is a guess on this game (it's a co-op farmhand's).</summary>
     public static bool Guesses => !Game1.IsMasterGame || EstimateEverything;
 
@@ -361,7 +380,7 @@ internal static class Whereabouts
                 foreach (KeyValuePair<int, SchedulePathDescription> entry in reader.Schedule)
                 {
                     if (entry.Value?.targetLocationName is { Length: > 0 } target)
-                        legs.Add(new Leg(entry.Key, target, entry.Value.route?.Count ?? 0));
+                        legs.Add(new Leg(entry.Key, target, entry.Value.route?.Count ?? 0, entry.Value.targetTile.X, entry.Value.targetTile.Y));
                 }
             }
         }

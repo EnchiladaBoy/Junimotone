@@ -202,6 +202,7 @@ internal sealed class AssistMenu : IClickableMenu
             return;
         currentTab = tab;
         currentItemIndex = 0;
+        ItemsPage.Leave();
         BuildRows();
         if (playSound)
             Game1.playSound("smallSelect");
@@ -267,6 +268,9 @@ internal sealed class AssistMenu : IClickableMenu
                 return;
             }
         }
+        // (A click anywhere but on the search box lets go of the keyboard.)
+        if (ItemsPage.Typing)
+            ItemsPage.For(this).Box.Selected = false;
 
         if (downArrow.containsPoint(x, y) && currentItemIndex < Math.Max(0, rows.Count - VisibleSlots))
         {
@@ -353,6 +357,13 @@ internal sealed class AssistMenu : IClickableMenu
     {
         if (Listening() is not null)
             return; // the key-binding row gets SMAPI's button events instead
+        if (ItemsPage.Typing)
+        {
+            // What's typed is for the search box. Esc lets go of it, and leaves the menu open.
+            if (key == Keys.Escape)
+                ItemsPage.For(this).Box.Selected = false;
+            return;
+        }
 
         // Controller left/right (sent as movement keys) adjust the selected row, like the Options tab.
         if ((rowHeld != -1 && rowHeld + currentItemIndex < rows.Count) || (Game1.options.snappyMenus && Game1.options.gamepadControls))
@@ -440,6 +451,12 @@ internal sealed class AssistMenu : IClickableMenu
                 case KeybindRow keybind:
                     Game1.setMousePosition(snapped.bounds.Left + keybind.SetButtonBounds.Center.X, snapped.bounds.Top + keybind.SetButtonBounds.Center.Y);
                     break;
+                case ItemRow item:
+                    Game1.setMousePosition(snapped.bounds.Left + item.GetBounds.Center.X, snapped.bounds.Top + item.GetBounds.Center.Y);
+                    break;
+                case SearchRow search:
+                    Game1.setMousePosition(snapped.bounds.Left + search.BoxBounds.X + 48, snapped.bounds.Top + search.BoxBounds.Center.Y);
+                    break;
                 case ButtonRow button:
                     Game1.setMousePosition(snapped.bounds.Left + button.bounds.Center.X, snapped.bounds.Top + button.bounds.Center.Y);
                     break;
@@ -515,6 +532,9 @@ internal sealed class AssistMenu : IClickableMenu
         if (hoveredRow >= 0)
             hoverMs += time.ElapsedGameTime.Milliseconds;
 
+        if (pages[currentTab].Name == Pages.ItemsTab && rowHeld < 0 && !scrolling && ItemsPage.For(this).Update(time))
+            BuildRows();
+
         // The list of where everyone is keeps itself up to date.
         if (pages[currentTab].Name == Pages.PeopleTab && rowHeld < 0 && !scrolling)
         {
@@ -548,6 +568,7 @@ internal sealed class AssistMenu : IClickableMenu
     {
         foreach (OptionsElement row in rows)
             (row as KeybindRow)?.Cancel();
+        ItemsPage.Leave();
         Assist.SaveConfig();
         base.cleanupBeforeExit();
     }

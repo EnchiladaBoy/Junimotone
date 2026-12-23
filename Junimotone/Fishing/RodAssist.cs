@@ -47,6 +47,18 @@ internal static class RodAssist
     /// <summary>The cast being charged on each screen: which rod, and the power to release it at.</summary>
     private static readonly PerScreen<CastPlan> Plan = new(() => new CastPlan());
 
+    /// <summary>For an errand after one kind of fish: the only water to cast into, by its tile and how far it is from the shore. None in normal play.</summary>
+    public static Func<Point, int, bool>? Only
+    {
+        get => only.Value;
+        set => only.Value = value;
+    }
+
+    private static readonly PerScreen<Func<Point, int, bool>?> only = new();
+
+    /// <summary>Whether a cast from where the player stands reaches water worth casting into, whichever way they turn.</summary>
+    public static bool ReachesWater(Farmer who) => Choose(who, anyDirection: true).Score > 0;
+
     private sealed class CastPlan
     {
         public FishingRod? Rod;
@@ -286,6 +298,7 @@ internal static class RodAssist
         if (location is null || !location.canFishHere())
             return new CastChoice(facing, 1f, 0);
 
+        Func<Point, int, bool>? wanted = Only;
         Point splash = location.fishSplashPoint.Value;
         var water = new Dictionary<Point, int>(); // per tile: 0 = can't fish there, else 1 + distance from shore
 
@@ -296,6 +309,8 @@ internal static class RodAssist
             if (!water.TryGetValue(tile, out int score))
             {
                 score = location.isTileFishable(tile.X, tile.Y) ? 1 + FishingRod.distanceToLand(tile.X, tile.Y, location) : 0;
+                if (score > 0 && wanted is not null && !wanted(tile, score - 1))
+                    score = 0;
                 water[tile] = score;
             }
             if (score > 0 && splash != Point.Zero && new Rectangle((int)landing.X - 32, (int)landing.Y - 32, 64, 64).Intersects(new Rectangle(splash.X * 64, splash.Y * 64, 64, 64)))

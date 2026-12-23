@@ -182,11 +182,52 @@ public class PlaceGraphTests
     }
 
     [Fact]
+    public void AWayThatLandsOnTheWrongSideIsNotTheLastOne()
+    {
+        // Into the farm from the north is the short way, but rubble cuts that corner off from the house.
+        var graph = new PlaceGraph();
+        var north = new Way("Backwoods", "Farm", WayKind.Step, 14, 40, 40, 0);
+        graph.Add(north);
+        graph.Add(new Way("Backwoods", "Mountain", WayKind.Step, 50, 14, 0, 13));
+        graph.Add(new Way("Mountain", "Town", WayKind.Step, 15, 41, 81, 0));
+        graph.Add(new Way("Town", "BusStop", WayKind.Step, -1, 54, 43, 23));
+        graph.Add(new Way("BusStop", "Farm", WayKind.Step, -1, 23, 79, 17));
+
+        Assert.Equal("Farm", Places(graph.Route("Backwoods", 40, 14, "Farm", toX: 60, toY: 17)));
+        Assert.Equal("Mountain > Town > BusStop > Farm", Places(graph.Route("Backwoods", 40, 14, "Farm", toX: 60, toY: 17, wrongSide: way => way == north)));
+        Assert.Null(graph.Route("Backwoods", 40, 14, "Farm", wrongSide: _ => true));
+    }
+
+    [Fact]
     public void LengthAddsUpTheWalksAndTheChanges()
     {
         // 3 tiles to the first way, then 5 from where it lands to the next.
         var route = new[] { new Way("a", "b", WayKind.Door, 3, 0, 10, 10), new Way("b", "c", WayKind.Step, 15, 12, 0, 0) };
         Assert.Equal(3 + 5 + 2 * PlaceGraph.ChangeCost, PlaceGraph.Length(route, 0, 0));
         Assert.Equal(0, PlaceGraph.Length(System.Array.Empty<Way>(), 4, 4));
+    }
+
+    [Fact]
+    public void EveryPlaceInReachWithTheLengthOfTheShortestWay()
+    {
+        PlaceGraph graph = Valley();
+        var reach = graph.Reach("Farm", 60, 17);
+        Assert.Equal(new[] { "Backwoods", "BusStop", "FarmHouse", "Mountain", "SeedShop", "Town" }, reach.Keys.OrderBy(name => name, System.StringComparer.Ordinal));
+        // (Neither where it starts nor the desert, which there's no way to on foot.)
+        foreach (string place in reach.Keys)
+        {
+            List<Way> route = graph.Route("Farm", 60, 17, place)!;
+            Assert.Equal(PlaceGraph.Length(route, 60, 17), reach[place].Length);
+            Assert.Equal(route[^1], reach[place].By);
+        }
+    }
+
+    [Fact]
+    public void AShutDoorPutsWhatIsBehindItOutOfReach()
+    {
+        var reach = Valley().Reach("Farm", 60, 17, way => way.Kind == WayKind.Door);
+        Assert.False(reach.ContainsKey("SeedShop"));
+        Assert.False(reach.ContainsKey("FarmHouse"));
+        Assert.True(reach.ContainsKey("Town"));
     }
 }

@@ -123,7 +123,8 @@ internal sealed class MineScanner
 
     /// <summary>Read the floor as it is now.</summary>
     /// <param name="swingCost">What one pickaxe swing costs, in tiles of walking.</param>
-    public void Scan(MineShaft mine, Farmer player, ModConfig config, Pickaxe? pickaxe, float swingCost, int tick)
+    /// <param name="order">What the descent was sent for, if anything: then that's what is wanted, and nothing else is.</param>
+    public void Scan(MineShaft mine, Farmer player, MiningSettings settings, MineOrder? order, Pickaxe? pickaxe, float swingCost, int tick)
     {
         Layer back = mine.map.RequireLayer("Back");
         if (!ReferenceEquals(mine, floor) || back.LayerWidth != width || back.LayerHeight != height)
@@ -165,7 +166,7 @@ internal sealed class MineScanner
             if (!Grid.Inside(tile.X, tile.Y) || obj.isPassable())
                 continue;
 
-            Thing? thing = Classify(obj, tile, player, config, power, armed);
+            Thing? thing = Classify(obj, tile, player, settings, order, power, armed);
             if (thing is null || (thing.Kind != ThingKind.Forage && power <= 0 && !(armed && thing.Kind is ThingKind.Barrel or ThingKind.Weed)))
             {
                 Grid[tile.X, tile.Y] = MineGrid.Closed;
@@ -271,7 +272,7 @@ internal sealed class MineScanner
         }
 
         // Crabs are only gone for when the floor (or the player) wants every monster dead.
-        bool hunting = config.Mining.HuntMonsters || (mine.mustKillAllMonstersToAdvance() && Ladders.Count == 0);
+        bool hunting = settings.HuntMonsters || (mine.mustKillAllMonstersToAdvance() && Ladders.Count == 0);
         foreach (Thing thing in Things)
         {
             if (thing.Kind == ThingKind.Crab)
@@ -372,7 +373,7 @@ internal sealed class MineScanner
     public static bool CanCrack(RockCrab crab) => !crab.isStickBug.Value && !crab.shellGone.Value && crab.shellHealth.Value > 0;
 
     /// <summary>What an object is to the descent, or null if it's just in the way.</summary>
-    private static Thing? Classify(StardewValley.Object obj, Point tile, Farmer player, ModConfig config, int power, bool armed)
+    private static Thing? Classify(StardewValley.Object obj, Point tile, Farmer player, MiningSettings settings, MineOrder? order, int power, bool armed)
     {
         if (obj.IsBreakableStone())
         {
@@ -383,13 +384,13 @@ internal sealed class MineScanner
                 Kind = ThingKind.Rock,
                 Object = obj,
                 Hits = power > 0 ? (health + power - 1) / power : 1,
-                Wanted = IsWantedRock(obj.ItemId, config),
+                Wanted = order?.WantsRock(obj.ItemId) ?? IsWantedRock(obj.ItemId, settings),
             };
         }
         if (obj is BreakableContainer)
         {
             // The game keeps a barrel's health to itself: three hits at most. A weapon lands several in one swing.
-            return new Thing { Tile = tile, Kind = ThingKind.Barrel, Object = obj, Hits = armed ? 1 : 3, Wanted = config.Mining.MineBarrels };
+            return new Thing { Tile = tile, Kind = ThingKind.Barrel, Object = obj, Hits = armed ? 1 : 3, Wanted = order is null && settings.MineBarrels };
         }
         if (obj.IsWeeds())
             return new Thing { Tile = tile, Kind = ThingKind.Weed, Object = obj, Hits = 1 };
@@ -398,17 +399,17 @@ internal sealed class MineScanner
             // Only worth walking to if the backpack can take it; otherwise it's a wall.
             if (!player.couldInventoryAcceptThisItem(obj))
                 return null;
-            return new Thing { Tile = tile, Kind = ThingKind.Forage, Object = obj, Hits = 1, Wanted = config.Mining.PickUpItems };
+            return new Thing { Tile = tile, Kind = ThingKind.Forage, Object = obj, Hits = 1, Wanted = order is null ? settings.PickUpItems : obj.QualifiedItemId == order.Item };
         }
         return null;
     }
 
     /// <summary>Whether a rock is one of the kinds the player asked for: ore, gems or geodes.</summary>
-    public static bool IsWantedRock(string itemId, ModConfig config) => RockClass(itemId) switch
+    public static bool IsWantedRock(string itemId, MiningSettings settings) => RockClass(itemId) switch
     {
-        'o' => config.Mining.MineOre,
-        'g' => config.Mining.MineGems,
-        'e' => config.Mining.MineGeodes,
+        'o' => settings.MineOre,
+        'g' => settings.MineGems,
+        'e' => settings.MineGeodes,
         _ => false,
     };
 

@@ -94,9 +94,12 @@ internal static class Pages
             new("festivals", "Festivals", (b, p) => ItemTab(b, p, "(O)373"), Festivals),
             new("home", "Home in time", (b, p) => ItemTab(b, p, "(O)688"), Home),
         };
-        // The list of where everyone is needs a farm to be loaded.
+        // The lists of what's wanted and of where everyone is need a farm to be loaded.
         if (!titleMode)
+        {
+            pages.Add(new(ItemsTab, "Items", (b, p) => ItemTab(b, p, "(BC)130"), ItemsPage.Build));
             pages.Add(new(PeopleTab, "People", (b, p) => Tab(b, p, 2), Everyone));
+        }
         pages.Add(new("controls", "Controls", (b, p) => Tab(b, p, 6), Controls));
         // Tabs from add-on mods (the Test Save add-on, for one) come last.
         foreach (AddonTab tab in Addons.Tabs)
@@ -119,6 +122,9 @@ internal static class Pages
 
     /// <summary>The internal name of the tab that lists where everyone is.</summary>
     public const string PeopleTab = "people";
+
+    /// <summary>The internal name of the tab that finds items and gets them.</summary>
+    public const string ItemsTab = "items";
 
     /// <summary>The index of a tab by its internal name, or -1.</summary>
     public static int IndexOf(string name, bool titleMode)
@@ -551,18 +557,20 @@ internal static class Pages
     {
         ModConfig c = Assist.Config;
         page.Header("Controls");
-        page.Add(new KeybindRow("Open this menu", page.SlotWidth, () => c.MenuKey, v => { c.MenuKey = v; Assist.Changed(); }, b => Bound(b, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey)),
+        page.Add(new KeybindRow("Open this menu", page.SlotWidth, () => c.MenuKey, v => { c.MenuKey = v; Assist.Changed(); }, b => Bound(b, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey, c.ItemsKey)),
             "Works in game and on the title screen.");
-        page.Add(new KeybindRow("Auto-fishing on/off", page.SlotWidth, () => c.FishingToggleKey, v => { c.FishingToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey)));
-        page.Add(new KeybindRow("Combat assist on/off", page.SlotWidth, () => c.CombatToggleKey, v => { c.CombatToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey)));
-        page.Add(new KeybindRow("Mine descent start/stop", page.SlotWidth, () => c.MineKey, v => { c.MineKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.PeopleKey, c.FarmKey, c.HomeKey)),
+        page.Add(new KeybindRow("Auto-fishing on/off", page.SlotWidth, () => c.FishingToggleKey, v => { c.FishingToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey, c.ItemsKey)));
+        page.Add(new KeybindRow("Combat assist on/off", page.SlotWidth, () => c.CombatToggleKey, v => { c.CombatToggleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey, c.ItemsKey)));
+        page.Add(new KeybindRow("Mine descent start/stop", page.SlotWidth, () => c.MineKey, v => { c.MineKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.PeopleKey, c.FarmKey, c.HomeKey, c.ItemsKey)),
             "Starts a descent from the mine floor you're on, or stops the one that's running.");
-        page.Add(new KeybindRow("Farm chores start/stop", page.SlotWidth, () => c.FarmKey, v => { c.FarmKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.HomeKey)),
+        page.Add(new KeybindRow("Farm chores start/stop", page.SlotWidth, () => c.FarmKey, v => { c.FarmKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.HomeKey, c.ItemsKey)),
             "Starts the farm chores where you're standing, or stops them.");
-        page.Add(new KeybindRow("Where is everyone", page.SlotWidth, () => c.PeopleKey, v => { c.PeopleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.FarmKey, c.HomeKey)),
+        page.Add(new KeybindRow("Where is everyone", page.SlotWidth, () => c.PeopleKey, v => { c.PeopleKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.FarmKey, c.HomeKey, c.ItemsKey)),
             "Opens this menu on the People tab.");
-        page.Add(new KeybindRow("Go home / stay out", page.SlotWidth, () => c.HomeKey, v => { c.HomeKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey)),
+        page.Add(new KeybindRow("Go home / stay out", page.SlotWidth, () => c.HomeKey, v => { c.HomeKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.ItemsKey)),
             "Walks you home now. When you're about to be taken home, or are on the way, it stops that instead.");
+        page.Add(new KeybindRow("Find items", page.SlotWidth, () => c.ItemsKey, v => { c.ItemsKey = v; Assist.Changed(); }, b => Bound(b, c.MenuKey, c.FishingToggleKey, c.CombatToggleKey, c.MineKey, c.PeopleKey, c.FarmKey, c.HomeKey)),
+            "Opens this menu on the Items tab. No key is set to begin with.");
         page.Note("Click Set, then press any key or controller button. Esc cancels. Key combinations (like Shift + F) can be set in config.json.");
     }
 

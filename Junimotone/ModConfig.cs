@@ -18,6 +18,9 @@ internal sealed class ModConfig
     /// <summary>Key that opens the menu on the list of where everyone is.</summary>
     public KeybindList PeopleKey { get; set; } = KeybindList.ForSingle(SButton.F6);
 
+    /// <summary>Key that opens the menu on the list of items to find. None to begin with.</summary>
+    public KeybindList ItemsKey { get; set; } = new();
+
     /*********
     ** Fishing
     *********/
@@ -84,25 +87,35 @@ internal sealed class ModConfig
 
     private static readonly PerScreen<bool> contestQuickCasts = new();
 
+    /// <summary>Set while an errand is fishing for something: every part of the fishing help is on then too, with the player's own choice about treasure.</summary>
+    [JsonIgnore]
+    public static bool ErrandFishing
+    {
+        get => errandFishing.Value;
+        set => errandFishing.Value = value;
+    }
+
+    private static readonly PerScreen<bool> errandFishing = new();
+
     /// <summary>Whether you're turned to face the best water as a cast starts right now.</summary>
     [JsonIgnore]
-    public bool AimsForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AimCast));
+    public bool AimsForYou => ContestFishing || ErrandFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AimCast));
 
     /// <summary>Whether casts are released for you right now.</summary>
     [JsonIgnore]
-    public bool CastsForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || PerfectCast));
+    public bool CastsForYou => ContestFishing || ErrandFishing || (AutoFishing && (FishingMode == FishingMode.Auto || PerfectCast));
 
     /// <summary>Whether bites are hooked for you right now.</summary>
     [JsonIgnore]
-    public bool HooksForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AutoHook));
+    public bool HooksForYou => ContestFishing || ErrandFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AutoHook));
 
     /// <summary>Whether the reeling minigame is played for you right now.</summary>
     [JsonIgnore]
-    public bool ReelsForYou => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AutoReel));
+    public bool ReelsForYou => ContestFishing || ErrandFishing || (AutoFishing && (FishingMode == FishingMode.Auto || AutoReel));
 
     /// <summary>Whether fishing carries on by itself after your first cast right now.</summary>
     [JsonIgnore]
-    public bool KeepsFishing => ContestFishing || (AutoFishing && (FishingMode == FishingMode.Auto || KeepFishing));
+    public bool KeepsFishing => ContestFishing || ErrandFishing || (AutoFishing && (FishingMode == FishingMode.Auto || KeepFishing));
 
     /// <summary>
     /// The treasure priority in use right now (Auto mode always puts treasure before a Perfect catch; a
@@ -284,6 +297,7 @@ internal sealed class ModConfig
         FarmKey ??= KeybindList.ForSingle(SButton.F10);
         MenuKey ??= KeybindList.ForSingle(SButton.F7);
         PeopleKey ??= KeybindList.ForSingle(SButton.F6);
+        ItemsKey ??= new KeybindList();
         HomeKey ??= KeybindList.ForSingle(SButton.F3);
         MineKey ??= KeybindList.ForSingle(SButton.F5);
         FishingToggleKey ??= KeybindList.ForSingle(SButton.F8);
@@ -403,6 +417,8 @@ internal sealed class MiningSettings
 
     /// <summary>Leave when the backpack has no empty slot (otherwise keep going down without collecting).</summary>
     public bool LeaveWhenFull { get; set; } = true;
+
+    public MiningSettings Copy() => (MiningSettings)MemberwiseClone();
 }
 
 /// <summary>Settings for farm chores.</summary>

@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A wind-up helper for Stardew Valley.</b><br>
-  It fishes, fights, farms, climbs down the mines, walks you to people, gets you home before 2am and plays the festival contests by pressing the game's own buttons for you.<br>
+  It fishes, fights, farms, climbs down the mines, fetches what your quests need, walks you to people, gets you home before 2am and plays the festival contests by pressing the game's own buttons for you.<br>
   It never sets your health, money or damage.
 </p>
 
@@ -80,6 +80,16 @@ the same buttons you would press, at the right moments:
     </td>
   </tr>
   <tr>
+    <td align="center"><img src="assets/icon-items.png" width="56" alt=""></td>
+    <td>
+      <b>Finds what you need, and gets it</b><br>
+      The Items tab lists what your quests, special orders and bundles still want, and looks up anything
+      else by name. Click <b>Get it</b> and it goes: to your chests first, then to what's lying about or ripe, to a
+      shop (it <b>asks</b> before it buys), to the water where that fish is biting, or down the mine to the
+      floors that have the ore. Then it takes a quest's item to the person who wants it.
+    </td>
+  </tr>
+  <tr>
     <td align="center"><img src="assets/icon-home.png" width="56" alt=""></td>
     <td>
       <b>Home in time</b> &nbsp;<kbd>F3</kbd><br>
@@ -131,9 +141,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.17.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.17.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.17.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.18.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.18.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.18.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -202,7 +212,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.17.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.18.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -210,7 +220,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.17.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.18.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -242,9 +252,10 @@ saves. The keys and every setting are the same.
 - **F5** starts and stops a [mine descent](#mine-descent), and **F10** the [farm chores](#farm-chores).
   **F6** opens the menu on the [People tab](#where-everyone-is) (press it again to close).
 - **F3** takes you [home](#home-in-time), or stops that.
+- The [Items tab](#finding-and-fetching-items) has no key of its own to begin with; the Controls tab can give it one.
 - On a Mac laptop's keyboard the top row is brightness, volume and so on, so hold **fn** while you press
   these keys, or turn on "Use F1, F2, etc. keys as standard function keys" in System Settings > Keyboard.
-  The Controls tab can move all seven to other keys.
+  The Controls tab can move all of them to other keys.
 
 | Tab | Settings |
 |---|---|
@@ -255,7 +266,8 @@ saves. The keys and every setting are the same.
 | Festivals (golden pumpkin) | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
 | Home in time (warp totem) | A button to go home now, and the settings for [Home in time](#home-in-time): the switch, how much time to spare, whether to use up a warp totem, and whether to go to bed. |
 | People (heart) | In game only. The list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
-| Controls (gamepad) | The seven keys. Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
+| Items (chest) | In game only. What your quests, special orders and bundles still need, and a box to look up anything else. See [Finding and fetching items](#finding-and-fetching-items). |
+| Controls (gamepad) | The eight keys (the one for the Items tab isn't set to begin with). Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
 In a test save the add-on's tools get a tab each (Fishing tests, Combat tests, Farming tests, Festival
@@ -883,7 +895,7 @@ without a screen, builds a patch of ground from a little map, hands over tools a
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
 that, not against the mod's own count. 230 cases, 796 checks. Up to 1.13.0 they were run on the Mac
-build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.17.0 on
+build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.18.0 on
 the Mac build again, and all 796 pass:
 
 | | Cases | What's checked |
@@ -1070,6 +1082,105 @@ What the lab didn't have was a building with two doors of which only one is lock
 showed that the Go buttons were first drawn without their label (the menu sorts what it draws by depth,
 and the label was behind the button's face): no check of where the farmer ends up would have noticed.
 And the lab isn't a Mac: how it feels is for the [checklist](#in-game-test-checklist).
+
+## Finding and fetching items
+
+<img src="assets/icon-items.png" width="56" align="right" alt="">
+
+*New in 1.18.0.* The **Items** tab of the F7 menu lists every item something of yours is still waiting for:
+
+- **quests** from the journal: something to bring to someone, to collect, or somebody's lost belongings;
+- **special orders** from the board in town;
+- the **Community Center**'s bundles, once you can read the notes.
+
+Each line has the item, how many you have of how many, and the best place to get the rest. For anything else,
+type part of its name in the box at the top and set how many you want.
+
+**Get it**, at the end of the line, sends the farmer off to the best place. Click anywhere else on the line to
+see every place it knows of, the best at the top, and click one to get it there instead. While it's at work, a
+line at the top of the screen says what it's doing.
+
+**Where it looks, in this order:**
+
+1. **Your chests**, on the farm, in its buildings, in the house or wherever else you've put them, the fridge, and
+   auto-grabbers. It takes the least valuable quality that will do, and no more than are missing.
+2. **A quest's lost item**, on the very tile it's on.
+3. **What's there for the taking:** lying on the ground, finished in a machine, ripe in the soil, on a fruit
+   tree or a bush.
+4. **Shops that sell it today.** It always **asks first**, with the shop, the number and the price: "Buy 5 x
+   Parsnip Seeds at Pierre's General Store for 100g?" It buys exactly that. If the shop is shut, the line says until when,
+   and if it would shut before you could be there, it says that too.
+5. **Water where that fish bites now**, by the season, the weather, the hour and the part of the lake or river. It
+   walks to a good spot, casts, and has the [auto-fishing](#fishing) go on until there are enough (also with the
+   Fishing tab's own switches off; they're left as you set them).
+6. **The mines**, for ore, stone, coal, gems, geodes and what the monsters drop. It takes the elevator to just above the floors
+   that have it, and the [mine descent](#mine-descent) works its way down through them, going after that and nothing else, until there's
+   enough. Then it climbs out.
+
+If one place hasn't enough, it goes on to the next. If there's nowhere at all right now, the line says how the item
+is come by: what it grows from, where and when the fish bites, what it's made of.
+
+**Afterwards.** With a quest's or an order's item in the backpack it walks to the person who wants it and stops beside
+them with the item in your hand: "Cauliflower is in your hand: press the action button on Pierre to hand it
+over". Handing over is your button press. For a special order's drop box, or a bundle, it stops in front of that.
+
+**Stopping.** Esc, at any time. Your movement keys take over while you hold them, and it carries on a second
+later. It also stops if you're hurt while walking or fishing (in the mine, the descent's own rules for eating and leaving go), if a
+cutscene starts, if you open a menu, if the backpack is full, and when it's time to go [home](#home-in-time).
+Every ending says how many it got.
+
+**What it doesn't do:**
+
+- go to the desert, the island or the Skull Cavern;
+- grow, cook, craft or smelt anything: it says how, and leaves that to you;
+- catch legendary fish (it says where they are; catching one is yours to do), or set crab pots;
+- open the chests in another player's house, or go into rooms and shops that are shut to you;
+- count what's in a chest for a quest that wants you to gather it yourself, because the game doesn't either.
+
+**In co-op as a farmhand** your game only knows what's lying about on the farm and where you are, so forage in
+other places isn't found. Chests, shops, fishing and the mines work as they do for the host. A shopkeeper is taken to be
+where the schedule says, until you're in the shop.
+
+### How it was tested
+
+**The rules by themselves** (`Tests/SourcePlanTests.cs` and others, run on Linux, macOS and Windows before every
+release): which place is chosen and how many from each, what the money covers, which fish bite in which water at
+what hour, which floors have what, and the search by name.
+
+**In the real game** (`Lab/scripts/item-suite.sh`): the lab sets up each case, asks for the item as the list's button does and
+leaves the rest to the mod. Afterwards it looks at what's in the backpack and the chests, what was spent, and where
+the farmer is.
+
+| | Cases | What's checked |
+|---|---|---|
+| Chests | 19 | One chest, two that have enough only together, the fridge, a big chest, a Junimo chest, a mini-fridge, an auto-grabber, a chest in town. The least valuable quality goes first. A chest that's fenced in isn't offered. Someone empties it on the way. A full backpack. |
+| Picking | 10 | Forage in the forest, a ripe crop, wheat with and without a scythe, cherries, berries, a finished keg; no more than are wanted; someone else gets there first. |
+| Quests, orders and bundles | 13 | Robin's axe and Lewis's shorts from where they lie, then to them. Something to bring, from a chest to the person, in hand on arrival. Things the game wants gathered aren't taken out of a chest. A quest given up on the way. The drop box, and the note in the Community Center. |
+| Shops | 31 | Yes, no and Esc to the question: exactly the number and the price it said, or nothing at all. Money for only some, none, or gone by the time it's there. Not open yet, shut on Wednesdays, shut before or while it's on the way, nobody at the counter, something lying in front of it. Pierre, JojaMart, Robin, Clint, Marnie, Gus, Willy, the clinic, the ice cream stand and the travelling cart. |
+| Fishing | 27 | Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing tab's switches are as they were afterwards. |
+| Mines | 29 | Copper, iron, gold, stone, coal, quartz, amethysts, geodes, and what slimes, bats and shadow people drop: by the elevator to the right floors, and out again. Too far down, no pickaxe, no weapon, too late in the day, worn out, a full backpack. Starting on a floor that has it, and on one that hasn't. Then Clint's ore to Clint. |
+| Stopping | 9 | Esc, a menu, a cutscene, being hurt, the other helpers' keys, the way-home key, the player's own movement keys (it carries on afterwards) and a chest closed by the player. Esc while fishing and in the mine is also tried as a real key press. |
+| The tab itself | 4 | The list, the search, and the whole of it with the lab's real keyboard and pointer: typed, clicked, fetched. |
+| Co-op | 6 | As a farmhand: from chests on the farm and in their own cabin, seeds from Pierre by his schedule, something brought to him, copper, a sardine. |
+
+148 cases, 492 checks, all passing on the Mac build of the game.
+
+**What the tests found.** All fixed before release:
+
+- As a farmhand, the game builds most places anew as you walk in. The errand compared the shop it had set out for with
+  the one it was standing in, found two different things, and said "there's no way there on foot" from inside the shop.
+- The shortest way onto the farm isn't always one that leads anywhere: from the mountain it came in at the north,
+  where rubble cut that corner off from the rest. It now checks where a road comes out before taking it.
+- A bat hovering over solid rock was hunted for ever. That was in the mine descent since it learned to go after every monster; after
+  two tries in vain it's now left alone until it comes closer.
+- Esc pressed in the moment between two floors was ignored by the mine descent.
+- Esc pressed while the line was still in the air left it lying in the water. It's now brought in once it's down.
+- A fish that didn't fit in the backpack kept it waiting for good.
+- About one time in five a shaken berry landed on the bush itself, where nobody can stand, and was left there. It's now
+  picked up from beside it.
+
+**Not tested by the lab:** how it looks and feels on your computer. That's for the
+[checklist](#in-game-test-checklist).
 
 ## Home in time
 
@@ -1301,7 +1412,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.17.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.18.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1500,6 +1611,8 @@ game's normal networked actions. So:
   everything else are the same as for a host.
 - [Home in time](#home-in-time) takes a farmhand to their own cabin. The clock never stops in co-op, so it closes
   a menu that's been left open for ten seconds once it's on the way, and a cutscene costs time there that it doesn't alone.
+- [Fetching items](#finding-and-fetching-items) opens a farmhand's own chests and the ones on the shared farm, never the ones in
+  another player's cabin.
 - At a festival the helper plays for your own farmer only, with the same button presses the other
   players make. In the egg hunt it leaves the eggs another player is close to (see
   [Festival helper](#festival-helper)).
@@ -1729,6 +1842,18 @@ are 100%, 99.7% and 94%.
 you about. For the rest, on a farmhand's game, `Core/DayPlan.cs` walks today's schedule (loaded with the
 game's `NPC.TryLoadSchedule`) to the current time and gives the place and whether they're between two.
 
+**Finding and fetching items** (`Items/`)
+
+- `Items/WantList.cs` reads the quest log, the special orders and the bundle data into one list of wants: which
+  items will do, how many, of what quality, and who they're for.
+- `Items/Finder.cs` looks for places that have it: the farm's chests, everything lying, ripe or finished in every place that can be
+  walked to, the shops' stock as the game itself makes it for today (`ShopBuilder.GetShopStock`), the fish data of every
+  water (`Core/FishFacts.cs`), and the floors of the mines (`Core/MineGoods.cs`).
+- `Core/SourcePlan.cs` puts them in order and says how many to get from each.
+- `Items/ErrandPilot.cs` does the rest, one place after another, by handing the farmer to the parts that were there
+  already: the walk to a person (`WalkPilot`, which can now go to a tile), the mine descent and the fishing loop,
+  which both stop at a number. Chests are opened and shops are bought from through the game's own menus.
+
 **Home in time** (`Homing/HomePilot.cs`)
 
 - `Core/HomeField.cs` works backwards from the bed: Dijkstra over the tiles of every place at once, each
@@ -1783,7 +1908,7 @@ dotnet build TestSave -c Release
 # Unit tests for the cast choice, the keep-fishing loop, combat (hit prediction, slingshot lead, swing timing,
 # the block and swing decisions), the mine descent's rules, the farm chores' planning (marked fields,
 # where to stand and in what order, which tiles to dig, which seed goes where, where sprinklers and
-# scarecrows go, which fertilizer suits a crop), the routes between places, the quickest way home and when to leave,
+# scarecrows go, which fertilizer suits a crop), the routes between places, where to get an item from, the quickest way home and when to leave,
 # the order to collect eggs in and the strength test's timing
 dotnet test Tests
 
@@ -1801,6 +1926,10 @@ Lab/scripts/mine-suite.sh
 # The walk to a person in the real game: where the farmer ends up, and by which places. --join runs the
 # co-op cases.
 Lab/scripts/walk-suite.sh
+
+# Finding and fetching items in the real game: chests, forage, shops, fish, the mines, and handing over.
+# --only "Shops:" runs some of it, --join runs the co-op cases.
+Lab/scripts/item-suite.sh
 
 # The way home in the real game, with its clock running: from every place there is (--only "Everywhere:"), and what
 # can go wrong. --seeds 3-6 starts from other tiles, --join runs the co-op cases.
@@ -2032,6 +2161,12 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | P8 | During a walk: hold a movement key, then let go; then press Esc | You walk where you like; a second after you let go it carries on; Esc ends it with "Walking stopped" |
 | P9 | Go on Sandy (in the desert) | "Can't walk to Sandy: there's no way on foot ..." and the farmer doesn't move |
 | P10 | Co-op: Go on the other player | It walks to them, wherever they are that can be walked to |
+| L1 | F7 > Items, with a quest in the journal that wants an item | The quest is listed with the item, how many you have, and the best place to get it |
+| L2 | Put a few of that item in a chest on the farm, stand in town, and click **Get it** on its line | The farmer walks home, takes just what's missing out of the chest, and brings it to whoever wants it; the item is in your hand when it stops |
+| L3 | Type "parsnip s" in the box on a weekday morning, set How many to 5, click **Get it** on Parsnip Seeds | It asks before buying, with the shop and the price; on yes it walks to Pierre's and buys exactly that many; on no nothing happens |
+| L4 | Look up a fish that's biting now, with a rod in the backpack | It walks to the water, casts and fishes until it has one, then stops |
+| L5 | Look up Copper Ore, How many 10, with a pickaxe and a weapon | It goes into the mines, collects copper, and comes out again with ten |
+| L6 | During any of these press Esc | "Errand stopped", and how many it got |
 | H1 | Be in town late in the evening (from about midnight) and wait | A message says how far home is, five seconds are counted down, and the farmer walks home and stops beside the bed, at about a quarter past one |
 | H2 | The same, and press F3 during the countdown; another night, Esc on the way | "Staying out. You won't be taken home tonight", and you're left alone; later one message says it's your last chance |
 | H3 | Press F3 at noon, somewhere far off | The farmer sets off home at once |

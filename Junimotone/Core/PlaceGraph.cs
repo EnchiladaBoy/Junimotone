@@ -70,7 +70,8 @@ public sealed class PlaceGraph
     /// Pairs of ways that can't be taken one after the other: where the first lands, the second can't be
     /// walked to (the two are on different sides of a cliff or a river inside that place). Or null.
     /// </param>
-    public List<Way>? Route(string from, int fromX, int fromY, string to, Func<Way, bool>? shut = null, int? toX = null, int? toY = null, Func<Way, Way, bool>? cut = null)
+    /// <param name="wrongSide">Ways into the last place that land where the end can't be walked to. Or null.</param>
+    public List<Way>? Route(string from, int fromX, int fromY, string to, Func<Way, bool>? shut = null, int? toX = null, int? toY = null, Func<Way, Way, bool>? cut = null, Func<Way, bool>? wrongSide = null)
     {
         if (from == to)
             return new List<Way>();
@@ -109,6 +110,8 @@ public sealed class PlaceGraph
 
             if (current.To == to)
             {
+                if (wrongSide?.Invoke(current) == true)
+                    continue;
                 float total = soFar + (toX is int x && toY is int y ? Steps(current.ArriveX, current.ArriveY, x, y) : 0);
                 if (total < bestCost)
                 {
@@ -138,6 +141,36 @@ public sealed class PlaceGraph
             route.Add(step);
         route.Reverse();
         return route;
+    }
+
+    /// <summary>
+    /// Every place that can be walked to from a tile, with how long the way there is (by the same estimate
+    /// that picks a route) and where it comes in. The place it starts from isn't in it.
+    /// </summary>
+    /// <param name="shut">Ways not to use, or null.</param>
+    public Dictionary<string, (int Length, Way By)> Reach(string from, int fromX, int fromY, Func<Way, bool>? shut = null)
+    {
+        var reached = new Dictionary<string, (int Length, Way By)>(StringComparer.Ordinal);
+        var cost = new Dictionary<Way, int>();
+        var queue = new PriorityQueue<Way, int>();
+        void Offer(Way way, int length)
+        {
+            if (way.To == from || shut?.Invoke(way) == true || (cost.TryGetValue(way, out int old) && old <= length))
+                return;
+            cost[way] = length;
+            queue.Enqueue(way, length);
+        }
+        foreach (Way way in From(from))
+            Offer(way, Steps(fromX, fromY, way.X, way.Y) + ChangeCost);
+        while (queue.TryDequeue(out Way current, out int soFar))
+        {
+            if (soFar > cost[current])
+                continue;
+            reached.TryAdd(current.To, (soFar, current));
+            foreach (Way next in From(current.To))
+                Offer(next, soFar + Steps(current.ArriveX, current.ArriveY, next.X, next.Y) + ChangeCost);
+        }
+        return reached;
     }
 
     /// <summary>How long a route is by the same estimate that picks it, from a tile in the place it starts in.</summary>

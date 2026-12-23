@@ -77,7 +77,7 @@ internal sealed partial class FarmPilot
     /// Whether this copy of the game knows what a place looks like without being in it. The host's always
     /// does; a farmhand's is only told about the farm and its buildings, the greenhouse and the farmhouses.
     /// </summary>
-    private static bool Known(GameLocation place) =>
+    internal static bool Known(GameLocation place) =>
         Game1.IsMasterGame || ReferenceEquals(place, Game1.currentLocation) || place.isAlwaysActive.Value || place.GetRootLocation()?.isAlwaysActive.Value == true;
 
     /// <summary>The farm's other places that there's a way to on foot, nearest first.</summary>

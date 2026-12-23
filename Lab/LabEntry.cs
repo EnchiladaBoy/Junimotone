@@ -115,7 +115,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk || IsFestival || IsHome)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk || IsItem || IsFestival || IsHome)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -149,7 +149,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsFestival && !IsHome))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsItem && !IsFestival && !IsHome))
             KeepClear();
 
         switch (phase)
@@ -285,6 +285,10 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToWalk();
         }
+        else if (IsItem)
+        {
+            TravelToItem();
+        }
         else if (IsFestival)
         {
             TravelToFestival();
@@ -316,6 +320,8 @@ internal sealed partial class LabEntry : Mod
             return FarmingInPlace();
         if (IsHome)
             return HomeCaseInPlace();
+        if (IsItem)
+            return ItemInPlace();
         if (IsWalk)
             return WalkInPlace();
         if (IsFestival)
@@ -369,6 +375,11 @@ internal sealed partial class LabEntry : Mod
         if (IsWalk)
         {
             BeginWalk();
+            return;
+        }
+        if (IsItem)
+        {
+            BeginItem();
             return;
         }
         if (IsFestival)
@@ -506,6 +517,11 @@ internal sealed partial class LabEntry : Mod
         if (IsWalk)
         {
             RunWalk();
+            return;
+        }
+        if (IsItem)
+        {
+            RunItem();
             return;
         }
         if (IsFestival)
@@ -708,6 +724,7 @@ internal sealed partial class LabEntry : Mod
             : type == typeof(bool) ? bool.Parse(value)
             : type == typeof(int) ? int.Parse(value)
             : type == typeof(float) ? float.Parse(value, System.Globalization.CultureInfo.InvariantCulture)
+            : type == typeof(StardewModdingAPI.Utilities.KeybindList) ? StardewModdingAPI.Utilities.KeybindList.Parse(value)
             : value;
         property.SetValue(target, parsed);
     }

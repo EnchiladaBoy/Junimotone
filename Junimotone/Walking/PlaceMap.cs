@@ -221,6 +221,21 @@ internal static class PlaceMap
         return doors;
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<xTile.Map, List<(Point At, string[] Words)>> PressedTiles = new();
+
+    /// <summary>Every tile of a place that does something when the action button is pressed on it, by its map: the counters, the boxes, the locked doors.</summary>
+    public static IReadOnlyList<(Point At, string[] Words)> Pressed(GameLocation location)
+    {
+        if (location.map is null)
+            return Array.Empty<(Point, string[])>();
+        if (!PressedTiles.TryGetValue(location.map, out List<(Point At, string[] Words)>? tiles))
+        {
+            tiles = Actions(location, "Buildings", "Action").Where(action => action.Words.Length > 0).ToList();
+            PressedTiles.AddOrUpdate(location.map, tiles);
+        }
+        return tiles;
+    }
+
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<xTile.Map, List<(Point At, string[] Words)>> MagicCircles = new();
 
     private static readonly HashSet<string> WithCircles = new() { "WizardHouseBasement", "WitchHut", "WitchSwamp", "WitchWarpCave" };

@@ -5,6 +5,7 @@ using System.Linq;
 using Junimotone.Core;
 using Junimotone.Farming;
 using Junimotone.Fishing;
+using Junimotone.Items;
 using Junimotone.Mining;
 using Junimotone.People;
 using Junimotone.Walking;
@@ -753,6 +754,7 @@ internal sealed class HomePilot
         run.Tally.SetOffTime = Game1.timeOfDay;
         run.Tally.LeftAtStart = TicksLeft(run);
         run.Tally.Promised = run.Known ? run.Trip : default;
+        ErrandPilot.Instance?.Stop("Errand stopped: it's time to go home");
         FarmPilot.Instance?.Stop("Farming stopped: it's time to go home");
         if (WalkPilot.ActiveHere && !WalkPilot.HomewardHere)
             WalkPilot.Instance!.Stop(quiet: true);

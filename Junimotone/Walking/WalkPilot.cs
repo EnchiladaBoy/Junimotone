@@ -157,6 +157,12 @@ internal sealed class WalkPilot
         /// <summary>Set when it's a place it's going to and not a person: that place, by the game's name for it. The farm chores do that.</summary>
         public string? Target;
 
+        /// <summary>It's part of an errand (<see cref="Items.ErrandPilot"/>): that says what's going on, and this walk says nothing.</summary>
+        public bool Errand;
+
+        /// <summary>On an errand to a tile: to stand on it, and not beside it; or beside it straight on, and not cornerwise.</summary>
+        public bool OnTile, Straight;
+
         /// <summary>Set on the way home: how long it still takes from every tile of every place. Ways are picked by it.</summary>
         public HomeField? Field;
 
@@ -180,6 +186,9 @@ internal sealed class WalkPilot
 
         /// <summary>Pairs of ways that don't connect: where the first lands, the second can't be walked to.</summary>
         public readonly HashSet<(Way, Way)> Cut = new();
+
+        /// <summary>Ways into the last place that land where the tile to get to can't be walked to.</summary>
+        public readonly HashSet<(Way, Point?)> WrongSide = new();
 
         /// <summary>The last place found where a way out couldn't be walked to (something there is in the way), or null.</summary>
         public string? BlockedIn;
@@ -302,6 +311,49 @@ internal sealed class WalkPilot
     }
 
     /// <summary>
+    /// Set off to a tile in any place, for an errand: to beside it, or onto it. It says nothing on screen;
+    /// <see cref="Report"/> has whether it got there, and if not, why.
+    /// </summary>
+    /// <param name="onTile">Stand on the tile, and not beside it.</param>
+    /// <param name="straight">Beside it, but not cornerwise.</param>
+    public bool StartTo(GameLocation target, Point tile, bool onTile, bool straight, PlaceGraph graph)
+    {
+        Run run = runs.Value;
+        if (run.Active || !Context.IsWorldReady || Game1.currentLocation is not { } place || Game1.player.isRidingHorse() || !PilotInput.Available || run.Input.SlotTaken)
+            return false;
+        run.Villager = null;
+        run.Player = 0;
+        run.Target = null;
+        SetOff(run, InASentence(Whereabouts.PlaceName(target)), new Spot(target, tile, false, "", null), place, graph);
+        run.Errand = true;
+        run.OnTile = onTile;
+        run.Straight = straight;
+        return true;
+    }
+
+    /// <summary>Set off to a villager, for an errand: like picking them on the People list, without a word on screen.</summary>
+    /// <param name="problem">Why not, if it can't.</param>
+    public bool StartToVillager(string villager, string shownName, PlaceGraph graph, out string problem)
+    {
+        Run run = runs.Value;
+        problem = "";
+        if (run.Active || !Context.IsWorldReady || Game1.currentLocation is not { } place || Game1.player.isRidingHorse() || !PilotInput.Available || run.Input.SlotTaken)
+            return false;
+        Spot spot = Whereabouts.Locate(villager, 0);
+        if (spot.Problem.Length > 0 || spot.Place is null)
+        {
+            problem = spot.Problem.Length > 0 ? spot.Problem : "nobody knows where they are";
+            return false;
+        }
+        run.Villager = villager;
+        run.Player = 0;
+        run.Target = null;
+        SetOff(run, shownName, spot, place, graph);
+        run.Errand = true;
+        return true;
+    }
+
+    /// <summary>
     /// Set off home, for the way-home safeguard: to beside the bed (or into it), by whichever ways are the
     /// quickest. This walk doesn't let go: cutscenes, menus and being hurt only hold it up, and nothing but
     /// the player ends it before it's there or there's no way left. It says nothing on screen itself.
@@ -337,6 +389,9 @@ internal sealed class WalkPilot
     /// <summary>The way the last walk was taking, or took last.</summary>
     public Way? LastWay => runs.Value.Going;
 
+    /// <summary>Whether the walk that's on, on this screen, is part of an errand.</summary>
+    public static bool ErrandHere => Instance is not null && Instance.runs.Value is { Active: true, Errand: true };
+
     /// <summary>Whether the walk that's on, on this screen, is the way home.</summary>
     public static bool HomewardHere => Instance is not null && Instance.runs.Value is { Active: true, Field: not null };
 
@@ -349,6 +404,9 @@ internal sealed class WalkPilot
         run.Active = true;
         run.Field = null;
         run.ToBed = false;
+        run.Errand = false;
+        run.OnTile = false;
+        run.Straight = false;
         run.StepOff = null;
         run.JustIn = false;
         run.Ground.OverTouchTiles = false;
@@ -359,6 +417,7 @@ internal sealed class WalkPilot
         run.Shut.Clear();
         run.ShutInside.Clear();
         run.Cut.Clear();
+        run.WrongSide.Clear();
         run.BlockedIn = null;
         run.Landings.Clear();
         run.Grounds.Clear();
@@ -418,7 +477,7 @@ internal sealed class WalkPilot
         run.Tally.Ended = message;
         if (run.Field is not null)
             Log?.Invoke($"the way home ended: {run.Tally.How}, {message}");
-        else if (!quiet && run.Target is null)
+        else if (!quiet && run.Target is null && !run.Errand)
             Say(message);
     }
 
@@ -593,13 +652,14 @@ internal sealed class WalkPilot
         }
 
         // Where are they now?
-        if (run.Target is null && !homeward && tick - run.LookedAt >= LookEvery)
+        if (run.Target is null && !homeward && !(run.Errand && run.Villager is null) && tick - run.LookedAt >= LookEvery)
         {
             run.LookedAt = tick;
             Spot spot = Whereabouts.Locate(run.Villager, run.Player);
             if (spot.Problem.Length > 0 || spot.Place is null)
             {
-                Finish(run, $"Can't walk to {run.Name}: {(spot.Problem.Length > 0 ? spot.Problem : "nobody knows where they are")}", reached: false);
+                run.Tally.Why = spot.Problem.Length > 0 ? spot.Problem : "nobody knows where they are";
+                Finish(run, $"Can't walk to {run.Name}: {run.Tally.Why}", reached: false, noWay: run.Errand);
                 return;
             }
             if (!ReferenceEquals(spot.Place, run.Spot.Place))
@@ -683,6 +743,9 @@ internal sealed class WalkPilot
                 return;
         }
 
+        // (A farmhand's game makes most places afresh as the farmer walks in: it's the same one all the same.)
+        if (run.Spot.Place is { } ahead && !ReferenceEquals(ahead, place) && ahead.NameOrUniqueName == place.NameOrUniqueName)
+            run.Spot = run.Spot with { Place = place };
         if (ReferenceEquals(run.Spot.Place, place))
             WalkUpTo(run, place, player, at, tick);
         else
@@ -1017,12 +1080,14 @@ internal sealed class WalkPilot
     /// </summary>
     private List<Way>? CheckedRoute(Run run, string here, Point at, GameLocation target, Farmer player)
     {
+        // (If they can't be got near from anywhere, it's as far as the first route goes: people move.)
+        List<Way>? shortest = null;
         for (int attempt = 0; attempt < RouteTries; attempt++)
         {
             List<Way>? route = run.Graph.Route(here, at.X, at.Y, target.NameOrUniqueName, way => run.Shut.Contains(way), run.Spot.Tile?.X, run.Spot.Tile?.Y,
-                (first, second) => run.Cut.Contains((first, second)));
+                (first, second) => run.Cut.Contains((first, second)), way => run.WrongSide.Contains((way, run.Spot.Tile)));
             if (route is null)
-                return null;
+                return shortest;
             bool sound = true;
             for (int i = 0; i + 1 < route.Count; i++)
             {
@@ -1057,10 +1122,63 @@ internal sealed class WalkPilot
                 sound = false;
                 break;
             }
-            if (sound)
+            if (!sound)
+                continue;
+            if (route.Count == 0 || run.Spot.Tile is not Point end || LandsNear(run, route[^1], end, player))
                 return route;
+            // The last way in comes out on the wrong side of something: another one, then. (The rest of the same edge lands beside it.)
+            shortest ??= route;
+            foreach (Way other in run.Graph.From(route[^1].From))
+            {
+                if (other.To == route[^1].To && !LandsNear(run, other, end, player))
+                    run.WrongSide.Add((other, end));
+            }
+            Log?.Invoke($"in {target.NameOrUniqueName}, {end} can't be walked to from where the way from {route[^1].From} lands, at {route[^1].ArriveX},{route[^1].ArriveY}");
         }
-        return null;
+        return shortest;
+    }
+
+    /// <summary>Whether, having come into a place by a way, somewhere in it can be walked up to. (Someone behind a counter is as good as reached from in front of it.)</summary>
+    private static bool LandsNear(Run run, Way way, Point end, Farmer player)
+    {
+        try
+        {
+            if (LandingOf(run, way, player) is not MineRoute from)
+                return true;
+            for (int x = end.X - 2; x <= end.X + 2; x++)
+            {
+                for (int y = end.Y - 2; y <= end.Y + 2; y++)
+                {
+                    if (from.CanReach(x, y))
+                        return true;
+                }
+            }
+            return false;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>What can be walked to from where a way lands. Null for a place this game doesn't have.</summary>
+    private static MineRoute? LandingOf(Run run, Way way, Farmer player)
+    {
+        if (run.Landings.TryGetValue(way, out MineRoute? from))
+            return from;
+        if (Game1.getLocationFromName(way.To) is not { } place)
+            return null;
+        if (!run.Grounds.TryGetValue(way.To, out GroundScanner? ground))
+        {
+            run.Grounds[way.To] = ground = new GroundScanner();
+            ground.Read(place, player);
+            // (Doors inside it are taken to open: that's found out at the door.)
+            foreach (Point door in place.interiorDoors.Keys)
+                ground.Grid[door.X, door.Y] = 0f;
+        }
+        run.Landings[way] = from = new MineRoute();
+        from.Build(ground.Grid, way.ArriveX, way.ArriveY);
+        return from;
     }
 
     /// <summary>Whether, having come into a place by one way, the next way can be walked up to.</summary>
@@ -1068,23 +1186,7 @@ internal sealed class WalkPilot
     {
         try
         {
-            if (!run.Landings.TryGetValue(first, out MineRoute? from))
-            {
-                GameLocation? place = Game1.getLocationFromName(first.To);
-                if (place is null)
-                    return true;
-                if (!run.Grounds.TryGetValue(first.To, out GroundScanner? ground))
-                {
-                    run.Grounds[first.To] = ground = new GroundScanner();
-                    ground.Read(place, player);
-                    // (Doors inside it are taken to open: that's found out at the door.)
-                    foreach (Point door in place.interiorDoors.Keys)
-                        ground.Grid[door.X, door.Y] = 0f;
-                }
-                run.Landings[first] = from = new MineRoute();
-                from.Build(ground.Grid, first.ArriveX, first.ArriveY);
-            }
-            return from.BestSide(second.X, second.Y, straightOnly: false, out _, out _);
+            return LandingOf(run, first, player) is not MineRoute from || from.BestSide(second.X, second.Y, straightOnly: false, out _, out _);
         }
         catch (Exception)
         {
@@ -1120,11 +1222,12 @@ internal sealed class WalkPilot
         if (run.Spot.Tile is not Point them)
         {
             // In the place the schedule gave, and they're not to be seen.
-            Finish(run, $"{run.Name} isn't here. Their place was a guess from their schedule", reached: false);
+            run.Tally.Why = "they weren't where their schedule has them";
+            Finish(run, $"{run.Name} isn't here. Their place was a guess from their schedule", reached: false, noWay: run.Errand);
             return;
         }
 
-        if (at != them && FieldPlan.Steps(at.X, at.Y, them.X, them.Y) <= 1)
+        if (run.OnTile ? at == them : at != them && FieldPlan.Steps(at.X, at.Y, them.X, them.Y) <= 1 && (!run.Straight || at.X == them.X || at.Y == them.Y))
         {
             if (run.ToBed)
             {
@@ -1146,8 +1249,15 @@ internal sealed class WalkPilot
             run.GoalFor = them;
             run.GoalIsNear = false;
             // (Into a bed goes straight on: from its side.)
-            if ((run.ToBed && run.Route.BestSide(them.X, them.Y, straightOnly: true, out int x, out int y) && run.Ground.Grid.IsOpen(x, y))
-                || (run.Route.BestSide(them.X, them.Y, straightOnly: false, out x, out y) && run.Ground.Grid.IsOpen(x, y)))
+            if (run.OnTile && run.Ground.Grid.IsOpen(them.X, them.Y) && run.Route.CanReach(them.X, them.Y))
+                run.Goal = them;
+            else if (run.OnTile)
+            {
+                CantGetNear(run);
+                return;
+            }
+            else if (((run.ToBed || run.Straight) && run.Route.BestSide(them.X, them.Y, straightOnly: true, out int x, out int y) && run.Ground.Grid.IsOpen(x, y))
+                || (!run.Straight && run.Route.BestSide(them.X, them.Y, straightOnly: false, out x, out y) && run.Ground.Grid.IsOpen(x, y)))
                 run.Goal = new Point(x, y);
             else if (AcrossACounter(run, place, them, out Point near))
             {
@@ -1182,7 +1292,10 @@ internal sealed class WalkPilot
         if (run.Field is not null)
             Finish(run, "In the house, but the bed can't be reached", reached: true);
         else
-            Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}" : $"Can't get to {run.Name} from here: something is in the way", reached: false);
+        {
+            run.Tally.Why = run.Tally.Shut.Length > 0 ? run.Tally.Shut : "something is in the way";
+            Finish(run, run.Tally.Shut.Length > 0 ? $"Couldn't get to {run.Name}: {run.Tally.Shut}" : $"Can't get to {run.Name} from here: something is in the way", reached: false, noWay: run.Errand);
+        }
     }
 
     /// <summary>
@@ -1217,6 +1330,8 @@ internal sealed class WalkPilot
         player.Halt();
         if (run.Spot.Who is Character who)
             player.faceGeneralDirection(who.getStandingPosition());
+        else if (run is { Errand: true, OnTile: false, Spot.Tile: Point tile })
+            player.faceGeneralDirection(new Vector2(tile.X * 64 + 32, tile.Y * 64 + 32));
         Finish(run, $"You've reached {run.Name}", reached: true);
     }
 
@@ -1340,8 +1455,8 @@ internal sealed class WalkPilot
     public void DrawHud(SpriteBatch batch)
     {
         Run run = runs.Value;
-        // (The way home has a line of its own.)
-        if (!run.Active || run.Field is not null || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
+        // (The way home has a line of its own, and so has an errand.)
+        if (!run.Active || run.Field is not null || run.Errand || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
             return;
         string where = run.Spot.Place is null ? "" : $"  ·  {Whereabouts.PlaceName(run.Spot.Place)}{(run.Spot.Guess ? " (by schedule)" : "")}";
         string text = run.Target is not null ? $"Farming  ·  on to {run.Name}  ·  Esc stops" : $"Walking to {run.Name}{where}  ·  Esc stops";

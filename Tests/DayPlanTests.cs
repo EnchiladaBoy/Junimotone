@@ -65,6 +65,28 @@ public class DayPlanTests
         Assert.InRange(DayPlan.WalkMinutes(130), 98, 101);
     }
 
+    /// <summary>A shopkeeper: at the counter from nine, off to the aisles at five, back in the kitchen at eight.</summary>
+    private static readonly Leg[] Keeper = { new(900, "SeedShop", 20, 4, 17), new(1700, "SeedShop", 12, 10, 20), new(2000, "SeedShop", 15, 25, 4) };
+
+    [Theory]
+    [InlineData(900, 4, 17, 1700)]
+    [InlineData(1650, 4, 17, 1700)]
+    [InlineData(1700, 10, 20, 2000)]
+    [InlineData(2300, 25, 4, 0)]
+    public void WhereSomeoneStays_AndUntilWhen(int time, int x, int y, int until) =>
+        Assert.Equal(new Stay("SeedShop", x, y, until), DayPlan.StayAt(Keeper, time));
+
+    [Fact]
+    public void BeforeTheFirstWalk_ItIsNotKnownWhereTheyStay() => Assert.Null(DayPlan.StayAt(Keeper, 800));
+
+    [Fact]
+    public void AWalkToTheSameTile_IsNotLeavingIt()
+    {
+        var legs = new[] { new Leg(900, "SeedShop", 20, 4, 17), new Leg(1200, "SeedShop", 0, 4, 17), new Leg(1700, "Saloon", 40, 4, 17) };
+        Assert.Equal(1700, DayPlan.LeavesAt(legs, "SeedShop", 4, 17, 1000));
+        Assert.Equal(0, DayPlan.LeavesAt(legs, "Saloon", 4, 17, 1800));
+    }
+
     [Fact]
     public void Times_AreHoursAndMinutes()
     {

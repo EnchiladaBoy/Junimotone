@@ -8,6 +8,7 @@ using Junimotone.Festivals;
 using Junimotone.Walking;
 using Junimotone.Fishing;
 using Junimotone.Homing;
+using Junimotone.Items;
 using Junimotone.Menu;
 using Junimotone.Mining;
 using StardewModdingAPI;
@@ -26,6 +27,7 @@ internal sealed class ModEntry : Mod
     private FarmPilot farmPilot = null!;
     private FieldMarker fieldMarker = null!;
     private WalkPilot walkPilot = null!;
+    private ErrandPilot errandPilot = null!;
     private FestivalPilot festivalPilot = null!;
     private HomePilot homePilot = null!;
 
@@ -104,6 +106,12 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicking += (_, _) => festivalPilot.Update();
         helper.Events.Display.RenderedHud += (_, e) => festivalPilot.DrawHud(e.SpriteBatch);
 
+        // Getting what's picked on the Items list. (Before the walk it hands the farmer to.)
+        errandPilot = new ErrandPilot(() => config, Monitor);
+        helper.Events.GameLoop.UpdateTicking += (_, _) => errandPilot.Update();
+        helper.Events.Display.RenderedHud += (_, e) => errandPilot.DrawHud(e.SpriteBatch);
+        helper.Events.GameLoop.DayEnding += (_, _) => errandPilot.Reset();
+
         // The walk to someone picked on the People list.
         walkPilot = new WalkPilot(Monitor);
         helper.Events.GameLoop.UpdateTicking += (_, _) => walkPilot.Update();
@@ -124,7 +132,7 @@ internal sealed class ModEntry : Mod
 
         Monitor.Log($"Settings menu: {config.MenuKey} (in game or on the title screen).", LogLevel.Info);
         // A Mac laptop's top row is brightness, volume and the like unless fn is held.
-        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey, config.FarmKey, config.HomeKey))
+        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.ItemsKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey, config.FarmKey, config.HomeKey))
             Monitor.Log("On a Mac laptop's keyboard, hold fn while you press the F keys (unless they're set to act as standard function keys in System Settings > Keyboard).", LogLevel.Info);
 
         helper.Events.Input.ButtonsChanged += OnButtonsChanged;
@@ -132,7 +140,7 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
         helper.Events.GameLoop.SaveLoaded += (_, _) => People.Whereabouts.Remember();
         helper.Events.GameLoop.DayStarted += (_, _) => People.Whereabouts.Remember();
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); walkPilot.Reset(); homePilot.Reset(); festivalPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); errandPilot.Reset(); walkPilot.Reset(); homePilot.Reset(); festivalPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); WantList.Reset(); Hints.Reset(); Finder.ForgetShelves(); ItemsPage.Forget(); };
         helper.Events.Display.RenderedActiveMenu += OnRenderedActiveMenu;
     }
 
@@ -168,12 +176,22 @@ internal sealed class ModEntry : Mod
     private void OnButtonsChanged(object? sender, ButtonsChangedEventArgs e)
     {
         AssistMenu? menu = AssistMenu.Current;
-        if (bindingTick == Game1.ticks || (menu is not null && menu.IsListening))
+        if (bindingTick == Game1.ticks || (menu is not null && menu.IsListening) || ItemsPage.Typing)
             return;
 
         if (config.MenuKey.JustPressed())
         {
             ToggleMenu(menu);
+            return;
+        }
+        if (config.ItemsKey.JustPressed() && Context.IsWorldReady)
+        {
+            if (menu is null)
+                ToggleMenu(null, Pages.IndexOf(Pages.ItemsTab, titleMode: false));
+            else if (menu.CurrentTabName == Pages.ItemsTab)
+                ToggleMenu(menu);
+            else
+                menu.ShowTab(Pages.ItemsTab);
             return;
         }
         if (config.PeopleKey.JustPressed() && Context.IsWorldReady)
@@ -209,6 +227,11 @@ internal sealed class ModEntry : Mod
         {
             // (As for the others below: the first press of any of these keys stops what's walking the farmer.)
             homePilot.CallOff();
+            return;
+        }
+        if (ErrandPilot.ActiveHere && (config.MineKey.JustPressed() || config.FarmKey.JustPressed()))
+        {
+            errandPilot.Stop();
             return;
         }
         if (config.MineKey.JustPressed() && (menu is null || MinePilot.ActiveHere))

@@ -43,6 +43,9 @@ internal static class FishingLoop
         /// <summary>No more casts: this catch is the last (see <see cref="WindUp"/>).</summary>
         public int NoCastsUntil;
 
+        /// <summary>Why it ended the last time.</summary>
+        public LoopEnd End;
+
         /// <summary>The loop is starting a cast right now (so <see cref="CastStarted"/> knows it isn't the player's).</summary>
         public bool Starting;
     }
@@ -55,6 +58,16 @@ internal static class FishingLoop
 
     /// <summary>Whether the cast being started right now is the loop's own, not the player's.</summary>
     public static bool IsStartingCast => Sessions.Value.Starting;
+
+    /// <summary>Whether the fishing is going on by itself on this screen.</summary>
+    public static bool Active => Sessions.Value.Loop.Active;
+
+    /// <summary>Why it ended the last time it did.</summary>
+    public static LoopEnd LastEnd
+    {
+        get => Sessions.Value.End;
+        set => Sessions.Value.End = value;
+    }
 
     /// <summary>A cast started charging for this screen's player.</summary>
     public static void CastStarted(FishingRod rod, Farmer who)
@@ -104,6 +117,9 @@ internal static class FishingLoop
         }
         return true;
     }
+
+    /// <summary>No more casts by itself on this screen. (What's on the hook can still be landed.)</summary>
+    public static void Stop() => Forget(Sessions.Value);
 
     /// <summary>Forget everything (back at the title screen).</summary>
     public static void Reset()
@@ -256,7 +272,7 @@ internal static class FishingLoop
     }
 
     /// <summary>The energy a cast takes (the game's formula in <c>FishingRod.DoFunction</c>).</summary>
-    private static float CastCost(FishingRod rod, Farmer who)
+    public static float CastCost(FishingRod rod, Farmer who)
     {
         if (Game1.eventUp || rod.hasEnchantmentOfType<EfficientToolEnchantment>())
             return 0f;
@@ -269,6 +285,10 @@ internal static class FishingLoop
     private static void Ended(Session session, LoopEnd why, in LoopInput game)
     {
         Forget(session);
+        session.End = why;
+        // (An errand has its own words for it.)
+        if (ModConfig.ErrandFishing)
+            return;
         string? message = why switch
         {
             LoopEnd.Tired => "Stopped fishing: not enough energy for another cast",

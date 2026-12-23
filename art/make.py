@@ -631,6 +631,27 @@ HOUSE = [
 HOUSE_PAL = {'o': '#4a2a1c', 'r': '#c8433a', 'h': '#ee7a5e', 'w': '#f2d6a2', 's': '#d3ad74', 'y': '#ffd84a',
              'd': '#8a5230', 'k': '#ffcf3a', 'c': '#9a6a4c', 'm': '#e89f1e'}
 
+LENS = [
+    '....ooooo.......',
+    '..oollllloo.....',
+    '.olwwgggggLo....',
+    '.olwggrggggLo...',
+    'olwggrrrgggglo..',
+    'olwgrhrrrggglo..',
+    'olggrrrrrggglo..',
+    'olgggrrrggggLo..',
+    'oLggggrgggggLo..',
+    '.oLgggsggggLo...',
+    '.oLLgggggggLo...',
+    '..ooLLLLLooddo..',
+    '....ooooo.oddbo.',
+    '...........obbbo',
+    '............obbo',
+    '.............oo.',
+]
+LENS_PAL = {'o': '#4a2a1c', 'l': '#ffd84a', 'L': '#e89f1e', 'g': '#bfe6f5', 'w': '#ffffff', 'r': '#c8433a', 'h': '#ff9c8a',
+            's': '#4a9e3a', 'd': '#9a6a4c', 'b': '#7a4226'}
+
 EGG = [
     '....oooo....',
     '...oppppo...',
@@ -778,6 +799,7 @@ def main():
         'festival': sprite(EGG, EGG_PAL),
         'people': sprite(BIG_HEART, HEART_PAL),
         'home': sprite(HOUSE, HOUSE_PAL),
+        'items': sprite(LENS, LENS_PAL),
         'coop': pair(),
         'auto': sprite(KEY, KEY_PAL),
     }

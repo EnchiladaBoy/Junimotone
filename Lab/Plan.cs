@@ -313,6 +313,24 @@ internal sealed class Scenario
     /// </summary>
     public string Act { get; set; } = "";
 
+    /// <summary>Items: what to put in the world first, a line of words each (see <c>Lab/Items.cs</c>).</summary>
+    public List<string> Set { get; set; } = new();
+
+    /// <summary>Items: what to get: "quest", "order" or "bundle" (the first one, or ":text" with that in its title), or "(O)24*5" for a looked-up item.</summary>
+    public string Want { get; set; } = "quest";
+
+    /// <summary>Items: pick the source with this in its line, as on the list of places, instead of leaving it to the mod.</summary>
+    public string Pick { get; set; } = "";
+
+    /// <summary>Items: what to say when it asks about buying: "yes", "no" or "esc".</summary>
+    public string Buy { get; set; } = "yes";
+
+    /// <summary>Items: let the clock run (it stands still otherwise).</summary>
+    public bool Clock { get; set; }
+
+    /// <summary>Items: with ClickGo, what to type into the search box.</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Fishing: qualified item ID of the rod to hold.</summary>
     public string Rod { get; set; } = "(T)IridiumRod";
 

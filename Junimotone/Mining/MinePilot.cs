@@ -91,6 +91,9 @@ internal sealed class MinePilot
     /// <summary>How long a monster that couldn't be hurt, or a goal that couldn't be reached, is passed over (ticks).</summary>
     private const int SkipTicks = 900;
 
+    /// <summary>How many times a monster is gone after in vain before it's only fought if it comes.</summary>
+    private const int VainTries = 2;
+
     /// <summary>A goal that sees no walking and no swinging for this long can't be done (ticks).</summary>
     private const int GoalTimeout = 300;
 
@@ -163,12 +166,21 @@ internal sealed class MinePilot
 
         /// <summary>Reward chests opened, coal carts emptied, and chests left shut because the backpack had no room.</summary>
         public int ChestsOpened, CartsEmptied, ChestsLeft;
+
+        /// <summary>Why it left the mine, if it did or was about to; and for one with an order, whether there's enough, or no more floors for it.</summary>
+        public LeaveReason Left;
+        public bool Enough, Arrived;
     }
 
     /// <summary>One screen's descent.</summary>
     private sealed class Run
     {
         public bool Active;
+
+        /// <summary>What it was sent for by an errand, if it was. The errand does the talking then.</summary>
+        public MineOrder? Order;
+        public bool Quiet;
+
         public readonly PilotInput Input = new();
         public readonly MineScanner Scanner = new();
         public readonly MineRoute Route = new();
@@ -266,6 +278,8 @@ internal sealed class MinePilot
         public float FoeNearest;
         public int FoeIdle;
         public readonly Dictionary<Monster, int> SkipFoe = new();
+        /// <summary>How many times a monster has been gone after in vain on this floor.</summary>
+        public readonly Dictionary<Monster, int> InVain = new();
         public readonly List<Food> Foods = new();
         public int FoodsListedAt = int.MinValue / 2;
 
@@ -385,7 +399,7 @@ internal sealed class MinePilot
         if (MineActions.FindPickaxe(player) < 0)
             return Refuse("You need a pickaxe in your backpack");
 
-        Begin(run, mine);
+        Begin(run, mine, null);
         int weaponSlot = MineActions.FindWeapon(player);
         string weapon = weaponSlot < 0 ? " (no weapon in your backpack: it can't fight)" : "";
         Say($"Mine descent started{(run.Clearing ? ", clearing each floor" : "")}{weapon}. {Key()} stops it");
@@ -396,12 +410,22 @@ internal sealed class MinePilot
         return true;
     }
 
+    /// <summary>Start a descent for an errand: for one thing, until there's enough of it. Says nothing itself; <see cref="Report"/> has what came of it.</summary>
+    public bool Start(MineOrder order)
+    {
+        Run run = runs.Value;
+        if (run.Active || !Context.IsWorldReady || Game1.currentLocation is not MineShaft mine || !PilotInput.Available || run.Input.SlotTaken)
+            return false;
+        Begin(run, mine, order);
+        return true;
+    }
+
     /// <summary>
-    /// Take the farmer out of the mines from the floor they're on, for the way-home safeguard: to the ladder
-    /// up, fighting off and eating as on any descent, and out by it. Works with a descent running or without,
-    /// and without a pickaxe if the way is clear.
+    /// Take the farmer out of the mines from the floor they're on, for the way-home safeguard or an errand: to
+    /// the ladder up, fighting off and eating as on any descent, and out by it. Works with a descent running or
+    /// without, and without a pickaxe if the way is clear.
     /// </summary>
-    public bool Leave()
+    public bool Leave(LeaveReason why = LeaveReason.Home)
     {
         Run run = runs.Value;
         if (!Context.IsWorldReady || Game1.currentLocation is not MineShaft mine || !PilotInput.Available)
@@ -410,12 +434,13 @@ internal sealed class MinePilot
         {
             if (run.Input.SlotTaken)
                 return false;
-            Begin(run, mine);
+            Begin(run, mine, null);
+            run.Quiet = why == LeaveReason.Errand;
         }
         if (!run.Leaving)
         {
             run.Leaving = true;
-            run.Why = LeaveReason.Home;
+            run.Why = why;
             run.Goal = default;
             run.Path.Clear();
         }
@@ -431,15 +456,17 @@ internal sealed class MinePilot
     public float TilesToLadderUp(MineShaft mine, Farmer player)
     {
         (MineScanner scanner, MineRoute route) = wayOut.Value;
-        scanner.Scan(mine, player, getConfig(), Pickaxe(player), swingCost: 3f, Game1.ticks);
+        scanner.Scan(mine, player, getConfig().Mining, null, Pickaxe(player), swingCost: 3f, Game1.ticks);
         Point at = player.TilePoint;
         route.Build(scanner.Grid, at.X, at.Y);
         return scanner.LadderUp is Point up && route.BestSide(up.X, up.Y, false, out int x, out int y) ? route.CostTo(x, y) : float.PositiveInfinity;
     }
 
-    private void Begin(Run run, MineShaft mine)
+    private void Begin(Run run, MineShaft mine, MineOrder? order)
     {
         run.Active = true;
+        run.Order = order;
+        run.Quiet = order is not null;
         run.Leaving = false;
         run.LastHardMeal = 0;
         run.HoldFireUntil = 0;
@@ -454,6 +481,7 @@ internal sealed class MinePilot
         run.Path.Clear();
         run.Foe = null;
         run.SkipFoe.Clear();
+        run.InVain.Clear();
         run.AskedTick = 0;
         run.Answered = false;
         run.MessageSince = 0;
@@ -466,7 +494,7 @@ internal sealed class MinePilot
         run.RestoreUntil = 0;
         run.TurnsAtStart = MineActions.Turns;
         run.Hands.Reset();
-        run.Clearing = getConfig().Mining.EachFloor == EachFloor.ClearIt;
+        run.Clearing = SettingsFor(run, mine).EachFloor == EachFloor.ClearIt;
         ResetSweep(run);
         run.SwingStarted = 0;
         run.WeaponSwung = false;
@@ -475,6 +503,12 @@ internal sealed class MinePilot
         run.Input.PlayerSteering = false;
         run.Input.Install();
     }
+
+    /// <summary>The settings a descent goes by: the player's, or what an order makes of them.</summary>
+    private MiningSettings SettingsFor(Run run, MineShaft mine) => run.Order is MineOrder order ? order.Settings(getConfig().Mining, mine.mineLevel) : getConfig().Mining;
+
+    /// <summary>No room for more: no empty slot, or for an order no room for what it's after.</summary>
+    private static bool PackFull(Run run, Farmer player) => run.Order is MineOrder order ? !player.couldInventoryAcceptThisItem(order.Sample) : player.isInventoryFull();
 
     /// <summary>Stop this screen's descent, if one is running.</summary>
     public void Stop(string message)
@@ -511,6 +545,7 @@ internal sealed class MinePilot
         run.RestoreUntil = Context.IsWorldReady && !MineActions.RestoreRows(Game1.player, ref run.RowsTurned) ? Game1.ticks + RestoreWait : 0;
         run.Tally.Ended = message;
         Tally t = run.Tally;
+        t.Left = run.Leaving ? run.Why : LeaveReason.None;
         t.RowTurns = MineActions.Turns - run.TurnsAtStart;
         string floors = t.Floors == 1 ? "1 floor" : $"{t.Floors} floors";
         string collected = run.Clearing && t.Collected > 0 ? $", {t.Collected} collected" : "";
@@ -527,10 +562,16 @@ internal sealed class MinePilot
             Say(loot.Length > 0 ? $"{message} ({loot})" : message);
         else
             Say($"{message} ({floors} down{collected}{(loot.Length > 0 ? ", " + loot : "")})");
+        run.Quiet = false;
     }
 
     private void Say(string message)
     {
+        if (runs.Value.Quiet)
+        {
+            Log?.Invoke($"(not said: {message})");
+            return;
+        }
         Game1.addHUDMessage(new HUDMessage(message) { noIcon = true });
         monitor.Log(message, LogLevel.Info);
     }
@@ -578,8 +619,6 @@ internal sealed class MinePilot
     private void Step(Run run)
     {
         Farmer player = Game1.player;
-        ModConfig config = getConfig();
-        MiningSettings settings = config.Mining;
         int tick = Game1.ticks;
 
         // Out of the mines: either the way out was the point, or the player went somewhere else.
@@ -591,6 +630,8 @@ internal sealed class MinePilot
             Finish(run, run.Leaving ? $"Left the mine: {Reason(run.Why)}" : "Mine descent stopped: you left the mines");
             return;
         }
+
+        MiningSettings settings = SettingsFor(run, mine);
 
         // How hard things hit down here: the rules for eating and leaving go by it.
         if (player.health < run.LastHealth)
@@ -637,14 +678,11 @@ internal sealed class MinePilot
             return;
         }
 
-        // Esc makes the game drop the input slot. Take that as "stop".
+        // Esc makes the game drop the input slot, also between two floors, when it doesn't open the menu. Take that as "stop".
         if (!run.Input.Installed)
         {
-            if (run.Input.SlotTaken || !run.Input.Install())
-            {
-                Finish(run, "Mine descent stopped");
-                return;
-            }
+            Finish(run, "Mine descent stopped");
+            return;
         }
 
         if (!ReferenceEquals(mine, run.Floor))
@@ -719,7 +757,7 @@ internal sealed class MinePilot
             Energy: player.Stamina,
             Time: Game1.timeOfDay,
             Floor: ShownFloor(mine),
-            PackFull: player.isInventoryFull(),
+            PackFull: PackFull(run, player),
             FoodForHealth: mayEat && DescentRules.PickFood(run.Foods, forHealth: true, forEnergy: false, settings.FoodPriceCap) >= 0,
             FoodForEnergy: mayEat && DescentRules.PickFood(run.Foods, forHealth: false, forEnergy: true, settings.FoodPriceCap) >= 0,
             SecondsWithoutWayDown: Math.Max(0, tick - run.HopeTick) / 60,
@@ -776,7 +814,7 @@ internal sealed class MinePilot
                 return;
             }
 
-            case Verdict.Leave when reason == LeaveReason.PackFull && StillToOpen(run, mine, player, config, tick, busy):
+            case Verdict.Leave when reason == LeaveReason.PackFull && StillToOpen(run, mine, player, settings, tick, busy):
                 // (A stardrop or the Skull Key takes no room: that chest first, then out.)
                 run.LastFloor = true;
                 break;
@@ -789,13 +827,14 @@ internal sealed class MinePilot
                 Say($"Leaving the mine: {Reason(reason)}");
                 break;
 
-            case Verdict.Arrived when StillToOpen(run, mine, player, config, tick, busy):
+            case Verdict.Arrived when StillToOpen(run, mine, player, settings, tick, busy):
                 // (The Skull Key is in a chest on the very last floor.)
                 run.LastFloor = true;
                 break;
 
             case Verdict.Arrived:
                 Idle(run);
+                run.Tally.Arrived = true;
                 Finish(run, $"Mine descent done: floor {ShownFloor(mine)}");
                 return;
         }
@@ -809,10 +848,19 @@ internal sealed class MinePilot
             return;
         }
 
+        // What it was sent for is all there.
+        if (!run.Leaving && run.Order?.Enough() == true)
+        {
+            Idle(run);
+            run.Tally.Enough = true;
+            Finish(run, "Mine descent done: there's enough");
+            return;
+        }
+
         // Look at the floor.
         Pickaxe? pickaxe = Pickaxe(player);
         if (run.Dirty || tick - run.LastScan >= ScanEvery)
-            Look(run, mine, player, config, tick);
+            Look(run, mine, player, settings, tick);
         CountOpened(run);
 
         // Fight what's close.
@@ -880,14 +928,14 @@ internal sealed class MinePilot
         MineActions.FindPickaxe(player) is int slot and >= 0 ? player.Items[slot] as Pickaxe : null;
 
     /// <summary>Read the floor as it is now, and work out the ways across it from where the farmer stands.</summary>
-    private static void Look(Run run, MineShaft mine, Farmer player, ModConfig config, int tick)
+    private static void Look(Run run, MineShaft mine, Farmer player, MiningSettings settings, int tick)
     {
         float speed = Math.Max(1f, player.getMovementSpeed());
         float swingCost = Math.Max(1f, run.SwingTicks * speed / 64f);
-        run.Scanner.Scan(mine, player, config, Pickaxe(player), swingCost, tick);
+        run.Scanner.Scan(mine, player, settings, run.Order, Pickaxe(player), swingCost, tick);
         Point at = player.TilePoint;
         run.Route.Build(run.Scanner.Grid, at.X, at.Y);
-        if (config.Mining.OpenChests && LootShutOff(run) && run.Scanner.OpenBoulders())
+        if (settings.OpenChests && LootShutOff(run) && run.Scanner.OpenBoulders())
             run.Route.Build(run.Scanner.Grid, at.X, at.Y);
         run.LastScan = tick;
         run.Dirty = false;
@@ -899,16 +947,16 @@ internal sealed class MinePilot
     ** Chests and coal carts
     *********/
     /// <summary>Whether the floor the descent was to stop on has something left to open (or to pick up from what was opened).</summary>
-    private static bool StillToOpen(Run run, MineShaft mine, Farmer player, ModConfig config, int tick, bool busy)
+    private static bool StillToOpen(Run run, MineShaft mine, Farmer player, MiningSettings settings, int tick, bool busy)
     {
-        if (!config.Mining.OpenChests)
+        if (!settings.OpenChests)
             return false;
         if (busy)
             return true;
         if (run.LastScan < run.FloorTick)
-            Look(run, mine, player, config, tick);
-        return NearestLoot(run, config.Mining, tick, out _).Kind != GoalKind.None
-            || (run.LootedAt != 0 && config.Mining.PickUpItems && NearestDrop(run, tick, "from what was opened", out float away).Kind != GoalKind.None && away <= SpillReach);
+            Look(run, mine, player, settings, tick);
+        return NearestLoot(run, settings, tick, out _).Kind != GoalKind.None
+            || (run.LootedAt != 0 && settings.PickUpItems && NearestDrop(run, tick, "from what was opened", out float away).Kind != GoalKind.None && away <= SpillReach);
     }
 
     /// <summary>Whether there's a chest or a cart to open that can't be got to with the large boulders where they are.</summary>
@@ -1039,7 +1087,7 @@ internal sealed class MinePilot
         LeaveWhenFull = settings.LeaveWhenFull,
     };
 
-    private static string Reason(LeaveReason reason) => reason switch
+    public static string Reason(LeaveReason reason) => reason switch
     {
         LeaveReason.LowHealth => "health is low and there's nothing to eat",
         LeaveReason.NoEnergy => "energy is low and there's nothing to eat",
@@ -1048,6 +1096,7 @@ internal sealed class MinePilot
         LeaveReason.NoWayDown => "no way down from this floor",
         LeaveReason.Overwhelmed => "monsters are hurting you faster than food can mend",
         LeaveReason.Home => "it's time to go home",
+        LeaveReason.Errand => "the errand goes on",
         _ => "time to go",
     };
 
@@ -1077,6 +1126,7 @@ internal sealed class MinePilot
         run.Foe = null;
         run.Fighting = false;
         run.SkipFoe.Clear();
+        run.InVain.Clear();
         run.SkipDrops.Clear();
         ResetSweep(run);
         run.HopeTick = tick;
@@ -1194,6 +1244,7 @@ internal sealed class MinePilot
             {
                 // Something is in the way of both the walk and the swing: come back to it later.
                 run.SkipFoe[current] = tick + IdleSkipTicks;
+                NoteInVain(run, current);
                 run.Foe = null;
                 Log?.Invoke($"can't get at {current.Name} at {current.TilePoint} from {player.TilePoint}");
             }
@@ -1202,6 +1253,7 @@ internal sealed class MinePilot
                 // Not once hurt in all that time: leave it be for the rest of the floor (for a while, on a
                 // floor that only opens when it's dead).
                 run.SkipFoe[current] = run.FoeHurt || hunt ? tick + SkipTicks : int.MaxValue;
+                NoteInVain(run, current);
                 run.Foe = null;
                 Log?.Invoke($"gave up fighting {current.Name} at {current.TilePoint}");
             }
@@ -1223,6 +1275,9 @@ internal sealed class MinePilot
             }
             float distance = Vector2.Distance(monster.GetBoundingBox().Center.ToVector2(), me);
             if (!hunt && (distance > range || monster.DamageToFarmer <= 0))
+                continue;
+            // One that has been gone after in vain (a bat over solid rock) isn't gone after again. It's fought if it comes.
+            if (distance > range && !mine.mustKillAllMonstersToAdvance() && run.InVain.GetValueOrDefault(monster) >= VainTries)
                 continue;
             // A mummy gets up again whatever a sword does to it: knock it down when it arrives, don't go to it.
             if (monster is Mummy && !CanFinishMummies(weapon) && distance > CloseRange)
@@ -1253,6 +1308,8 @@ internal sealed class MinePilot
         }
         return pick;
     }
+
+    private static void NoteInVain(Run run, Monster foe) => run.InVain[foe] = run.InVain.GetValueOrDefault(foe) + 1;
 
     /// <summary>Whether this weapon kills a mummy for good (only the Crusader enchantment does).</summary>
     private static bool CanFinishMummies(MeleeWeapon weapon) => weapon.hasEnchantmentOfType<CrusaderEnchantment>();
@@ -1473,7 +1530,7 @@ internal sealed class MinePilot
         Goal down = WayDown(run, mine, player, settings, tick, out Point downStand, out float downCost);
         run.DownKnown = down.Kind != GoalKind.None;
 
-        bool packFull = player.isInventoryFull();
+        bool packFull = PackFull(run, player);
         bool measured = down.Kind != GoalKind.None;
         if (measured)
             run.Back.Build(scan.Grid, downStand.X, downStand.Y);
@@ -1660,7 +1717,7 @@ internal sealed class MinePilot
         if (run.LeftCounted)
             return;
         run.LeftCounted = true;
-        bool packFull = player.isInventoryFull();
+        bool packFull = PackFull(run, player);
         int left = 0, out_ = 0;
         foreach (Thing thing in run.Scanner.Things)
         {

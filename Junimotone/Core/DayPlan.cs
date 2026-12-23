@@ -7,7 +7,14 @@ namespace Junimotone.Core;
 /// <param name="Time">When they set off, as the game writes times (630 = 6:30, 1340 = 1:40 pm).</param>
 /// <param name="Target">The place they walk to (the game's own name for it).</param>
 /// <param name="Steps">How many tiles the walk is.</param>
-public readonly record struct Leg(int Time, string Target, int Steps);
+/// <param name="X">The tile they end up on there, or -1 if that isn't known.</param>
+public readonly record struct Leg(int Time, string Target, int Steps, int X = -1, int Y = -1);
+
+/// <summary>Where a villager is for a while.</summary>
+/// <param name="Place">The place they're in, or on their way to.</param>
+/// <param name="X">The tile they stand on, or -1 if that isn't known.</param>
+/// <param name="Until">When they leave that tile again, as the game writes times, or 0 if they stay for the day.</param>
+public readonly record struct Stay(string Place, int X, int Y, int Until);
 
 /// <summary>Where a villager should be by their schedule.</summary>
 /// <param name="Place">The place they're in, or the one they last left.</param>
@@ -25,6 +32,30 @@ public static class DayPlan
     /// seconds that ten minutes take.
     /// </summary>
     public const float StepsPerTenMinutes = 2f * 60f * 7f / 64f;
+
+    /// <summary>Where a villager stays from a time of day on: the end of the last walk they've set off on by then. Null if they haven't been anywhere yet.</summary>
+    public static Stay? StayAt(IReadOnlyList<Leg> legs, int time)
+    {
+        Leg? last = null;
+        foreach (Leg leg in legs)
+        {
+            if (leg.Time <= time && (last is null || leg.Time > last.Value.Time))
+                last = leg;
+        }
+        return last is Leg at ? new Stay(at.Target, at.X, at.Y, LeavesAt(legs, at.Target, at.X, at.Y, time)) : null;
+    }
+
+    /// <summary>When a villager next leaves a tile after a time of day, or 0 if not today.</summary>
+    public static int LeavesAt(IReadOnlyList<Leg> legs, string place, int x, int y, int time)
+    {
+        int leaves = 0;
+        foreach (Leg leg in legs)
+        {
+            if (leg.Time > time && (leaves == 0 || leg.Time < leaves) && (leg.Target != place || leg.X != x || leg.Y != y))
+                leaves = leg.Time;
+        }
+        return leaves;
+    }
 
     /// <summary>Where a villager is at a time of day, going by their schedule.</summary>
     /// <param name="legs">The day's schedule, in any order.</param>

@@ -34,6 +34,9 @@ public enum LeaveReason
 
     /// <summary>The way-home safeguard says it's time.</summary>
     Home,
+
+    /// <summary>An errand goes on somewhere else.</summary>
+    Errand,
 }
 
 /// <summary>The limits the player set for a descent.</summary>
