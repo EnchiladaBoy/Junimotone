@@ -29,7 +29,7 @@ internal static class TestPages
     private static void FromTitle(IAddonPage page)
     {
         page.Header("Test save");
-        page.Note("Makes a throwaway farm called Assist Test, and starts you at a test pond and fighting meadow with every rod, tackle, bait and weapon, Fishing and Combat at level 10, and test tools on this tab.");
+        page.Note("Makes a throwaway farm called Assist Test, and starts you at a test pond and fighting meadow with every rod, tackle, bait and weapon, Fishing and Combat at level 10, and test tools on this page.");
         page.Note("Test tools only work in a test save. Your real farms and co-op saves are never changed.");
         page.Button("Create test save", () =>
         {
@@ -45,7 +45,7 @@ internal static class TestPages
     private static void Elsewhere(IAddonPage page)
     {
         page.Header("Test tools");
-        page.Note($"These only work in a test save. To make one, go back to the title screen and press {Addons.MenuKey}, then pick Create test save on this tab.");
+        page.Note($"These only work in a test save. To make one, go back to the title screen and press {Addons.MenuKey}, then pick Create test save on this page.");
     }
 
     private static void Fishing(IAddonPage page)
@@ -67,7 +67,7 @@ internal static class TestPages
             "A fish bites about half a second after the bobber lands.");
         page.Slider("Fishing level", 0, 10, 1, () => TestTools.GetSkill(Farmer.fishingSkill), v => TestTools.SetSkill(Farmer.fishingSkill, v), v => v.ToString(),
             "Sets your Fishing skill. Higher levels make the green bar taller.");
-        page.Note("For monsters, see the Combat tests tab (the slime).");
+        page.Note("For monsters, see the Combat tests page (the slime).");
     }
 
     private static void Farming(IAddonPage page)
@@ -94,7 +94,7 @@ internal static class TestPages
             page.CloseMenu();
             int built = tools.BuildPlot(TestTools.OvergrownPlot);
             Game1.addHUDMessage(new HUDMessage(built > 0 ? $"Overgrown ground, {built} tiles, to your right" : "No ground here that can be dug") { noIcon = true });
-        }, $"Puts weeds, stones, twigs, grass, saplings and two trees on the open ground to your right. Mark a field over it (Farming tab), then press {Addons.FarmKey} with seeds in your backpack: it clears the field, digs it, plants and waters.");
+        }, $"Puts weeds, stones, twigs, grass, saplings and two trees on the open ground to your right. Mark a field over it (Farming page), then press {Addons.FarmKey} with seeds in your backpack: it clears the field, digs it, plants and waters.");
         page.Button("Heal", tools.Heal, "Refill health and energy.");
         page.Note("Both plots only use ground that can be dug and has nothing on it, so stand somewhere open.");
     }
@@ -104,7 +104,7 @@ internal static class TestPages
         TestTools tools = TestAddon.Tools;
 
         page.Header("Festival tests");
-        page.Note("Each button turns the calendar to the festival's day and takes you there, so the festival helper (the Festivals tab) can be tried without waiting for the date.");
+        page.Note("Each button turns the calendar to the festival's day and takes you there, so the festival helper (the Festivals page) can be tried without waiting for the date.");
         page.Button("Hold the Egg Festival", () => { page.CloseMenu(); tools.HoldFestival("spring13"); },
             "Spring 13, in town. Talk to Lewis and say yes to start the egg hunt: the helper hunts the eggs for you. Nine wins it.");
         page.Button("Hold Spirit's Eve", () => { page.CloseMenu(); tools.HoldFestival("fall27", 1); },

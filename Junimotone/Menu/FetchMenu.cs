@@ -227,7 +227,7 @@ internal sealed class FetchMenu : IClickableMenu
     {
         if (!Game1.options.showClearBackgrounds)
             b.Draw(Game1.fadeToBlackRect, Game1.graphics.GraphicsDevice.Viewport.Bounds, Color.Black * 0.4f);
-        drawTextureBox(b, xPositionOnScreen, yPositionOnScreen, width, height, Color.White);
+        Look.Window(b, new Rectangle(xPositionOnScreen, yPositionOnScreen, width, height));
 
         SpriteText.drawString(b, Title, xPositionOnScreen + Pad, yPositionOnScreen + 32);
         b.DrawString(Game1.smallFont, Hint, new Vector2(xPositionOnScreen + Pad, yPositionOnScreen + 88), Game1.textColor * 0.7f);
@@ -250,7 +250,7 @@ internal sealed class FetchMenu : IClickableMenu
     private void DrawRow(SpriteBatch b, FetchRow row, Rectangle at)
     {
         if (at.Contains(Game1.getMouseX(ui_scale: true), Game1.getMouseY(ui_scale: true)))
-            b.Draw(Game1.staminaRect, at, Color.Wheat * 0.5f);
+            Look.Glow(b, at);
         float strength = row.Ticked ? 1f : 0.55f;
         b.Draw(Game1.mouseCursors, new Vector2(at.X + 8, at.Y + 14), row.Ticked ? OptionsCheckbox.sourceRectChecked : OptionsCheckbox.sourceRectUnchecked, Color.White, 0f, Vector2.Zero, 4f, SpriteEffects.None, 0.4f);
         if (items.TryGetValue(row.Id, out Item? item))
@@ -262,27 +262,11 @@ internal sealed class FetchMenu : IClickableMenu
 
         int textX = at.X + 128, room = (int)(at.Right - 12 - muchSize.X) - 16 - textX;
         string note = row.Late ? "may not ripen in time" : "";
-        Utility.drawTextWithShadow(b, Fit(row.Name, room), Game1.smallFont, new Vector2(textX, at.Y + (note.Length > 0 ? 4 : 18)), Game1.textColor * strength);
+        Utility.drawTextWithShadow(b, Look.Fit(row.Name, room), Game1.smallFont, new Vector2(textX, at.Y + (note.Length > 0 ? 4 : 18)), Game1.textColor * strength);
         if (note.Length > 0)
-            b.DrawString(Game1.smallFont, Fit(note, room), new Vector2(textX, at.Y + 32), Color.Firebrick * 0.85f);
+            b.DrawString(Game1.smallFont, Look.Fit(note, room), new Vector2(textX, at.Y + 32), Color.Firebrick * 0.85f);
     }
 
-    private static void DrawButton(SpriteBatch b, ClickableComponent button, bool on)
-    {
-        Rectangle at = button.bounds;
-        bool hover = on && at.Contains(Game1.getMouseX(ui_scale: true), Game1.getMouseY(ui_scale: true));
-        drawTextureBox(b, Game1.mouseCursors, new Rectangle(432, 439, 9, 9), at.X, at.Y, at.Width, at.Height, (hover ? Color.Wheat : Color.White) * (on ? 1f : 0.5f), 4f, drawShadow: false);
-        Vector2 size = Game1.smallFont.MeasureString(button.name);
-        Utility.drawTextWithShadow(b, button.name, Game1.smallFont, new Vector2(at.X + (at.Width - size.X) / 2f, at.Y + (at.Height - size.Y) / 2f + 2f), Game1.textColor * (on ? 1f : 0.5f));
-    }
-
-    /// <summary>Cut text to a width, with "..." when it doesn't fit.</summary>
-    private static string Fit(string text, int room)
-    {
-        if (Game1.smallFont.MeasureString(text).X <= room)
-            return text;
-        while (text.Length > 1 && Game1.smallFont.MeasureString(text + "...").X > room)
-            text = text.Substring(0, text.Length - 1);
-        return text + "...";
-    }
+    private static void DrawButton(SpriteBatch b, ClickableComponent button, bool on) =>
+        Look.Button(b, button.bounds, button.name, on, button.bounds.Contains(Look.Pointer));
 }

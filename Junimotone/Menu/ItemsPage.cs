@@ -6,7 +6,6 @@ using Junimotone.Items;
 using Junimotone.Mining;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using StardewModdingAPI;
 using StardewModdingAPI.Utilities;
 using StardewValley;
 using StardewValley.Menus;
@@ -14,7 +13,7 @@ using StardewValley.Menus;
 namespace Junimotone.Menu;
 
 /// <summary>
-/// The Items tab: what the quests, the orders and the Community Center ask for, a box to look any other
+/// The Find items page: what the quests, the orders and the Community Center ask for, a box to look any other
 /// item up in, and for each of them the best place to get it. What was typed stays for as long as the menu
 /// is only away for the list of places (<see cref="SourceMenu"/>).
 /// </summary>
@@ -92,7 +91,7 @@ internal sealed class ItemsPage
         finder ??= new Finder(player);
         wants ??= WantList.Read(player);
 
-        page.Add(new SearchRow(this), "Type part of an item's name to find out where to get it.");
+        page.Add(new SearchRow(this, page.Width), "Type part of an item's name to find out where to get it.");
         if (Text.Length > 0)
         {
             List<string> found = WantList.Search(Text, MostFound);
@@ -101,16 +100,16 @@ internal sealed class ItemsPage
                 page.Note($"Nothing is called \"{Text}\".");
                 return;
             }
-            page.Add(new SelectorRow("How many", Amounts.Select(count => (count.ToString(), count.ToString())).ToList(), () => more.ToString(), value =>
+            page.Choice("How many", Amounts.Select(count => (count.ToString(), count.ToString())).ToList(), () => more.ToString(), value =>
             {
                 more = int.Parse(value);
                 sources.Clear();
                 menu.Refresh();
-            }), "How many more to get than you have now.");
+            }, "How many more to get than you have now.");
             foreach (string id in found)
             {
                 if (WantList.Of(id, more, player) is Want want)
-                    page.Add(new ItemRow(want, SourcesOf(want), page.SlotWidth, this));
+                    page.Add(new ItemRow(want, SourcesOf(want), page.Width, this));
             }
             return;
         }
@@ -130,7 +129,7 @@ internal sealed class ItemsPage
             return;
         page.Header(title);
         foreach ((Want want, List<Source> found) in lines.OrderBy(line => ItemRow.StandingOf(line.Want, line.Sources)))
-            page.Add(new ItemRow(want, found, page.SlotWidth, this));
+            page.Add(new ItemRow(want, found, page.Width, this));
     }
 
     private List<Source> SourcesOf(Want want)
@@ -196,70 +195,75 @@ internal sealed class ItemsPage
 }
 
 /// <summary>The box an item's name is typed into.</summary>
-internal sealed class SearchRow : OptionsElement
+internal sealed class SearchRow : MenuRow
 {
-    private const int BoxX = 220;
     private readonly ItemsPage page;
 
-    public SearchRow(ItemsPage page)
-        : base("Find an item", 32, 8, 800, 60, Rows.CustomOption)
+    public SearchRow(ItemsPage page, int width)
+        : base("Find an item", width)
     {
         this.page = page;
-        BoxBounds = new Rectangle(BoxX, 12, page.Box.Width, 48);
-        ClearBounds = new Rectangle(BoxX + page.Box.Width + 12, 14, 44, 44);
+        page.Box.Width = width - Edge * 2 - 52;
+        BoxBounds = new Rectangle(Edge, 6, page.Box.Width, 48);
+        ClearBounds = new Rectangle(BoxBounds.Right + 10, 9, 42, 42);
+        Spots = new[] { BoxBounds };
     }
 
     /// <summary>Where the box is on the line, and the button that empties it.</summary>
     public Rectangle BoxBounds { get; }
     public Rectangle ClearBounds { get; }
 
-    public override void receiveLeftClick(int x, int y)
+    public override int Height => 64;
+
+    public override IReadOnlyList<Rectangle> Spots { get; }
+
+    public override void Click(Point at, bool byPad)
     {
-        if (page.Box.Text.Length > 0 && ClearBounds.Contains(x, y))
+        if (page.Box.Text.Length > 0 && ClearBounds.Contains(at))
         {
             page.Box.Text = "";
             Game1.playSound("smallSelect");
             return;
         }
+        if (!BoxBounds.Contains(at))
+            return;
         page.Box.Selected = true;
         // Without a keyboard, the game's own on-screen one.
-        if (Game1.options.gamepadControls && !Game1.lastCursorMotionWasMouse)
+        if (byPad)
             Game1.showTextEntry(page.Box);
     }
 
-    public override void draw(SpriteBatch b, int slotX, int slotY, IClickableMenu? context = null)
+    public override void Draw(SpriteBatch b, Rectangle at, bool hot)
     {
-        Utility.drawTextWithShadow(b, label, Game1.smallFont, new Vector2(slotX + 32, slotY + 22), Game1.textColor, 1f, 0.1f);
         TextBox box = page.Box;
-        box.X = slotX + BoxBounds.X;
-        box.Y = slotY + BoxBounds.Y;
-        // (The game's own drawing of one puts everything at one depth, and this menu sorts by it: drawn here instead.)
+        box.X = at.X + BoxBounds.X;
+        box.Y = at.Y + BoxBounds.Y;
+        // (The game's own drawing of one puts a shadow of the letters over it: drawn here instead.)
         var sheet = Game1.content.Load<Texture2D>("LooseSprites\\textBox");
-        b.Draw(sheet, new Rectangle(box.X, box.Y, 16, 48), new Rectangle(0, 0, 16, 48), Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.05f);
-        b.Draw(sheet, new Rectangle(box.X + 16, box.Y, box.Width - 32, 48), new Rectangle(16, 0, 4, 48), Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.05f);
-        b.Draw(sheet, new Rectangle(box.X + box.Width - 16, box.Y, 16, 48), new Rectangle(sheet.Bounds.Width - 16, 0, 16, 48), Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.05f);
+        b.Draw(sheet, new Rectangle(box.X, box.Y, 16, 48), new Rectangle(0, 0, 16, 48), Color.White);
+        b.Draw(sheet, new Rectangle(box.X + 16, box.Y, box.Width - 32, 48), new Rectangle(16, 0, 4, 48), Color.White);
+        b.Draw(sheet, new Rectangle(box.X + box.Width - 16, box.Y, 16, 48), new Rectangle(sheet.Bounds.Width - 16, 0, 16, 48), Color.White);
         if (box.Text.Length > 0)
-            b.DrawString(Game1.smallFont, box.Text, new Vector2(box.X + 16, box.Y + 12), Game1.textColor, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0.1f);
+            Look.Text(b, box.Text, box.X + 16, box.Y + 11, Look.Ink, shadow: false);
         else if (!box.Selected)
-            b.DrawString(Game1.smallFont, "Click here and type", new Vector2(box.X + 16, box.Y + 12), Game1.textColor * 0.45f, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0.1f);
+            Look.Text(b, "Find an item: click here and type", box.X + 16, box.Y + 11, Look.Ink * 0.45f, shadow: false);
         if (box.Selected && Game1.currentGameTime.TotalGameTime.TotalMilliseconds % 1000.0 < 500.0)
-            b.Draw(Game1.staminaRect, new Rectangle(box.X + 18 + (int)Game1.smallFont.MeasureString(box.Text).X, box.Y + 8, 4, 32), null, Game1.textColor, 0f, Vector2.Zero, SpriteEffects.None, 0.11f);
+            b.Draw(Game1.staminaRect, new Rectangle(box.X + 18 + Look.Wide(box.Text), box.Y + 8, 4, 32), Look.Ink);
         if (box.Text.Length > 0)
-            b.Draw(Game1.mouseCursors, new Vector2(slotX + ClearBounds.X, slotY + ClearBounds.Y), new Rectangle(337, 494, 12, 12), Color.White, 0f, Vector2.Zero, 3.5f, SpriteEffects.None, 0.1f);
+            b.Draw(Game1.mouseCursors, new Vector2(at.X + ClearBounds.X, at.Y + ClearBounds.Y), new Rectangle(337, 494, 12, 12), Color.White, 0f, Vector2.Zero, 3.5f, SpriteEffects.None, 0.1f);
     }
 }
 
-/// <summary>One line of the Items tab: the thing, how many of how many, what for, where it is, and a button that gets it.</summary>
-internal sealed class ItemRow : OptionsElement
+/// <summary>One line of the page: the thing, how many of how many, what for, where it is, and a button that gets it.</summary>
+internal sealed class ItemRow : MenuRow
 {
-    private const int TextX = 92;
+    private const int TextX = 80;
     private const int ButtonWidth = 104;
 
     private readonly Want want;
     private readonly List<Source> sources;
     private readonly ItemsPage page;
-    private readonly string count, where, button;
-    private readonly int slotWidth;
+    private readonly string count, where, button, hint;
 
     /// <summary>How a wanted thing stands.</summary>
     public enum Standing
@@ -277,13 +281,12 @@ internal sealed class ItemRow : OptionsElement
         Nowhere,
     }
 
-    public ItemRow(Want want, List<Source> sources, int slotWidth, ItemsPage page)
-        : base(want.Title, 0, 0, slotWidth, 72, Rows.CustomOption)
+    public ItemRow(Want want, List<Source> sources, int width, ItemsPage page)
+        : base(want.Title, width)
     {
         this.want = want;
         this.sources = sources;
         this.page = page;
-        this.slotWidth = slotWidth;
         Farmer player = Game1.player;
         State = StandingOf(want, sources);
         int missing = want.Missing(player);
@@ -291,7 +294,7 @@ internal sealed class ItemRow : OptionsElement
         count = want.By == AskedBy.Player ? held > 0 ? $"have {held}" : ""
             : want.StillToCome is not null ? missing > 0 ? $"{missing} to go" : "all found"
             : $"{Math.Min(held, want.Need)}/{want.Need}";
-        string hint = Hints.For(want);
+        hint = Hints.For(want);
         where = State switch
         {
             Standing.Have => want.To switch
@@ -301,15 +304,19 @@ internal sealed class ItemRow : OptionsElement
                 _ => "You have it",
             },
             Standing.Nowhere => hint.Length > 0 ? hint : "Nowhere to be had right now",
-            _ => sources[0].Problem.Length > 0 ? $"{sources[0].Label}: {sources[0].Problem}" : sources[0].Label,
+            _ => Words(sources[0]),
         };
         CanGet = State == Standing.Ready || (State == Standing.Have && want.To != HandOver.Nobody);
         button = State == Standing.Have ? "Take it" : "Get it";
-        GetBounds = new Rectangle(slotWidth - ButtonWidth - 20, 10, ButtonWidth, 52);
+        GetBounds = new Rectangle(width - ButtonWidth - Edge, 14, ButtonWidth, 44);
+        var text = new Rectangle(TextX, 8, LabelRoom, 56);
+        Spots = State == Standing.Have ? new[] { GetBounds } : new[] { text, GetBounds };
     }
 
     public static Standing StandingOf(Want want, List<Source> sources) =>
         want.Missing(Game1.player) == 0 ? Standing.Have : sources.Count == 0 ? Standing.Nowhere : sources[0].Problem.Length == 0 ? Standing.Ready : Standing.Waits;
+
+    private static string Words(Source source) => source.Problem.Length > 0 ? $"{source.Label}: {source.Problem}" : source.Label;
 
     public Standing State { get; }
 
@@ -323,10 +330,19 @@ internal sealed class ItemRow : OptionsElement
     public Rectangle GetBounds { get; }
     public bool CanGet { get; }
 
-    public override void receiveLeftClick(int x, int y)
+    public override int Height => 72;
+
+    /// <summary>For a controller: the button first, and left of it the line, which shows every place.</summary>
+    public override IReadOnlyList<Rectangle> Spots { get; }
+
+    public override int FirstSpot => Spots.Count - 1;
+
+    public override int LabelRoom => Width - Edge - ButtonWidth - 16 - TextX;
+
+    public override void Click(Point at, bool byPad)
     {
         // The button gets it; anywhere else on the line shows every place it can be got from.
-        if (GetBounds.Contains(x, y))
+        if (GetBounds.Contains(at))
         {
             if (CanGet)
                 page.Get(want);
@@ -337,51 +353,64 @@ internal sealed class ItemRow : OptionsElement
             page.Places(want, sources);
     }
 
-    public override void receiveKeyPress(Microsoft.Xna.Framework.Input.Keys key)
+    private string Name => want.Title + want.Quality switch { 1 => " (silver)", 2 => " (gold)", 4 => " (iridium)", _ => "" };
+
+    private string Rest => string.Join("  ·  ", new[] { count, want.For }.Where(part => part.Length > 0));
+
+    public override (string Title, string Text) About(Point at)
     {
-        // On a controller: A is the button, and right shows the places.
-        if (State != Standing.Have && Game1.options.doesInputListContain(Game1.options.moveRightButton, key))
-            page.Places(want, sources);
+        var parts = new List<string>();
+        if (Rest.Length > 0)
+            parts.Add(Rest);
+        parts.Add(State is Standing.Have or Standing.Nowhere ? where : "Where to get it:");
+        if (State is Standing.Ready or Standing.Waits)
+        {
+            parts.AddRange(sources.Take(3).Select(Words));
+            parts.Add(sources.Count > 3 ? $"Click the line for all {sources.Count} places." : "Click the line to pick a place.");
+        }
+        return (Name, string.Join("\n\n", parts));
     }
 
-    public override void draw(SpriteBatch b, int slotX, int slotY, IClickableMenu? context = null)
+    public override bool DrawAbout(SpriteBatch b, Rectangle panel)
+    {
+        int y = panel.Y;
+        try
+        {
+            want.Icon?.drawInMenu(b, new Vector2(panel.Center.X - 32, y + 16), 1.6f, 1f, 0.9f, StackDrawType.Hide, Color.White, drawShadow: false);
+        }
+        catch (Exception)
+        {
+            // (As below.)
+        }
+        y += 108;
+        (string title, string text) = About(Point.Zero);
+        foreach (string line in Look.Wrap(title, panel.Width))
+        {
+            Look.Bold(b, line, panel.X, y, Look.Accent);
+            y += Look.LineHeight;
+        }
+        Look.Rule(b, panel.X, y + 6, panel.Width);
+        Look.Paragraphs(b, text, panel.X, y + 20, panel.Width, Look.Ink);
+        return true;
+    }
+
+    public override void Draw(SpriteBatch b, Rectangle at, bool hot)
     {
         float strength = CanGet ? 1f : 0.6f;
         try
         {
-            want.Icon?.drawInMenu(b, new Vector2(slotX + 20, slotY + 4), 0.85f, strength, 0.1f, StackDrawType.Hide, Color.White, drawShadow: false);
+            want.Icon?.drawInMenu(b, new Vector2(at.X + 8, at.Y + 4), 0.85f, strength, 0.1f, StackDrawType.Hide, Color.White, drawShadow: false);
         }
         catch (Exception)
         {
             // A picture that can't be drawn isn't worth losing the list over.
         }
-        int room = slotWidth - TextX - ButtonWidth - 40;
-        string stars = want.Quality switch { 1 => " (silver)", 2 => " (gold)", 4 => " (iridium)", _ => "" };
-        string name = Fit(want.Title + stars, room);
-        var at = new Vector2(slotX + TextX, slotY + 6);
-        Utility.drawTextWithShadow(b, name, Game1.smallFont, at, Game1.textColor * strength, 1f, 0.1f);
-        float x = Game1.smallFont.MeasureString(name).X + 16;
-        string rest = string.Join("  ·  ", new[] { count, want.For }.Where(part => part.Length > 0));
-        if (rest.Length > 0 && room - x > 60)
-            b.DrawString(Game1.smallFont, Fit(rest, (int)(room - x)), at + new Vector2(x, 0), Game1.textColor * 0.6f, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0.1f);
-        b.DrawString(Game1.smallFont, Fit(where, room), new Vector2(slotX + TextX, slotY + 38), Game1.textColor * 0.6f, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0.1f);
-
-        var box = new Rectangle(slotX + GetBounds.X, slotY + GetBounds.Y, GetBounds.Width, GetBounds.Height);
-        bool hover = CanGet && box.Contains(Game1.getMouseX(ui_scale: true), Game1.getMouseY(ui_scale: true));
-        IClickableMenu.drawTextureBox(b, Game1.mouseCursors, new Rectangle(432, 439, 9, 9), box.X, box.Y, box.Width, box.Height,
-            (hover ? Color.Wheat : Color.White) * (CanGet ? 1f : 0.4f), 4f, drawShadow: false, draw_layer: 0.05f);
-        Vector2 size = Game1.smallFont.MeasureString(button);
-        Utility.drawTextWithShadow(b, button, Game1.smallFont, new Vector2(box.X + (box.Width - size.X) / 2f, box.Y + (box.Height - size.Y) / 2f + 2f),
-            Game1.textColor * (CanGet ? 1f : 0.4f), 1f, 0.1f);
-    }
-
-    /// <summary>Cut text to a width, with "..." when it doesn't fit.</summary>
-    internal static string Fit(string text, int width)
-    {
-        if (Game1.smallFont.MeasureString(text).X <= width)
-            return text;
-        while (text.Length > 1 && Game1.smallFont.MeasureString(text + "...").X > width)
-            text = text.Substring(0, text.Length - 1);
-        return text + "...";
+        string name = Look.Fit(Name, LabelRoom);
+        Look.Text(b, name, at.X + TextX, at.Y + 9, Look.Ink * strength);
+        int x = Look.Wide(name) + 16;
+        if (Rest.Length > 0 && LabelRoom - x > 60)
+            Look.Text(b, Look.Fit(Rest, LabelRoom - x), at.X + TextX + x, at.Y + 9, Look.Faint, shadow: false);
+        Look.Text(b, Look.Fit(where, LabelRoom), at.X + TextX, at.Y + 37, Look.Faint, shadow: false);
+        Look.Button(b, On(at, GetBounds), button, CanGet, Hot(at, GetBounds));
     }
 }

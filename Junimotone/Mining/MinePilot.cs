@@ -579,7 +579,7 @@ internal sealed class MinePilot
     private string Key()
     {
         var keys = getConfig().MineKey;
-        return keys.IsBound ? keys.ToString() : "The Mining tab";
+        return keys.IsBound ? keys.ToString() : "The Mining page";
     }
 
     /// <summary>The floor number the game shows (the Skull Cavern counts from 1 again).</summary>

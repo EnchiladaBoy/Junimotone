@@ -12,7 +12,7 @@ namespace Junimotone.Menu;
 
 /// <summary>
 /// Every place one thing can be got from, best first: a line each, and clicking one goes there and nowhere
-/// else. The ones that are no use right now say why. Closing it goes back to the Items tab. Works with a
+/// else. The ones that are no use right now say why. Closing it goes back to the Find items page. Works with a
 /// mouse, the keyboard and a controller.
 /// </summary>
 internal sealed class SourceMenu : IClickableMenu
@@ -163,7 +163,7 @@ internal sealed class SourceMenu : IClickableMenu
     {
         if (!Game1.options.showClearBackgrounds)
             b.Draw(Game1.fadeToBlackRect, Game1.graphics.GraphicsDevice.Viewport.Bounds, Color.Black * 0.4f);
-        drawTextureBox(b, xPositionOnScreen, yPositionOnScreen, width, height, Color.White);
+        Look.Window(b, new Rectangle(xPositionOnScreen, yPositionOnScreen, width, height));
         string title = want.Title;
         while (title.Length > 1 && SpriteText.getWidthOfString(title) > width - Pad * 2)
             title = title.Substring(0, title.Length - 1);
@@ -181,10 +181,10 @@ internal sealed class SourceMenu : IClickableMenu
             Rectangle at = slots[i].bounds;
             bool can = source.Problem.Length == 0;
             if (can && at.Contains(Game1.getMouseX(ui_scale: true), Game1.getMouseY(ui_scale: true)))
-                b.Draw(Game1.staminaRect, at, Color.Wheat * 0.5f);
-            Utility.drawTextWithShadow(b, ItemRow.Fit(source.Label, at.Width - 24), Game1.smallFont, new Vector2(at.X + 12, at.Y + (can ? 18 : 4)), Game1.textColor * (can ? 1f : 0.55f));
+                Look.Glow(b, at);
+            Utility.drawTextWithShadow(b, Look.Fit(source.Label, at.Width - 24), Game1.smallFont, new Vector2(at.X + 12, at.Y + (can ? 18 : 4)), Game1.textColor * (can ? 1f : 0.55f));
             if (!can)
-                b.DrawString(Game1.smallFont, ItemRow.Fit(source.Problem, at.Width - 24), new Vector2(at.X + 12, at.Y + 32), Color.Firebrick * 0.85f);
+                b.DrawString(Game1.smallFont, Look.Fit(source.Problem, at.Width - 24), new Vector2(at.X + 12, at.Y + 32), Color.Firebrick * 0.85f);
         }
         if (hint.Length > 0)
             b.DrawString(Game1.smallFont, Game1.parseText(hint, Game1.smallFont, width - Pad * 2), new Vector2(xPositionOnScreen + Pad, yPositionOnScreen + Head + shown * RowHeight + 8), Game1.textColor * 0.7f);

@@ -83,7 +83,7 @@ the same buttons you would press, at the right moments:
     <td align="center"><img src="assets/icon-items.png" width="56" alt=""></td>
     <td>
       <b>Finds what you need, and gets it</b><br>
-      The Items tab lists what your quests, special orders and bundles still want, and looks up anything
+      The Find items page lists what your quests, special orders and bundles still want, and looks up anything
       else by name. Click <b>Get it</b> and it goes: to your chests first, then to what's lying about or ripe, to a
       shop (it <b>asks</b> before it buys), to the water where that fish is biting, or down the mine to the
       floors that have the ore. Then it takes a quest's item to the person who wants it.
@@ -122,7 +122,8 @@ the same buttons you would press, at the right moments:
     <td align="center"><img src="assets/icon-auto.png" width="56" alt=""></td>
     <td>
       <b>Wind it up your way</b> &nbsp;<kbd>F7</kbd><br>
-      Every part can be switched on its own in a settings menu drawn with the game's own menu parts. An
+      One menu has it all: an overview of what's on, a page for each part, and what every setting does beside
+      it, drawn with the game's own menu parts. An
       optional add-on, <a href="#test-save-optional-add-on">Junimotone Test Save</a>, adds a throwaway farm
       with a test pond, a fighting meadow, and tools to choose the fish and spawn monsters.
     </td>
@@ -141,9 +142,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.18.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.18.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.18.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.19.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.19.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.19.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -212,7 +213,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.18.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.19.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -220,7 +221,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.18.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.19.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -243,35 +244,68 @@ saves. The keys and every setting are the same.
 
 ## Use
 
-- **F7** opens the settings menu, in game or on the title screen. It has the same frame, tabs, check boxes,
-  sliders and sounds as the game's Options tab, and works with a mouse, keyboard or controller (LB/RB or
-  LT/RT change tabs). Hover over a setting for a moment to see what it does. Changes apply straight away and
-  are saved to `Mods/Junimotone/config.json`.
+- **F7** opens the menu, in game or on the title screen. See [The menu](#the-menu).
 - **F8** turns auto-fishing on and off, and **F9** turns combat assist on and off. A message appears in
   the corner either way. While a feature is off, you play normally.
 - **F5** starts and stops a [mine descent](#mine-descent), and **F10** the [farm chores](#farm-chores).
-  **F6** opens the menu on the [People tab](#where-everyone-is) (press it again to close).
+  **F6** opens the menu on the [People page](#where-everyone-is) (press it again to close).
 - **F3** takes you [home](#home-in-time), or stops that.
-- The [Items tab](#finding-and-fetching-items) has no key of its own to begin with; the Controls tab can give it one.
+- [Find items](#finding-and-fetching-items) has no key of its own to begin with; the Controls page can give it one.
 - On a Mac laptop's keyboard the top row is brightness, volume and so on, so hold **fn** while you press
   these keys, or turn on "Use F1, F2, etc. keys as standard function keys" in System Settings > Keyboard.
-  The Controls tab can move all of them to other keys.
+  The Controls page can move all of them to other keys.
 
-| Tab | Settings |
+### The menu
+
+*New in 1.19.0:* a new menu. The pages are listed by name on the left, a page's settings are in the middle
+with everything lined up on the right-hand side, and a panel beside them says what the one you point at does.
+Up to 1.18.0 the pages were a row of small pictures without names, seven settings fitted on the screen at a
+time, and what a setting did popped up over the others.
+
+It opens on the **Overview**: each thing the mod does for you, whether it's on, its key, and a switch or a
+Start button. Click anywhere else on a line to go to its page. Changes apply straight away and are saved to
+`Mods/Junimotone/config.json`.
+
+- **Mouse:** click a setting's name or its box to tick it. Drag a slider, or click where you want it. The wheel
+  and the scroll bar scroll, and a page stays where you scrolled it to for as long as the menu is open.
+- **Keyboard:** Page Up and Page Down scroll. Esc or F7 closes the menu.
+- **Controller:** up and down go from line to line, left and right change a value, A presses. LB/RB or LT/RT
+  turn the pages; so do up and down on the list of pages, which is to the left of the first setting.
+- **Small screens:** when there's no room for the panel, what a setting does pops up beside it after half a
+  second. Smaller still, and the pages are only their pictures.
+
+| Page | What's on it |
 |---|---|
-| Fishing (rod) | Auto-fishing (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
-| Combat (sword) | Combat assist (master switch). Mode: **Auto** (default) or **Custom**. Custom mode: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: lock range and lock angle. |
-| Mining (pickaxe) | Start/stop button and everything in [Mine descent](#mine-descent): whether to go straight down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
-| Farming (watering can) | Start/stop button, Mark a field, Clear an area, and everything in [Farm chores](#farm-chores): the whole farm or one place, which jobs to do, flowers, fertilizer, fetching from chests, and the eating and stopping rules. |
-| Festivals (golden pumpkin) | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
-| Home in time (warp totem) | A button to go home now, and the settings for [Home in time](#home-in-time): the switch, how much time to spare, whether to use up a warp totem, and whether to go to bed. |
-| People (heart) | In game only. The list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
-| Items (chest) | In game only. What your quests, special orders and bundles still need, and a box to look up anything else. See [Finding and fetching items](#finding-and-fetching-items). |
-| Controls (gamepad) | The eight keys (the one for the Items tab isn't set to begin with). Click Set, then press any key, mouse side button or controller button. Combinations like `LeftShift + F` can be typed into `config.json`. |
-| Test save (chest) | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
+| Overview | Fishing, Combat and Home in time with their switches; Mine descent and Farm chores with a Start button. |
+| Fishing | Auto-fishing (the switch). Mode: **Auto** (default) or **Custom**. Custom shows its settings: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
+| Combat | Combat assist (the switch). Mode: **Auto** (default) or **Custom**. Custom shows its settings: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: range and lock angle. |
+| Mining | Start/stop button and everything in [Mine descent](#mine-descent): whether to go down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
+| Farming | Start/stop button, Mark a field, Clear an area, Forget fields, and everything in [Farm chores](#farm-chores): the whole farm or one place, the crops, what happens in marked fields, animals, machines and chests, and the eating and stopping rules. |
+| Festivals | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
+| Home in time | A button to go home now, and the settings for [Home in time](#home-in-time): the switch, how much time to spare, whether to use up a warp totem, and whether to go to bed. |
+| Find items | In game only. What your quests, special orders and bundles still need, and a box to look up anything else. See [Finding and fetching items](#finding-and-fetching-items). |
+| People | In game only. Everyone, with their portrait beside the list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
+| Controls | The eight keys (the one for Find items isn't set to begin with). Click a key, then press the new one: any key, mouse side button or controller button. Esc or another click leaves it as it was, and a key the mod already uses is refused, with what it's for. Combinations like `LeftShift + F` can be typed into `config.json`. |
+| Test save | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
-In a test save the add-on's tools get a tab each (Fishing tests, Combat tests, Farming tests, Festival
-tests) instead of the one Test save tab.
+In a test save the add-on's tools get a page each (Fishing tests, Combat tests, Farming tests, Festival
+tests) instead of the one Test save page.
+
+**How it was tested.** `Lab/scripts/menu-suite.sh` runs the menu in the real game: 70 cases, 5,458 things
+measured or compared.
+
+| | Cases | What's checked |
+|---|---|---|
+| Layout | 28 | Every page on eleven sizes of screen, from 640x720 to 2560x1440 (the usual Mac ones among them), with the game's UI at 75% to 150%, and on the title screen. No name, button or choice is cut off, nothing sticks out of its place or overlaps, everything can be scrolled to, and what's said about a setting fits the panel, or pops up without covering that setting. |
+| Pointer | 17 | With the lab's real pointer: tick boxes, choices, sliders clicked and dragged, the pages, the scroll bar, the wheel, the overview's switches and buttons. The setting itself is looked at afterwards. |
+| Keys | 5 | With real key presses: a new key, the same key, one that's taken, Esc, a click. |
+| Opening | 5 | F7, F6, Esc and the red cross; on the title screen too. |
+| Lists | 5 | Looking an item up by typing (what's typed does nothing else), every place it can be had and back, people by name, by place and as a farmhand sees them, and a list that stays put while it updates itself. |
+| Controller | 10 | Down every page from the first thing to the last and up again: each one is come to, on a big and a small screen and the title screen. A, left and right, the shoulder buttons, the red cross. |
+
+The controller is played by the lab (the lab has none to plug in): the menu gets what the game sends it
+for each button. How the menu looks and feels on your own screen is in the
+[checklist](#in-game-test-checklist).
 
 ### Fishing
 
@@ -349,7 +383,7 @@ Each moment it does the first of these that applies:
 
 1. **Stay alive.** Eat, or leave (rules below).
 2. **Fight.** A monster that's close or coming at you: it takes the weapon out, steps into reach and
-   lets the combat assist block and swing (whatever the Combat tab says, blocking and attacking are on
+   lets the combat assist block and swing (whatever the Combat page says, blocking and attacking are on
    during a descent). On a floor that only opens when every monster is dead, it goes after all of them.
    A rock crab sitting in its shell is the exception to "weapon out": no weapon can hurt it, so the
    pickaxe goes to it first (see below).
@@ -362,10 +396,10 @@ Each moment it does the first of these that applies:
 5. **Stop** at the floor you set. The default is the bottom (floor 120) in the Mines and no limit in the
    Skull Cavern.
 
-**Clearing each floor.** The Mining tab's *On each floor* setting chooses between *Go straight down* (the
-list above, and the default) and *Clear it out first*. Clearing changes steps 3 and 4: it collects
+**Clearing each floor.** The Mining page's *On each floor* setting chooses between *Go down* (the
+list above, and the default) and *Clear it first*. Clearing changes steps 3 and 4: it collects
 everything you've ticked under *What to collect*, wherever it is on the floor, and only then looks for
-the way down. *How far out of the way* isn't used. Plain rocks are still only broken when they're in
+the way down. *Longest detour* isn't used. Plain rocks are still only broken when they're in
 the way or needed to find the ladder, and a hole isn't jumped into until the floor is done.
 
 The collecting is one planned trip. The mod measures the walk and the digging from every wanted thing to
@@ -384,8 +418,8 @@ wherever on the floor they are and whichever way of playing a floor you've chose
 the action button and picks up what a cart spills. A chest with something there's no room for is left
 shut, so nothing is lost, and the closing message says so: "1 chest left shut: no room in your backpack".
 Stopping at a set floor, or going up because the backpack is full, waits until the chest on that floor is
-seen to. If floor 120's chest is still there, you can start a descent on floor 120 just for that. To leave chests and carts to yourself, switch off "Reward
-chests and coal carts" on the Mining tab.
+seen to. If floor 120's chest is still there, you can start a descent on floor 120 just for that. To leave chests and carts to yourself, switch off "Chests
+and coal carts" on the Mining page.
 
 **Large boulders** (the ones four tiles big) hold nothing but stone, so it walks round them. But now and then
 one shuts a passage: on floor 28, about one visit in seventy, the way to the coal cart. Up to 1.14.0 they
@@ -393,7 +427,7 @@ counted as walls, and whatever was behind one was out of reach. Any pickaxe brea
 through one when there's no other way to a chest or a cart. Anything else behind one is still left.
 
 **Which rock hides the ladder.** The game decides this with a fixed roll per rock per day; the chance a
-rock needs goes up as the floor empties. With *Know which rock hides the ladder* on (the default), the mod
+rock needs goes up as the floor empties. With *Know where the ladder hides* on (the default), the mod
 works the rolls out with the game's own formula and goes for the rock that gets a ladder with the least
 walking and swinging, planning again after each rock. With it off, it breaks the nearest rocks until a
 ladder turns up, as you would. Across every lab descent (195 of them, single-player and farmhand) the
@@ -402,7 +436,7 @@ prediction was checked against what the game did for 3,544 rocks and was right e
 **Rock crabs.** A Rock, Lava or Iridium Crab that is sitting still in its shell takes no damage from any
 weapon, and four in ten of them (every Iridium Crab) sit like that until a pickaxe hits them. The descent
 treats one as it would a rock: it walks round it, and on an ordinary floor it leaves it asleep. When the
-crab has to die (a floor that only opens when every monster is dead, or *hunt everything* switched on) it
+crab has to die (a floor that only opens when every monster is dead, or *Monsters* set to *Hunt them all*) it
 walks up and hits it with the pickaxe. One hit wakes the crab; when it comes at you the weapon can hurt
 it and the fight is an ordinary one. If it shuts itself in again the pickaxe goes back to it, and five
 hits take the shell off for good. The Stick Bugs of the hard-mode mines are the same monster with a shell
@@ -519,7 +553,7 @@ breaks through, the cart was within reach on 240 visits to that floor out of 240
   that wait in their shells: on floor 86, 1.6.0 left both crabs untouched for the whole run, single-player
   and as a farmhand. With 1.6.1, in single-player: floor 86 was cleared four times out of four with a
   Claymore or Galaxy Sword (2 to 4 Lava Crabs, waiting or awake); a Skull Cavern floor with three
-  Iridium Crabs twice out of two; and on two ordinary floors with *hunt everything* on, all six Rock Crabs
+  Iridium Crabs twice out of two; and on two ordinary floors with *Hunt them all*, all six Rock Crabs
   were killed before it went down. As a farmhand, floor 86 was cleared three times out of three (2 and 3
   waiting crabs, 4 awake ones). A crab took between one and four pickaxe hits. Two more runs on floor 86,
   with a Rusty Sword and with an Iron Dirk, cracked the shells but ran out of their 45 seconds in the
@@ -637,7 +671,7 @@ is its own round: there it does the island farm and its farmhouse, and it doesn'
 farmhand, your game knows what's in the farm's buildings, the greenhouse and the cave. Any place it isn't
 told about until you're in it, the farmer goes to see, and its chests aren't in the question at the start.
 
-To have it do only the place you're standing in, as before, switch off **The whole farm** on the Farming tab.
+To have it do only the place you're standing in, as before, switch off **The whole farm** on the Farming page.
 
 ### Marking fields
 
@@ -672,7 +706,7 @@ next, each with its key written on it:
 While you mark, the fields are tinted: green where the ground can be farmed, red where it can't (ground
 the hoe can't dig, and buildings). The fields are kept in your own farmer's data, so they're saved with
 the save file, and in co-op each player has their own. **Forget the fields here** unmarks every field
-in the place you're standing in. "Show the fields while it works" draws their outlines during the chores.
+in the place you're standing in. "Show the outlines" draws their outlines during the chores.
 
 **1.12.0 fixes marking, which didn't work in 1.11.0.** Every click made a field of one tile, so a field
 could only be marked a tile at a time. The cause: the mod keeps the click from the game (so the farmer
@@ -756,7 +790,7 @@ out from the crop's own growing days, the days left in its seasons, and your far
 3. **Speed-Gro that only saves some days**, if that's what you have; then **Retaining Soil**, where no sprinkler
    reaches.
 
-*Use first* on the Farming tab puts one sort first instead. What planting leaves over goes on **crops that
+*Which kind first* on the Farming page puts one sort first instead. What planting leaves over goes on **crops that
 are already growing**, where the game allows it and it still helps: Speed-Gro if it saves a day, Retaining
 Soil where no sprinkler reaches, and Basic and Quality only before the seed has sprouted (the game's own rule).
 
@@ -816,7 +850,7 @@ seeds in a shed's chest are found from the field. It only offers what it can wal
 again until the next day. The closing message lists what it took. If someone else has a chest open, it
 waits four seconds for it and then goes on without. Closing the chest while it's taking things out stops it.
 
-To never be asked, switch off "Offer to fetch from chests" on the Farming tab.
+To never be asked, switch off "Offer to fetch from chests" on the Farming page.
 
 **Never moved or broken,** whatever you carry: anything you placed (chests, machines, sprinklers, scarecrows,
 fences, paths), buildings, fruit trees, trees with a tapper on them, giant crops and tea bushes. A field
@@ -832,8 +866,8 @@ does with a chest is take out what you said yes to, and with a machine or a tree
 - **The game's own boxes:** the work turns things up (a first geode from a stone, a lost book from the
   soil), and the game holds each one up and says so. It waits for the message, clicks it away after a
   second and a half and carries on. If the game asks a question, it stops: the answer is yours.
-- **Energy:** watering, digging and chopping cost energy. Below "Eat below energy" (30) it eats from the
-  backpack, the cheapest food that helps first and never one dearer than "Dearest food to eat" (300g).
+- **Energy:** watering, digging and chopping cost energy. Under "Below energy" (30) it eats from the
+  backpack, the cheapest food that helps first and never one dearer than "Dearest food" (300g).
   With nothing to eat, it stops below "Stop below energy" (15).
 - **The clock:** it stops at "Stop by" (midnight).
 - Before stopping for energy or the clock it picks up what its work dropped, which costs no energy (and
@@ -843,20 +877,21 @@ does with a chest is take out what you said yes to, and with a machine or a tree
 Only one of the things that walk for you runs at a time: F10 during a mine descent stops the descent,
 F5 during the chores stops the chores, and either stops a [walk to someone](#walking-to-someone).
 
-| Setting (Farming tab) | Default | |
+| Setting (Farming page) | Default | |
 |---|---|---|
 | The whole farm | on | Off: only the place you're standing in. See [The whole farm](#the-whole-farm). |
-| Pick what's ripe, Clear the fields, Dig new ground, Plant, Water | all on | Each job has its own switch. |
+| Water, Pick what's ripe, Plant | all on | Each job has its own switch. |
 | Leave flowers | off | Ripe flowers aren't picked. |
 | Fertilize first | on | Fertilizer from the backpack goes down before the seed. |
-| Use first | What's best | Or Quality, Speed-Gro or Retaining Soil first. See [Which fertilizer](#which-fertilizer). |
-| Also feed growing crops | on | With what planting leaves over. |
+| Which kind first | What's best | Or Quality, Speed-Gro or Retaining Soil first. See [Which fertilizer](#which-fertilizer). |
+| Feed growing crops too | on | With what planting leaves over. |
+| Clear them, Dig new ground | on | Only in marked fields. See [Marking fields](#marking-fields). |
 | Place sprinklers, Place scarecrows | on | Only in marked fields. See [Sprinklers and scarecrows](#sprinklers-and-scarecrows). |
 | Empty machines, Pick fruit and tea, Pick things up | on | See [Collecting](#collecting). |
 | Look after animals | on | See [Animals](#animals). |
 | Offer to fetch from chests | on | It always asks first. See [Fetching from your chests](#fetching-from-your-chests). |
-| Show the fields while it works | on | |
-| Eat when energy is low | on | With "Dearest food to eat" (300g) and "Eat below energy" (30). |
+| Show the outlines | on | Of the marked fields, while it works. |
+| Eat when energy is low | on | With "Dearest food" (300g) and "Below energy" (30). |
 | Stop below energy | 15 | With nothing to eat. |
 | Stop by | midnight | |
 
@@ -982,7 +1017,7 @@ finished.
 
 <img src="assets/icon-people.png" width="56" align="right" alt="">
 
-**F6**, or the People tab (the heart) of the F7 menu, lists every villager you could meet and every other
+**F6**, or the People page of the F7 menu, lists every villager you could meet and every other
 player in the game: face, name, the place they're in, and where they're walking to when that's known.
 Other players come first. Villagers you haven't met show as "???", as on the game's Social tab. *Order*
 sorts by name or by place. The list updates once a second while it's open.
@@ -1087,7 +1122,7 @@ And the lab isn't a Mac: how it feels is for the [checklist](#in-game-test-check
 
 <img src="assets/icon-items.png" width="56" align="right" alt="">
 
-*New in 1.18.0.* The **Items** tab of the F7 menu lists every item something of yours is still waiting for:
+*New in 1.18.0.* The **Find items** page of the F7 menu lists every item something of yours is still waiting for:
 
 - **quests** from the journal: something to bring to someone, to collect, or somebody's lost belongings;
 - **special orders** from the board in town;
@@ -1112,7 +1147,7 @@ line at the top of the screen says what it's doing.
    and if it would shut before you could be there, it says that too.
 5. **Water where that fish bites now**, by the season, the weather, the hour and the part of the lake or river. It
    walks to a good spot, casts, and has the [auto-fishing](#fishing) go on until there are enough (also with the
-   Fishing tab's own switches off; they're left as you set them).
+   Fishing page's own switches off; they're left as you set them).
 6. **The mines**, for ore, stone, coal, gems, geodes and what the monsters drop. It takes the elevator to just above the floors
    that have it, and the [mine descent](#mine-descent) works its way down through them, going after that and nothing else, until there's
    enough. Then it climbs out.
@@ -1157,10 +1192,10 @@ the farmer is.
 | Picking | 10 | Forage in the forest, a ripe crop, wheat with and without a scythe, cherries, berries, a finished keg; no more than are wanted; someone else gets there first. |
 | Quests, orders and bundles | 13 | Robin's axe and Lewis's shorts from where they lie, then to them. Something to bring, from a chest to the person, in hand on arrival. Things the game wants gathered aren't taken out of a chest. A quest given up on the way. The drop box, and the note in the Community Center. |
 | Shops | 31 | Yes, no and Esc to the question: exactly the number and the price it said, or nothing at all. Money for only some, none, or gone by the time it's there. Not open yet, shut on Wednesdays, shut before or while it's on the way, nobody at the counter, something lying in front of it. Pierre, JojaMart, Robin, Clint, Marnie, Gus, Willy, the clinic, the ice cream stand and the travelling cart. |
-| Fishing | 27 | Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing tab's switches are as they were afterwards. |
+| Fishing | 27 | Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing page's switches are as they were afterwards. |
 | Mines | 29 | Copper, iron, gold, stone, coal, quartz, amethysts, geodes, and what slimes, bats and shadow people drop: by the elevator to the right floors, and out again. Too far down, no pickaxe, no weapon, too late in the day, worn out, a full backpack. Starting on a floor that has it, and on one that hasn't. Then Clint's ore to Clint. |
 | Stopping | 9 | Esc, a menu, a cutscene, being hurt, the other helpers' keys, the way-home key, the player's own movement keys (it carries on afterwards) and a chest closed by the player. Esc while fishing and in the mine is also tried as a real key press. |
-| The tab itself | 4 | The list, the search, and the whole of it with the lab's real keyboard and pointer: typed, clicked, fetched. |
+| The page itself | 4 | The list, the search, and the whole of it with the lab's real keyboard and pointer: typed, clicked, fetched. |
 | Co-op | 6 | As a farmhand: from chests on the farm and in their own cabin, seeds from Pierre by his schedule, something brought to him, copper, a sardine. |
 
 148 cases, 492 checks, all passing on the Mac build of the game.
@@ -1228,7 +1263,7 @@ still time to do something about it: "It's 11:50 pm, and there's no way home fro
 |---|---|---|
 | Take me home before 2:00am | on | The safeguard itself. With it off, the key still takes you home. |
 | Time to spare | 30 min | How much of the day should be left once you're home. |
-| Use a warp totem if it's too late | on | Only when there's no other way to be home in time. |
+| Warp totem if it's too late | on | Only when there's no other way to be home in time. |
 | Go to bed as well | off | Also gets into bed and answers yes, which ends the day. In co-op it waits for the others as usual. |
 
 **What it doesn't do.** Break rocks or cut trees that are in the way (outside the mines), ride the horse
@@ -1301,7 +1336,7 @@ score.
 | Festival of Ice (winter 8) | The ice-fishing contest | By itself, when Lewis starts the contest |
 
 The ones with a clock start by themselves because the clock is already running; each has a switch on the
-**Festivals** tab (F7) if you'd rather play it yourself. You still do the talking: you go to the festival,
+**Festivals** page (F7) if you'd rather play it yourself. You still do the talking: you go to the festival,
 talk to Lewis and say yes, or pay at the booth, as always.
 
 - **The egg hunt.** As the hunt begins it measures the walk from every egg to every other, and then keeps
@@ -1312,7 +1347,7 @@ talk to Lewis and say yes, or pay at the booth, as always.
 - **The ice-fishing contest.** It walks to the nearest hole in the ice, in the part of the lake where the
   game counts a catch, and casts. From there the [fishing helper](#fishing) does what it always does:
   hooks, reels and casts again until the two minutes are up. Every part of the fishing help is on for the
-  contest, whatever the Fishing tab says. Only the number of fish counts here, so each cast is the
+  contest, whatever the Fishing page says. Only the number of fish counts here, so each cast is the
   shortest that reaches the water (the meter has less far to climb and the bobber less far to fly), and
   the next one follows the moment the rod is free. Five fish win, and how long a fish takes to bite is
   the game's dice: see [the odds](#the-fishing-contests-odds).
@@ -1323,7 +1358,7 @@ talk to Lewis and say yes, or pay at the booth, as always.
   a fixed moment after you click. It reads the bar each frame and clicks on the one from which the
   hammer lands at the top.
 - **The Spirit's Eve maze.** While the chest still has its prize, a bar at the top of the screen says so,
-  with a button: **Walk me to it**. Click it (or the same button on the Festivals tab) and it walks the
+  with a button: **Walk me to it**. Click it (or the same button on the Festivals page) and it walks the
   whole way, the hidden passage at the end included, and opens the chest with the action button. In odd
   years that's the Golden Pumpkin; in even years the chest is somewhere else in the maze and holds a
   Prize Ticket.
@@ -1331,7 +1366,7 @@ talk to Lewis and say yes, or pay at the booth, as always.
 **Stopping** is as everywhere else in the mod. Your own movement keys win while you hold them, and it
 carries on a second after you let go. Esc stops it, and so does opening a menu. Once stopped it stays
 stopped: the bar at the top then offers a button (**Hunt for me**, **Fish for me**) to take it up again.
-The bar can be switched off on the Festivals tab, which has the same buttons.
+The bar can be switched off on the Festivals page, which has the same buttons.
 
 **What it leaves alone.** The fair's slingshot booth and its wheel aren't played. The Trout Derby,
 SquidFest and the Night Market have no contest to start: they're ordinary fishing, and the fishing helper
@@ -1349,7 +1384,7 @@ in the backpack afterwards and by what Lewis says, not by anything the mod says 
 |---|---|---|
 | Egg hunt | 12 | It collects 18 of the 32 eggs in year 1 and 21 in year 2, where nine win, at eight times speed and at the game's real speed, and every egg the game counted is one it picked up with the action button. Played to the end of the festival: Lewis names the farmer, the Straw Hat is in the backpack, and the game has the hunt marked as won. With a rival it can't see taking an egg every four seconds (14 of them), it plans again each time and still collects 11. Switched off, the farmer never moves. Started by the bar's button, by a real click on it, and by a real click with Zoom at 75% and UI Scale at 125%. Esc stops it for the rest of the hunt, a menu stops it, and the movement keys take over and give it back (17 eggs, with three seconds of the hunt spent steering). |
 | Maze | 11 | To the Golden Pumpkin in year 1 (153 tiles, half a minute) and to the Prize Ticket in year 2, in another part of the maze (236 tiles). It waits to be asked. A real click starts it, at two settings of Zoom and UI Scale. From the middle of the festival. From a part of town the festival has shut off, it says there's no way and doesn't move. Esc stops it and the button starts it again; the movement keys; a menu. |
-| Ice fishing | 8 | The contest with the game's own wait for a bite, as a farmer at Fishing level 10 and as one who has never fished. With fish that bite at once (a test save's switch), ten or more: no fish lost and no time lost between them. Played to the end: Lewis names the farmer, the game marks the contest won and the prize is handed over. In year 2. With the fishing helper switched off on the Fishing tab: the contest switches it on for itself and gives it back afterwards. Switched off: no cast is made. Esc. |
+| Ice fishing | 8 | The contest with the game's own wait for a bite, as a farmer at Fishing level 10 and as one who has never fished. With fish that bite at once (a test save's switch), ten or more: no fish lost and no time lost between them. Played to the end: Lewis names the farmer, the game marks the contest won and the prize is handed over. In year 2. With the fishing helper switched off on the Fishing page: the contest switches it on for itself and gives it back afterwards. Switched off: no cast is made. Esc. |
 | Fair | 8 | The fishing booth with the game's own bite times, with fish that bite at once (8 fish, 7 or all 8 of them Perfect), with the fishing helper switched off, as someone who has never fished, and switched off (50g paid, no fish). The strength test: the bell rings 30 times out of 30, and 6 out of 6 at the game's real speed, for a star token each; switched off, nobody swings. |
 | Co-op | 6 | As a farmhand, on a farm whose host has no mods. The egg hunt against another player who goes from egg to egg, taking one every five seconds: 16 to their 11, the eggs they were nearer left to them, and Lewis names the farmhand. The hunt with another player who just stands there: 18, the eggs around them included. The ice contest, the maze to the Golden Pumpkin, the strength test (6 of 6) and the fishing booth. |
 
@@ -1408,11 +1443,11 @@ egg every five seconds. A quick friend takes more than that.
 ## Test save (optional add-on)
 
 A separate farm for trying everything out. It comes as a second mod, **Junimotone Test Save**, which is
-not part of the regular download or the installer; without it, Junimotone has no Test save tab and
+not part of the regular download or the installer; without it, Junimotone has no Test save page and
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.18.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.19.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1421,7 +1456,7 @@ save was built in; farms made then are still recognised once the add-on is insta
 its own settings (which fish, which monster and so on) in `Mods/JunimotoneTestSave/config.json`, starting
 from the defaults.
 
-1. On the title screen press **F7**, open the **Test save** tab (the treasure chest) and click
+1. On the title screen press **F7**, open the **Test save** page and click
    **Create test save**. A new farm called *Assist Test* (farmer *Tester*) starts right away, without the
    intro.
 2. On the first morning you get Fishing and Combat at level 10, a 36-slot backpack, and in your
@@ -1431,12 +1466,12 @@ from the defaults.
    Challenge). Your farm tools go at the end. Then you're taken to the test pond.
 3. **To fish,** cast into the pond in front of you.
 4. **To fight,** walk away from the pond (about ten tiles from the water, in any direction), or press
-   **F7**, open the **Combat tests** tab and click **Go to the meadow**. Three Green Slimes turn up around
+   **F7**, open the **Combat tests** page and click **Go to the meadow**. Three Green Slimes turn up around
    you within a second, and more come a couple of seconds after the last one falls. Walk back to the pond
    and they vanish, so nothing bothers you while you fish.
 
-In a test save the **F7** menu has four extra tabs, **Fishing tests** (the treasure chest), **Combat
-tests** (the slime), **Farming tests** (the parsnip seeds) and **Festival tests** (the egg):
+In a test save the **F7** menu has four extra pages, **Fishing tests**, **Combat tests**, **Farming tests**
+and **Festival tests**:
 
 | Fishing tests | Combat tests |
 |---|---|
@@ -1746,16 +1781,18 @@ are 100%, 99.7% and 94%.
   two numbers it gets the meter level below which losing the fish later becomes likely, and keeps a multiple
   of it in hand. A fish that stays in the bar adds nothing, so its chests are always taken. A fish the bar
   can barely hold makes the margin unreachable, so only chests that cost no meter are taken.
-- **Settings menu** (`Junimotone/Menu/`): built like the game's `GameMenu` and `OptionsPage` (same
-  frame, tab sprites, slot layout, scroll bar, sounds and controller navigation). The rows are the game's
-  own `OptionsCheckbox`, `OptionsSlider`, `OptionsDropDown`, `OptionsPlusMinus` and `OptionsButton`, given an
-  option number the game ignores, so they read and write the mod's settings instead. On the title screen
-  it opens as a title submenu, like the game's own Load and Co-op screens.
+- **The menu** (`Junimotone/Menu/`): `AssistMenu.cs` lays it out for the size of the screen, scrolls it and hands
+  each click and key to the line it's meant for; `Pages.cs` says what's on each page; `Rows.cs` has the
+  kinds of line (tick box, slider, choice, buttons, key), and `Look.cs` draws them with the game's own
+  pictures and fonts. Which lines are showing is worked out in `Junimotone/Core/RowWindow.cs`, with unit tests. The game
+  turns a controller into movement keys and clicks, so the menu keeps track of the one thing a controller is on
+  and puts the pointer there. On the title screen it opens as a title submenu, like the game's own Load and
+  Co-op screens, clear of its Back button.
 - **Add-ons** (`Junimotone/Addons.cs`): the one public part of the mod. Another mod that lists Junimotone
-  as a dependency and references `Junimotone.dll` can call `Addons.AddTab` to put a tab in the menu, and
+  as a dependency and references `Junimotone.dll` can call `Addons.AddTab` to put a page in the menu, and
   fills it through `IAddonPage` (headers, notes, buttons, check boxes, sliders, selectors) without seeing
   the menu's own row types.
-- **Test save** (`TestSave/`, the optional add-on, a separate SMAPI mod): adds its tabs through that, and
+- **Test save** (`TestSave/`, the optional add-on, a separate SMAPI mod): adds its pages through that, and
   keeps its own settings and its own game patches, so none of it is loaded in a regular install. The save
   is created through the game's own "skip intro" new-game path, and marked with a flag on the player that
   every test tool and patch checks. Patches: `GameLocation.getFish` and its overrides (the chosen fish),
@@ -1923,6 +1960,10 @@ Lab/scripts/lanes.sh "farm-suite.sh --part 1/3 farm" "farm-suite.sh --part 2/3 f
 # The mine's reward chests and coal carts in the real game. --join runs the co-op cases.
 Lab/scripts/mine-suite.sh
 
+# The mod's menu in the real game, worked with the lab's real pointer and keys and as a controller would, and
+# measured on screens of many sizes.
+Lab/scripts/menu-suite.sh
+
 # The walk to a person in the real game: where the farmer ends up, and by which places. --join runs the
 # co-op cases.
 Lab/scripts/walk-suite.sh
@@ -2065,16 +2106,16 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | U3 | Linux: `bash Uninstall.sh` | Lists the mod, SMAPI, its launcher and its logs; afterwards the game folder has no SMAPI files or `Mods`, and Steam's Play starts the unmodded game |
 | U2 | Mac: double-click `Uninstall.command` | Lists the mod, SMAPI, its launcher and its logs; afterwards the game's `Contents/MacOS` has no SMAPI files or `Mods`, and Steam's Play starts the unmodded game with no Terminal window |
 | T1 | SMAPI console on launch | `[Junimotone] Auto-fishing ready ... F8 toggles`, `Combat assist ready ... F9 toggles` and `Settings menu: F7`, no red errors |
-| M1 | Title screen: press F7 | The title buttons slide away and the menu opens with five tabs: Fishing, Combat, Mining, Farming, Controls (no People tab here, and a sixth, Test save, only with the add-on); Back, Esc or controller B closes it |
-| M2 | In game: press F7, change things on each tab, close, reopen | Looks like the Options tab; changes stick and are in `config.json` |
-| M3 | Controls tab: Set, press a key | The new key works; Esc cancels; a key already used by the mod says it's in use |
-| M4 | Menu with a controller | D-pad moves between rows, left/right changes values, LB/RB switches tabs |
-| S0 | Without the add-on: F7 on the title screen and in a farm | No Test save tab anywhere; everything else as usual |
+| M1 | Title screen: press F7 | The title buttons slide away and the menu opens on the Overview, clear of the Back button. On the left: Overview, Fishing, Combat, Mining, Farming, Festivals, Home in time, Controls (no Find items or People here, and Test save only with the add-on); Back, Esc or controller B closes it |
+| M2 | In game: press F7, click through the pages, change things, close, reopen | Everything is readable at your screen's size and UI scale, nothing overlaps, and the panel on the right (or a pop-up on a small screen) says what you're pointing at; changes stick and are in `config.json` |
+| M3 | Controls: click a key, then press another | The new key works; Esc or a click leaves it as it was; a key the mod already uses is refused, with what it's for |
+| M4 | Menu with a controller | Up and down go from line to line, left/right change values, A presses, LB/RB turn the pages, and the page scrolls along |
+| S0 | Without the add-on: F7 on the title screen and in a farm | No Test save page anywhere; everything else as usual |
 | S1 | With the add-on: Title > F7 > Test save > Create test save | New farm starts; next you're at the test pond with the gear in your inventory |
-| S2 | Fishing tests tab: Fish = Legend, cast | A Legend bites within about a second, with a treasure chest |
-| S3 | Walk away from the test pond, or Combat tests tab: Go to the meadow | 3 Green Slimes appear around you within a second; more come about 2 seconds after the last one dies; they vanish when you walk back to the pond; you can't die with "You can't die" on |
-| S4 | Load a normal farm, F7 > Test save tab | Only a note saying the tools work in a test save |
-| S5 | Combat tests tab: pick another monster and number, Spawn around me | They appear around you, wherever you are in this save |
+| S2 | Fishing tests page: Fish = Legend, cast | A Legend bites within about a second, with a treasure chest |
+| S3 | Walk away from the test pond, or Combat tests page: Go to the meadow | 3 Green Slimes appear around you within a second; more come about 2 seconds after the last one dies; they vanish when you walk back to the pond; you can't die with "You can't die" on |
+| S4 | Load a normal farm, F7 > Test save page | Only a note saying the tools work in a test save |
+| S5 | Combat tests page: pick another monster and number, Spawn around me | They appear around you, wherever you are in this save |
 | R1 | Catch an easy fish (e.g. Sunfish, Carp) | Bar follows the fish, "PERFECT!" appears |
 | R2 | Press F8 during a catch, then hold/release yourself | "Auto-fishing off", you control the bar |
 | R3 | Mid-difficulty fish (e.g. Catfish, Tuna) | Mostly Perfect |
@@ -2107,7 +2148,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | D1 | Test save: Combat tests > Mining kit, Mine floor 1, Go to the mines, then F5 | "Mine descent started" in the corner; it walks to rocks, breaks them and takes the ladder, floor after floor |
 | D2 | Hold a movement key during a descent, then let go | You walk where you like; about a second after you let go it carries on |
 | D3 | Press F5 again, or Esc, or open the inventory | "Mine descent stopped" |
-| D4 | Mining tab: Stop at floor = a few floors down | It stops there with "Mine descent done: floor N" |
+| D4 | Mining page: Stop at floor = a few floors down | It stops there with "Mine descent done: floor N" |
 | D5 | Let monsters hurt you (test save: turn "You can't die" off, or watch the health bar) | It eats a Field Snack when health is under half; with a monster on it, it fights first unless health is really low |
 | D6 | Empty the backpack of food and get hurt, or set "Leave by" to an hour that has passed | "Leaving the mine: ..." and it walks to the ladder up and out |
 | D7 | Mine floor 121 or deeper (Skull Cavern), F5 | It jumps down holes as well as ladders; the message after a fall is clicked away |
@@ -2115,7 +2156,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | D9 | A floor that says every monster must be defeated, with a rock crab among them | It walks to the crab, hits it with the pickaxe, then fights it with the weapon; the ladder appears when the last one dies |
 | D10 | A floor with barrels or crates, weapon in the backpack | It breaks them with the weapon (usually one swing), not the pickaxe |
 | D11 | Put the pickaxe, the weapon and the food on three different rows of the backpack, then F5 | A tip in the corner says one row is quicker. The toolbar turns when it goes from a rock to a monster or a meal and back, and at no other time; it never flips back and forth with nothing swung |
-| D12 | Mining tab: On each floor = Clear it out first, then F5 on a floor with ore | "Mine descent started, clearing each floor". It breaks every ore, gem and geode node and every barrel it can reach, picks up what they drop, and only then takes the ladder; plain rocks are left unless they're in the way |
+| D12 | Mining page: On each floor = Clear it first, then F5 on a floor with ore | "Mine descent started, clearing each floor". It breaks every ore, gem and geode node and every barrel it can reach, picks up what they drop, and only then takes the ladder; plain rocks are left unless they're in the way |
 | D13 | The same in the Skull Cavern, on a floor with a hole in sight | It clears the floor first and jumps afterwards |
 | D14 | F5 on floor 9 of a save that hasn't opened floor 10's chest | It goes down to 10, walks to the chest, opens it, clicks away the item you're shown and goes on down; the closing message says "1 chest opened" |
 | D15 | F5 on a floor with a cart of coal (12, 18, 28 and 38 have one) | It walks to the cart, empties it, picks up the coal and goes on |
@@ -2151,7 +2192,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | G14d | F10 in bed in the morning | It gets up and goes to work; the game doesn't ask about going to sleep |
 | G14e | F7 > Farming > The whole farm switched off, F10 in the barn | Only the barn is done |
 | G15 | Co-op as a farmhand, on the host's farm | G1 and G4 behave the same; the host sees the crops and the cleared ground |
-| P1 | In game: press F6 | The menu opens on the People tab: other players first, then villagers with their place; unmet ones are "???" |
+| P1 | In game: press F6 | The menu opens on the People page: other players first, then villagers with their place; unmet ones are "???" |
 | P2 | Single-player or host: find someone the list says is in town | They're there |
 | P3 | Co-op as a farmhand: open the list | A note at the top says the rest is by schedule; people in your own area have no "By schedule" line; pick one that has and go and look |
 | P4 | People list: click Go on someone in town, from the farm | The list closes; a line at the top says who and where; the farmer walks off the farm, through the bus stop and into town, and stops beside them, facing them, with "You've reached ..." |
@@ -2161,7 +2202,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | P8 | During a walk: hold a movement key, then let go; then press Esc | You walk where you like; a second after you let go it carries on; Esc ends it with "Walking stopped" |
 | P9 | Go on Sandy (in the desert) | "Can't walk to Sandy: there's no way on foot ..." and the farmer doesn't move |
 | P10 | Co-op: Go on the other player | It walks to them, wherever they are that can be walked to |
-| L1 | F7 > Items, with a quest in the journal that wants an item | The quest is listed with the item, how many you have, and the best place to get it |
+| L1 | F7 > Find items, with a quest in the journal that wants an item | The quest is listed with the item, how many you have, and the best place to get it |
 | L2 | Put a few of that item in a chest on the farm, stand in town, and click **Get it** on its line | The farmer walks home, takes just what's missing out of the chest, and brings it to whoever wants it; the item is in your hand when it stops |
 | L3 | Type "parsnip s" in the box on a weekday morning, set How many to 5, click **Get it** on Parsnip Seeds | It asks before buying, with the shop and the price; on yes it walks to Pierre's and buys exactly that many; on no nothing happens |
 | L4 | Look up a fish that's biting now, with a rod in the backpack | It walks to the water, casts and fishes until it has one, then stops |

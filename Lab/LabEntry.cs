@@ -115,7 +115,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsWatch || IsFishing || IsFarming || IsWalk || IsItem || IsFestival || IsHome)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsMenu || IsWatch || IsFishing || IsFarming || IsWalk || IsItem || IsFestival || IsHome)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -149,7 +149,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsItem && !IsFestival && !IsHome))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsMenu && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsItem && !IsFestival && !IsHome))
             KeepClear();
 
         switch (phase)
@@ -157,7 +157,11 @@ internal sealed partial class LabEntry : Mod
             case Phase.Title:
                 if (Game1.activeClickableMenu is TitleMenu title && Game1.ticks > 240 && !Game1.fadeToBlack)
                 {
-                    title.skipToTitleButtons();
+                    // (Not in the middle of a title case: it also puts a controller back on the first thing there is.)
+                    if (menuTitleAt >= plan.Title.Count || scenarioStart == 0)
+                        title.skipToTitleButtons();
+                    if (StepTitleMenu())
+                        break;
                     if (plan.Join.Length > 0)
                     {
                         BeginJoin();
@@ -357,6 +361,11 @@ internal sealed partial class LabEntry : Mod
             BeginShot();
             return;
         }
+        if (IsMenu)
+        {
+            BeginMenu(scenario.Steps);
+            return;
+        }
         if (IsFishing)
         {
             BeginFishing();
@@ -492,6 +501,11 @@ internal sealed partial class LabEntry : Mod
         if (IsShot)
         {
             RunShot();
+            return;
+        }
+        if (IsMenu)
+        {
+            RunMenu();
             return;
         }
         if (IsFishing)

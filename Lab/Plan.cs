@@ -39,6 +39,9 @@ internal sealed class Plan
     public Dictionary<string, string> Config { get; set; } = new();
 
     public List<Scenario> Scenarios { get; set; } = new();
+
+    /// <summary>Menu cases to run on the title screen, before the test save is made.</summary>
+    public List<Scenario> Title { get; set; } = new();
 }
 
 internal sealed class Scenario
@@ -398,6 +401,9 @@ internal sealed class Scenario
 
     /// <summary>People: the times of day at which the mod's guesses are compared with where everyone really is.</summary>
     public List<int> Times { get; set; } = new();
+
+    /// <summary>Menu: what to do with the mod's menu and what to expect of it, "what:arg" one after the other (see LabEntry.MakeMenuStep).</summary>
+    public List<string> Steps { get; set; } = new();
 
     /// <summary>Shot: the menu tab to show, how many rows to scroll down, and the name of the picture.</summary>
     public string Tab { get; set; } = "";

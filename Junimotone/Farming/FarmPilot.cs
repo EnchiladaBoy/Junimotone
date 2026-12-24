@@ -520,13 +520,13 @@ internal sealed partial class FarmPilot
             }
             int left = held.Values.Sum();
             if (left > 0 && run.SeedsWantField is not null)
-                t.Notes.Add("seeds left over: mark a field (Farming tab) to have new ground dug for them");
+                t.Notes.Add("seeds left over: mark a field (Farming page) to have new ground dug for them");
             else if (left > 0)
                 t.Notes.Add(left == 1 ? "1 seed left over: no more ground for it in the fields" : $"{left} seeds left over: no more ground for them in the fields");
         }
 
         if (run.ThingsWantField.Length > 0)
-            t.Notes.Add($"mark a field (Farming tab) to have the {run.ThingsWantField} you carry put down");
+            t.Notes.Add($"mark a field (Farming page) to have the {run.ThingsWantField} you carry put down");
 
         t.Ended = summary;
         Say(summary);
@@ -543,7 +543,7 @@ internal sealed partial class FarmPilot
     private string Key()
     {
         var keys = getConfig().FarmKey;
-        return keys.IsBound ? keys.ToString() : "The Farming tab";
+        return keys.IsBound ? keys.ToString() : "The Farming page";
     }
 
     /*********

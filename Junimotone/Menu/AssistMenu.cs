@@ -1,56 +1,76 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Junimotone.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using StardewModdingAPI;
 using StardewValley;
-using StardewValley.BellsAndWhistles;
 using StardewValley.Menus;
 
 namespace Junimotone.Menu;
 
 /// <summary>
-/// The mod's settings menu. Built like the game's own menu (<see cref="GameMenu"/> frame and tabs,
-/// <see cref="OptionsPage"/> list, scrolling and controller navigation), from the game's own sprites and
-/// option rows, so it looks and behaves like part of the game.
+/// The mod's menu: the pages by name on the left, the page's rows in the middle, and on the right what the
+/// row that's pointed at does. It takes the room the screen has. On a small one the panel on the right goes
+/// (a row's description then pops up beside the pointer), and on a very small one the names on the left too,
+/// leaving their pictures. Works with a mouse, the keyboard and a controller.
 /// </summary>
 internal sealed class AssistMenu : IClickableMenu
 {
     /*********
-    ** Layout (same numbers as GameMenu and OptionsPage)
+    ** Layout
     *********/
-    private const int MenuWidth = 800 + 40 * 2;
-    private const int MenuHeight = 600 + 40 * 2;
-    private const int VisibleSlots = 7;
-    private const int TabIdBase = 12340;
-    private const int CloseButtonId = 12360;
-    private const string Title = "Junimotone";
+    private const int MostWidth = 1240;
+    private const int MostHeight = 840;
+    private const int Frame = 28;
+    private const int Gap = 16;
+    private const int SideWidth = 232;
+    private const int SideWidthSmall = 60;
+    private const int AboutWidth = 340;
+    private const int AboutPad = 22;
+    private const int TitleHeight = 64;
+    private const int ScrollWidth = 24;
 
-    /*********
-    ** Fields (public lists and components are found by populateClickableComponentList for controller navigation)
-    *********/
-    public readonly List<ClickableComponent> tabs = new();
-    public readonly List<ClickableComponent> optionSlots = new();
-    public ClickableTextureComponent upArrow = null!;
-    public ClickableTextureComponent downArrow = null!;
-    public ClickableTextureComponent scrollBar = null!;
+    /// <summary>The name the menu gives the one spot a controller is on.</summary>
+    private const int SpotId = 12340;
+
+    /// <summary>How long the pointer rests on a row before its description pops up, where there's no panel for it (milliseconds).</summary>
+    private const int PopUpAfter = 500;
+
+    private const int PopUpPad = 20;
+
+    /// <summary>What a controller is on. (Public: the game looks for a menu's parts among its public fields.)</summary>
+    public readonly ClickableComponent spot = new(Rectangle.Empty, "spot") { myID = SpotId, fullyImmutable = true };
+
+    private enum Zone
+    {
+        Tabs,
+        Rows,
+        Close,
+    }
 
     private readonly bool titleMode;
     private readonly IReadOnlyList<PageInfo> pages;
-    private readonly List<OptionsElement> rows = new();
-    private readonly Dictionary<OptionsElement, string> tooltips = new();
-    private Rectangle scrollBarRunner;
-    private int currentTab;
-    private int currentItemIndex;
-    private int rowHeld = -1;
-    private bool scrolling;
-    private string hoverText = "";
-    private int hoveredRow = -1;
-    private int hoverMs;
-    private int sinceRefreshMs;
+    private readonly List<MenuRow> rows = new();
+    private readonly RowWindow list = new(), side = new();
+    private readonly int[] scrolledTo;
+    private readonly List<Rectangle> places = new();
+    private readonly List<(int Tab, Rectangle At)> tabs = new();
 
-    /// <summary>The settings menu that's open on this screen, if any (in game or on the title screen).</summary>
+    private Rectangle sideBar, body, about, track;
+    private bool sideNames;
+    private int currentTab;
+
+    private MenuRow? held;
+    private bool scrolling;
+    private int hovered = -1, hoveredTab = -1, hoverMs, sinceRefreshMs;
+
+    private Zone zone = Zone.Rows;
+    private int focusRow, focusSpot, snappedAt = -100;
+
+    /// <summary>The menu that's open on this screen, if any (in game or on the title screen).</summary>
     public static AssistMenu? Current
     {
         get
@@ -64,12 +84,13 @@ internal sealed class AssistMenu : IClickableMenu
     }
 
     /// <param name="titleMode">Opened from the title screen (no save loaded).</param>
-    /// <param name="startTab">Index of the tab to show first.</param>
+    /// <param name="startTab">Index of the page to show first.</param>
     public AssistMenu(bool titleMode, int startTab = 0)
-        : base(Game1.uiViewport.Width / 2 - MenuWidth / 2, Game1.uiViewport.Height / 2 - MenuHeight / 2, MenuWidth, MenuHeight, showUpperRightCloseButton: !titleMode)
+        : base(0, 0, MostWidth, MostHeight, showUpperRightCloseButton: !titleMode)
     {
         this.titleMode = titleMode;
         pages = Pages.ForContext(titleMode);
+        scrolledTo = new int[pages.Count];
         currentTab = Math.Clamp(startTab, 0, pages.Count - 1);
         Layout();
         BuildRows();
@@ -77,30 +98,44 @@ internal sealed class AssistMenu : IClickableMenu
             snapToDefaultClickableComponent();
     }
 
-    /// <summary>The current tab's rows, top to bottom.</summary>
-    internal IReadOnlyList<OptionsElement> Rows => rows;
+    /// <summary>The current page's rows, top to bottom.</summary>
+    internal IReadOnlyList<MenuRow> Rows => rows;
 
     /// <summary>Where a row is on screen right now, or null if it's scrolled out of view.</summary>
-    internal Rectangle? SlotOf(OptionsElement row)
+    internal Rectangle? SlotOf(MenuRow row)
     {
-        int slot = rows.IndexOf(row) - currentItemIndex;
-        return slot >= 0 && slot < optionSlots.Count ? optionSlots[slot].bounds : null;
+        int index = rows.IndexOf(row);
+        return index >= 0 && list.Shows(index) ? places[index - list.Top] : null;
     }
 
     /// <summary>Whether a key-binding row is waiting for a button.</summary>
     public bool IsListening => Listening() is not null;
 
-    /// <summary>The current tab's index.</summary>
-    public int CurrentTab => currentTab;
-
     /// <summary>Shown on the title screen (which has its own Back button, so there's no close button).</summary>
     public bool IsTitleMode => titleMode;
+
+    /// <summary>The internal name of the page that's showing.</summary>
+    public string CurrentTabName => pages[currentTab].Name;
 
     /// <summary>Give a SMAPI button press to a key-binding row that's waiting for one. Returns true if it was used.</summary>
     public bool TryReceiveBinding(SButton button) => Listening()?.ReceiveButton(button) ?? false;
 
-    /// <summary>Rebuild the current tab's rows (after something they depend on changed).</summary>
+    /// <summary>Make the current page's rows again (after something they depend on changed).</summary>
     public void Refresh() => BuildRows();
+
+    /// <summary>Show a page by its internal name. Returns false if this menu doesn't have it.</summary>
+    public bool ShowTab(string name)
+    {
+        for (int i = 0; i < pages.Count; i++)
+        {
+            if (pages[i].Name == name)
+            {
+                ChangeTab(i);
+                return true;
+            }
+        }
+        return false;
+    }
 
     /// <summary>Close the menu, wherever it's shown.</summary>
     /// <param name="playSound">Play the close sound (the title screen's Back always plays its own).</param>
@@ -123,77 +158,94 @@ internal sealed class AssistMenu : IClickableMenu
     *********/
     private void Layout()
     {
+        int screenWidth = Game1.uiViewport.Width, screenHeight = Game1.uiViewport.Height;
+        int margin = screenWidth >= 1000 ? 32 : 12;
+        width = Math.Min(MostWidth, screenWidth - margin * 2);
+        height = Math.Min(MostHeight, screenHeight - (screenHeight >= 640 ? 48 : 24));
+        xPositionOnScreen = (screenWidth - width) / 2;
+        yPositionOnScreen = (screenHeight - height) / 2;
+        if (titleMode && xPositionOnScreen + width > screenWidth - 260)
+        {
+            // Clear of the title screen's Back button, in the bottom right corner.
+            yPositionOnScreen = 12;
+            height = Math.Min(height, screenHeight - 124 - yPositionOnScreen);
+        }
+
+        bool roomy = width >= 1080;
+        sideNames = width >= 780;
+        Rectangle inside = new(xPositionOnScreen + Frame, yPositionOnScreen + Frame, width - Frame * 2, height - Frame * 2);
+        sideBar = new Rectangle(inside.X, inside.Y, sideNames ? SideWidth : SideWidthSmall, inside.Height);
+        about = roomy ? new Rectangle(inside.Right - AboutWidth, inside.Y, AboutWidth, inside.Height) : Rectangle.Empty;
+        int left = sideBar.Right + Gap, right = (roomy ? about.X - Gap : inside.Right) - ScrollWidth - 8;
+        body = new Rectangle(left, inside.Y + TitleHeight, right - left, inside.Height - TitleHeight);
+        track = new Rectangle(right + 8, body.Y, ScrollWidth, body.Height);
+
+        if (!titleMode)
+            initializeUpperRightCloseButton();
+        LayoutTabs();
+        allClickableComponents = new List<ClickableComponent> { spot };
+    }
+
+    /// <summary>Room between one group of pages and the next.</summary>
+    private int TabGap(int tab) => tab > 0 && pages[tab].Group != pages[tab - 1].Group ? 12 : 0;
+
+    private int SideHead => sideNames && sideBar.Height >= 480 ? TitleHeight : 0;
+
+    private void LayoutTabs()
+    {
+        // As tall as there's room for, within reason; and if even the lowest don't all fit, the list scrolls.
+        int room = sideBar.Height - SideHead, gaps = Enumerable.Range(0, pages.Count).Sum(TabGap);
+        int tall = Math.Clamp((room - gaps) / pages.Count, 38, 50);
+        side.Set(Enumerable.Range(0, pages.Count).Select(i => tall + TabGap(i)), room);
+        PlaceTabs(tall);
+    }
+
+    private void PlaceTabs(int tall)
+    {
         tabs.Clear();
-        for (int i = 0; i < pages.Count; i++)
+        int y = sideBar.Y + SideHead;
+        for (int i = side.Top; i < side.Top + side.Shown; i++)
         {
-            tabs.Add(new ClickableComponent(new Rectangle(xPositionOnScreen + 64 * (i + 1), yPositionOnScreen + tabYPositionRelativeToMenuY + 64, 64, 64), pages[i].Name, pages[i].Label)
-            {
-                myID = TabIdBase + i,
-                downNeighborID = 0,
-                leftNeighborID = i > 0 ? TabIdBase + i - 1 : -1,
-                rightNeighborID = i < pages.Count - 1 ? TabIdBase + i + 1 : (titleMode ? -1 : CloseButtonId),
-                tryDefaultIfNoDownNeighborExists = true,
-                fullyImmutable = true,
-            });
+            y += i > side.Top ? TabGap(i) : 0;
+            tabs.Add((i, new Rectangle(sideBar.X, y, sideBar.Width, tall)));
+            y += tall;
         }
-
-        upArrow = new ClickableTextureComponent(new Rectangle(xPositionOnScreen + width + 16, yPositionOnScreen + 64, 44, 48), Game1.mouseCursors, new Rectangle(421, 459, 11, 12), 4f);
-        downArrow = new ClickableTextureComponent(new Rectangle(xPositionOnScreen + width + 16, yPositionOnScreen + height - 64, 44, 48), Game1.mouseCursors, new Rectangle(421, 472, 11, 12), 4f);
-        scrollBar = new ClickableTextureComponent(new Rectangle(upArrow.bounds.X + 12, upArrow.bounds.Y + upArrow.bounds.Height + 4, 24, 40), Game1.mouseCursors, new Rectangle(435, 463, 6, 10), 4f);
-        scrollBarRunner = new Rectangle(scrollBar.bounds.X, upArrow.bounds.Y + upArrow.bounds.Height + 4, scrollBar.bounds.Width, height - 128 - upArrow.bounds.Height - 8);
-
-        optionSlots.Clear();
-        int slotHeight = (height - 128) / VisibleSlots;
-        for (int i = 0; i < VisibleSlots; i++)
-        {
-            optionSlots.Add(new ClickableComponent(new Rectangle(xPositionOnScreen + 16, yPositionOnScreen + 80 + 4 + i * slotHeight + 16, width - 32, slotHeight + 4), i.ToString())
-            {
-                myID = i,
-                downNeighborID = i < VisibleSlots - 1 ? i + 1 : -7777,
-                upNeighborID = i > 0 ? i - 1 : -7777,
-                fullyImmutable = true,
-            });
-        }
-
-        if (upperRightCloseButton is not null)
-        {
-            upperRightCloseButton.myID = CloseButtonId;
-            upperRightCloseButton.leftNeighborID = TabIdBase + pages.Count - 1;
-            upperRightCloseButton.downNeighborID = 0;
-        }
-        populateClickableComponentList();
     }
 
     private void BuildRows()
     {
-        foreach (OptionsElement row in rows)
-            (row as KeybindRow)?.Cancel();
+        Listening()?.Cancel();
+        held = null;
         rows.Clear();
-        tooltips.Clear();
-        var builder = new PageBuilder(rows, tooltips, optionSlots[0].bounds.Width, this);
+        var builder = new PageBuilder(rows, body.Width, this, pages[currentTab].Label);
         pages[currentTab].Build(builder);
-        currentItemIndex = Math.Clamp(currentItemIndex, 0, Math.Max(0, rows.Count - VisibleSlots));
-        SetScrollBarToCurrentIndex();
+        list.Set(rows.Select(row => row.Height), body.Height);
+        Place();
+    }
+
+    /// <summary>Work out where the rows that are showing go.</summary>
+    private void Place()
+    {
+        scrolledTo[currentTab] = list.Top;
+        places.Clear();
+        int y = body.Y;
+        for (int i = list.Top; i < list.Top + list.Shown; i++)
+        {
+            places.Add(new Rectangle(body.X, y, body.Width, rows[i].Height));
+            y += rows[i].Height;
+        }
     }
 
     public override void gameWindowSizeChanged(Rectangle oldBounds, Rectangle newBounds)
     {
-        base.gameWindowSizeChanged(oldBounds, newBounds);
-        xPositionOnScreen = Game1.uiViewport.Width / 2 - MenuWidth / 2;
-        yPositionOnScreen = Game1.uiViewport.Height / 2 - MenuHeight / 2;
-        if (!titleMode)
-            initializeUpperRightCloseButton();
-        int index = currentItemIndex;
         Layout();
         BuildRows();
-        currentItemIndex = Math.Clamp(index, 0, Math.Max(0, rows.Count - VisibleSlots));
-        SetScrollBarToCurrentIndex();
         if (Game1.options.SnappyMenus)
-            snapToDefaultClickableComponent();
+            snapCursorToCurrentSnappedComponent();
     }
 
     /*********
-    ** Tabs and scrolling
+    ** Pages and scrolling
     *********/
     private void ChangeTab(int tab, bool playSound = true)
     {
@@ -201,23 +253,28 @@ internal sealed class AssistMenu : IClickableMenu
         if (tab == currentTab)
             return;
         currentTab = tab;
-        currentItemIndex = 0;
         ItemsPage.Leave();
+        // (Where the page was scrolled to when it was last left.)
+        int top = scrolledTo[tab];
         BuildRows();
+        list.MoveTo(top);
+        Place();
+        hovered = -1;
+        if (side.Reveal(tab))
+            PlaceTabs(tabs[0].At.Height);
         if (playSound)
             Game1.playSound("smallSelect");
         if (Game1.options.SnappyMenus)
         {
-            currentlySnappedComponent = getComponentWithID(TabIdBase + currentTab);
+            if (zone != Zone.Tabs)
+                FocusFirstRow();
             snapCursorToCurrentSnappedComponent();
         }
     }
 
-    private bool DropDownOpen() => rowHeld >= 0 && rowHeld + currentItemIndex < rows.Count && rows[rowHeld + currentItemIndex] is DropDownRow;
-
     private KeybindRow? Listening()
     {
-        foreach (OptionsElement row in rows)
+        foreach (MenuRow row in rows)
         {
             if (row is KeybindRow { Listening: true } keybind)
                 return keybind;
@@ -225,132 +282,115 @@ internal sealed class AssistMenu : IClickableMenu
         return null;
     }
 
-    private void Scroll(int delta)
+    private bool ScrollTo(int top)
     {
-        int max = Math.Max(0, rows.Count - VisibleSlots);
-        int next = Math.Clamp(currentItemIndex + delta, 0, max);
-        if (next == currentItemIndex)
-            return;
-        currentItemIndex = next;
-        SetScrollBarToCurrentIndex();
+        if (!list.MoveTo(top))
+            return false;
+        Place();
+        return true;
     }
 
-    private void SetScrollBarToCurrentIndex()
+    /// <summary>The scroll bar's handle.</summary>
+    private Rectangle Thumb => new(track.X, track.Y + (int)((track.Height - 40) * list.Share), ScrollWidth, 40);
+
+    private void DragTo(int y)
     {
-        if (rows.Count <= 0)
+        if (!list.MoveToShare((float)(y - track.Y - 20) / Math.Max(1, track.Height - 40)))
             return;
-        scrollBar.bounds.Y = scrollBarRunner.Height / Math.Max(1, rows.Count - VisibleSlots + 1) * currentItemIndex + upArrow.bounds.Bottom + 4;
-        if (scrollBar.bounds.Y > downArrow.bounds.Y - scrollBar.bounds.Height - 4)
-            scrollBar.bounds.Y = downArrow.bounds.Y - scrollBar.bounds.Height - 4;
+        Place();
+        Game1.playSound("shiny4");
     }
+
+    /// <summary>The row at a point of the screen, or -1.</summary>
+    private int RowAt(int x, int y)
+    {
+        for (int i = 0; i < places.Count; i++)
+        {
+            if (places[i].Contains(x, y))
+                return list.Top + i;
+        }
+        return -1;
+    }
+
+    private Point Within(int row, int x, int y) => new(x - places[row - list.Top].X, y - places[row - list.Top].Y);
 
     /*********
     ** Input
     *********/
-    public override bool readyToClose() => Listening() is null && !DropDownOpen();
+    public override bool readyToClose() => Listening() is null;
 
     public override void receiveLeftClick(int x, int y, bool playSound = true)
     {
         if (Listening() is not null)
             return;
-
-        if (upperRightCloseButton is not null && upperRightCloseButton.containsPoint(x, y) && readyToClose())
+        if (upperRightCloseButton is not null && upperRightCloseButton.containsPoint(x, y))
         {
             exitThisMenu();
             return;
-        }
-
-        for (int i = 0; i < tabs.Count; i++)
-        {
-            if (tabs[i].containsPoint(x, y))
-            {
-                ChangeTab(i);
-                return;
-            }
         }
         // (A click anywhere but on the search box lets go of the keyboard.)
         if (ItemsPage.Typing)
             ItemsPage.For(this).Box.Selected = false;
 
-        if (downArrow.containsPoint(x, y) && currentItemIndex < Math.Max(0, rows.Count - VisibleSlots))
+        foreach ((int tab, Rectangle at) in tabs)
         {
-            Scroll(1);
-            Game1.playSound("shwip");
-        }
-        else if (upArrow.containsPoint(x, y) && currentItemIndex > 0)
-        {
-            Scroll(-1);
-            Game1.playSound("shwip");
-        }
-        else if (scrollBar.containsPoint(x, y))
-            scrolling = true;
-        else if (!downArrow.containsPoint(x, y) && x > xPositionOnScreen + width && x < xPositionOnScreen + width + 128 && y > yPositionOnScreen && y < yPositionOnScreen + height)
-        {
-            scrolling = true;
-            leftClickHeld(x, y);
-            releaseLeftClick(x, y);
-        }
-
-        for (int i = 0; i < optionSlots.Count; i++)
-        {
-            int index = currentItemIndex + i;
-            if (optionSlots[i].bounds.Contains(x, y) && index < rows.Count && rows[index].bounds.Contains(x - optionSlots[i].bounds.X, y - optionSlots[i].bounds.Y))
+            if (at.Contains(x, y))
             {
-                rows[index].receiveLeftClick(x - optionSlots[i].bounds.X, y - optionSlots[i].bounds.Y);
-                rowHeld = i;
-                break;
+                zone = Zone.Tabs;
+                ChangeTab(tab);
+                return;
             }
         }
+        if (!list.Fits && track.Contains(x, y))
+        {
+            scrolling = true;
+            if (!Thumb.Contains(x, y))
+                DragTo(y);
+            return;
+        }
+        int index = RowAt(x, y);
+        if (index < 0)
+            return;
+        MenuRow row = rows[index];
+        held = row;
+        row.Click(Within(index, x, y), OnSpot(x, y));
     }
 
     public override void leftClickHeld(int x, int y)
     {
-        if (Listening() is not null)
-            return;
-        base.leftClickHeld(x, y);
         if (scrolling)
-        {
-            int oldY = scrollBar.bounds.Y;
-            scrollBar.bounds.Y = Math.Min(yPositionOnScreen + height - 64 - 12 - scrollBar.bounds.Height, Math.Max(y, yPositionOnScreen + upArrow.bounds.Height + 20));
-            float share = (float)(y - scrollBarRunner.Y) / scrollBarRunner.Height;
-            currentItemIndex = Math.Min(rows.Count - VisibleSlots, Math.Max(0, (int)(rows.Count * share)));
-            currentItemIndex = Math.Max(0, currentItemIndex);
-            SetScrollBarToCurrentIndex();
-            if (oldY != scrollBar.bounds.Y)
-                Game1.playSound("shiny4");
-        }
-        else if (rowHeld != -1 && rowHeld + currentItemIndex < rows.Count)
-            rows[currentItemIndex + rowHeld].leftClickHeld(x - optionSlots[rowHeld].bounds.X, y - optionSlots[rowHeld].bounds.Y);
+            DragTo(y);
+        else if (held is not null && SlotOf(held) is Rectangle at)
+            held.Hold(new Point(x - at.X, y - at.Y));
     }
 
     public override void releaseLeftClick(int x, int y)
     {
-        if (Listening() is not null)
-            return;
-        base.releaseLeftClick(x, y);
-        if (rowHeld != -1 && rowHeld + currentItemIndex < rows.Count)
-            rows[currentItemIndex + rowHeld].leftClickReleased(x - optionSlots[rowHeld].bounds.X, y - optionSlots[rowHeld].bounds.Y);
-        rowHeld = -1;
+        held = null;
         scrolling = false;
     }
 
     public override void receiveScrollWheelAction(int direction)
     {
-        if (Listening() is not null || DropDownOpen())
+        if (Listening() is not null)
             return;
-        base.receiveScrollWheelAction(direction);
-        if (direction > 0 && currentItemIndex > 0)
+        int by = direction > 0 ? -1 : 1;
+        if (sideBar.Contains(Look.Pointer) && !side.Fits)
         {
-            Scroll(-1);
-            Game1.playSound("shiny4");
+            if (side.MoveTo(side.Top + by))
+                PlaceTabs(tabs[0].At.Height);
+            return;
         }
-        else if (direction < 0 && currentItemIndex < Math.Max(0, rows.Count - VisibleSlots))
+        if (!ScrollTo(list.Top + by))
+            return;
+        Game1.playSound("shiny4");
+        if (Game1.options.SnappyMenus && zone == Zone.Rows)
         {
-            Scroll(1);
-            Game1.playSound("shiny4");
-        }
-        if (Game1.options.SnappyMenus)
+            // (The controller's pointer stays on something that's showing.)
+            if (!list.Shows(focusRow))
+                FocusFirstRow();
             snapCursorToCurrentSnappedComponent();
+        }
     }
 
     public override void receiveKeyPress(Keys key)
@@ -364,17 +404,16 @@ internal sealed class AssistMenu : IClickableMenu
                 ItemsPage.For(this).Box.Selected = false;
             return;
         }
-
-        // Controller left/right (sent as movement keys) adjust the selected row, like the Options tab.
-        if ((rowHeld != -1 && rowHeld + currentItemIndex < rows.Count) || (Game1.options.snappyMenus && Game1.options.gamepadControls))
+        switch (key)
         {
-            if (currentlySnappedComponent is { myID: >= 0 and < VisibleSlots } && Game1.options.snappyMenus && Game1.options.gamepadControls && currentItemIndex + currentlySnappedComponent.myID < rows.Count)
-                rows[currentItemIndex + currentlySnappedComponent.myID].receiveKeyPress(key);
-            else if (rowHeld != -1 && rowHeld + currentItemIndex < rows.Count)
-                rows[currentItemIndex + rowHeld].receiveKeyPress(key);
+            case Keys.PageUp:
+                ScrollTo(list.Top - Math.Max(1, list.Shown - 1));
+                return;
+            case Keys.PageDown:
+                ScrollTo(list.Top + Math.Max(1, list.Shown - 1));
+                return;
         }
-
-        // The title screen handles its own back/menu keys; in game, Esc or the menu key closes this like any menu.
+        // The title screen handles its own back and menu keys; in game, Esc or the menu key closes this like any menu.
         if (titleMode && Game1.options.doesInputListContain(Game1.options.menuButton, key))
             return;
         base.receiveKeyPress(key);
@@ -395,89 +434,199 @@ internal sealed class AssistMenu : IClickableMenu
         }
     }
 
-    public override void applyMovementKey(int direction)
-    {
-        if (!DropDownOpen())
-            base.applyMovementKey(direction);
-    }
-
     /*********
     ** Controller navigation
     *********/
-    public override void snapToDefaultClickableComponent()
+    /// <summary>Up and down go from row to row (or page to page), left and right change a value or go to what's beside it.</summary>
+    public override void applyMovementKey(int direction)
     {
-        currentlySnappedComponent = getComponentWithID(rows.Count > 0 ? FirstInteractiveSlot() : TabIdBase + currentTab);
-        snapCursorToCurrentSnappedComponent();
-    }
-
-    public override void setCurrentlySnappedComponentTo(int id)
-    {
-        currentlySnappedComponent = getComponentWithID(id);
-        snapCursorToCurrentSnappedComponent();
-    }
-
-    protected override void customSnapBehavior(int direction, int oldRegion, int oldID)
-    {
-        base.customSnapBehavior(direction, oldRegion, oldID);
-        if (oldID == VisibleSlots - 1 && direction == 2 && currentItemIndex < Math.Max(0, rows.Count - VisibleSlots))
+        if (Listening() is not null)
+            return;
+        FocusOnPointer();
+        switch (zone)
         {
-            Scroll(1);
-            Game1.playSound("shiny4");
+            case Zone.Tabs:
+                if (direction is Game1.up or Game1.down)
+                {
+                    int tab = currentTab + (direction == Game1.up ? -1 : 1);
+                    if (tab >= 0 && tab < pages.Count)
+                        ChangeTab(tab);
+                }
+                else if (direction == Game1.right)
+                    FocusFirstRow();
+                break;
+
+            case Zone.Close:
+                if (direction == Game1.left || direction == Game1.down)
+                    FocusFirstRow();
+                break;
+
+            default:
+                MoveInRows(direction);
+                break;
         }
-        else if (oldID == 0 && direction == 0)
+        snapCursorToCurrentSnappedComponent();
+    }
+
+    private void MoveInRows(int direction)
+    {
+        if (focusRow < rows.Count && !list.Shows(focusRow))
         {
-            if (currentItemIndex > 0)
+            // Scrolled out of sight, to read what's above the first thing there is to press, or below the last: back to
+            // that, or further the same way.
+            bool above = focusRow < list.Top;
+            if (direction != (above ? Game1.down : Game1.up))
             {
-                Scroll(-1);
-                Game1.playSound("shiny4");
+                if (list.Reveal(focusRow))
+                    Place();
+            }
+            else if (!above && !ScrollTo(0) && upperRightCloseButton is not null)
+                zone = Zone.Close;
+            return;
+        }
+        if (direction is Game1.left or Game1.right)
+        {
+            int by = direction == Game1.left ? -1 : 1;
+            MenuRow? row = focusRow < rows.Count ? rows[focusRow] : null;
+            int spots = row?.Spots.Count ?? 0;
+            if (row is not null && row.Nudge(by))
+                return;
+            if (focusSpot + by >= 0 && focusSpot + by < spots)
+                focusSpot += by;
+            else if (by < 0)
+                zone = Zone.Tabs;
+            return;
+        }
+        int step = direction == Game1.up ? -1 : 1, next = focusRow + step;
+        // (Within a row of buttons that's more than one line deep, to the line above or below first.)
+        if (focusRow < rows.Count && NextLine(rows[focusRow].Spots, step) is int below)
+        {
+            focusSpot = below;
+            return;
+        }
+        while (next >= 0 && next < rows.Count && rows[next].Spots.Count == 0)
+            next += step;
+        if (next < 0)
+        {
+            // Nothing above to stand on: show what there is to read, and then on to the close button.
+            if (!ScrollTo(0) && upperRightCloseButton is not null)
+                zone = Zone.Close;
+        }
+        else if (next >= rows.Count)
+            ScrollTo(list.LastTop);
+        else
+            FocusRow(next, step);
+    }
+
+    /// <summary>The spot of a row on the line above or below the one the controller is on, or null.</summary>
+    private int? NextLine(IReadOnlyList<Rectangle> spots, int step)
+    {
+        if (focusSpot >= spots.Count)
+            return null;
+        Rectangle from = spots[focusSpot];
+        int? best = null;
+        for (int i = 0; i < spots.Count; i++)
+        {
+            if ((step > 0 ? spots[i].Y >= from.Bottom : spots[i].Bottom <= from.Y) && (best is not int b || Off(spots[i]) < Off(spots[b])))
+                best = i;
+        }
+        return best;
+
+        int Off(Rectangle to) => Math.Abs(to.Center.X - from.Center.X) + Math.Abs(to.Center.Y - from.Center.Y) * 4;
+    }
+
+    private void FocusRow(int row, int step = 0)
+    {
+        zone = Zone.Rows;
+        focusRow = row;
+        IReadOnlyList<Rectangle> spots = rows[row].Spots;
+        focusSpot = Math.Clamp(rows[row].FirstSpot, 0, Math.Max(0, spots.Count - 1));
+        // (Coming from below, to a block of buttons' last line.)
+        while (step < 0 && NextLine(spots, 1) is int lower)
+            focusSpot = lower;
+        // The headings just above come into view with it.
+        int first = row;
+        while (first > 0 && rows[first - 1].Spots.Count == 0)
+            first--;
+        bool moved = list.Reveal(first);
+        if (list.Reveal(row) || moved)
+            Place();
+    }
+
+    private void FocusFirstRow()
+    {
+        for (int i = list.Top; i < rows.Count; i++)
+        {
+            if (rows[i].Spots.Count > 0)
+            {
+                FocusRow(i);
                 return;
             }
-            currentlySnappedComponent = getComponentWithID(TabIdBase + currentTab);
-            snapCursorToCurrentSnappedComponent();
+        }
+        zone = Zone.Tabs;
+    }
+
+    /// <summary>Whether a click comes from a controller: that lands on the very spot the menu put the pointer on.</summary>
+    private bool OnSpot(int x, int y) => Game1.options.SnappyMenus && Math.Abs(spot.bounds.Center.X - x) <= 2 && Math.Abs(spot.bounds.Center.Y - y) <= 2;
+
+    /// <summary>The pointer may have been moved since: go on from what it's on now, if that's something else.</summary>
+    private void FocusOnPointer()
+    {
+        // (Where the menu has only just put it, it may not have got to yet.)
+        if (Game1.ticks - snappedAt < 6)
+            return;
+        Point at = Look.Pointer;
+        if (Target() is Rectangle target && target.Contains(at))
+            return;
+        if (sideBar.Contains(at))
+            zone = Zone.Tabs;
+        else if (RowAt(at.X, at.Y) is >= 0 and int row && rows[row].Spots.Count > 0)
+        {
+            zone = Zone.Rows;
+            if (row != focusRow)
+                focusSpot = rows[row].FirstSpot;
+            focusRow = row;
         }
     }
+
+    /// <summary>Where on screen the controller is.</summary>
+    private Rectangle? Target()
+    {
+        switch (zone)
+        {
+            case Zone.Close when upperRightCloseButton is not null:
+                return upperRightCloseButton.bounds;
+            case Zone.Rows when list.Shows(focusRow) && rows[focusRow].Spots is { Count: > 0 } spots:
+                Rectangle place = places[focusRow - list.Top], part = spots[Math.Clamp(focusSpot, 0, spots.Count - 1)];
+                part.Offset(place.X, place.Y);
+                return part;
+            case Zone.Tabs:
+                foreach ((int tab, Rectangle at) in tabs)
+                {
+                    if (tab == currentTab)
+                        return at;
+                }
+                break;
+        }
+        return null;
+    }
+
+    public override void snapToDefaultClickableComponent()
+    {
+        FocusFirstRow();
+        snapCursorToCurrentSnappedComponent();
+    }
+
+    public override void setCurrentlySnappedComponentTo(int id) => snapCursorToCurrentSnappedComponent();
 
     public override void snapCursorToCurrentSnappedComponent()
     {
-        ClickableComponent? snapped = currentlySnappedComponent;
-        if (snapped is { myID: >= 0 and < VisibleSlots } && snapped.myID + currentItemIndex < rows.Count)
-        {
-            OptionsElement row = rows[snapped.myID + currentItemIndex];
-            switch (row)
-            {
-                case DropDownRow dropDown:
-                    Game1.setMousePosition(snapped.bounds.Left + dropDown.bounds.Right - 32, snapped.bounds.Center.Y - 4);
-                    break;
-                case KeybindRow keybind:
-                    Game1.setMousePosition(snapped.bounds.Left + keybind.SetButtonBounds.Center.X, snapped.bounds.Top + keybind.SetButtonBounds.Center.Y);
-                    break;
-                case ItemRow item:
-                    Game1.setMousePosition(snapped.bounds.Left + item.GetBounds.Center.X, snapped.bounds.Top + item.GetBounds.Center.Y);
-                    break;
-                case SearchRow search:
-                    Game1.setMousePosition(snapped.bounds.Left + search.BoxBounds.X + 48, snapped.bounds.Top + search.BoxBounds.Center.Y);
-                    break;
-                case ButtonRow button:
-                    Game1.setMousePosition(snapped.bounds.Left + button.bounds.Center.X, snapped.bounds.Top + button.bounds.Center.Y);
-                    break;
-                default:
-                    Game1.setMousePosition(snapped.bounds.Left + 48, snapped.bounds.Center.Y - 12);
-                    break;
-            }
-        }
-        else if (snapped is not null)
-            base.snapCursorToCurrentSnappedComponent();
-    }
-
-    private int FirstInteractiveSlot()
-    {
-        for (int i = 0; i < VisibleSlots && currentItemIndex + i < rows.Count; i++)
-        {
-            OptionsElement row = rows[currentItemIndex + i];
-            if (row.whichOption != -1 && row is not NoteRow)
-                return i;
-        }
-        return 0;
+        if (Target() is not Rectangle target)
+            return;
+        spot.bounds = target;
+        snappedAt = Game1.ticks;
+        currentlySnappedComponent = spot;
+        Game1.setMousePosition(target.Center.X, target.Center.Y, ui_scale: true);
     }
 
     /*********
@@ -486,88 +635,45 @@ internal sealed class AssistMenu : IClickableMenu
     public override void performHoverAction(int x, int y)
     {
         base.performHoverAction(x, y);
-        hoverText = "";
         if (Listening() is not null)
             return;
-
-        foreach (ClickableComponent tab in tabs)
+        hoveredTab = -1;
+        foreach ((int tab, Rectangle at) in tabs)
         {
-            if (tab.containsPoint(x, y))
-            {
-                hoverText = tab.label;
-                break;
-            }
+            if (at.Contains(x, y))
+                hoveredTab = tab;
         }
-
-        int hovered = -1;
-        for (int i = 0; i < optionSlots.Count; i++)
+        int row = RowAt(x, y);
+        if (row != hovered)
         {
-            int index = currentItemIndex + i;
-            if (index >= rows.Count)
-                break;
-            if (rows[index].bounds.Contains(x - optionSlots[i].bounds.X, y - optionSlots[i].bounds.Y))
-                Game1.SetFreeCursorDrag();
-            if (optionSlots[i].containsPoint(x, y) && !DropDownOpen())
-                hovered = index;
-        }
-        if (scrollBarRunner.Contains(x, y))
-            Game1.SetFreeCursorDrag();
-
-        if (hovered != hoveredRow)
-        {
-            hoveredRow = hovered;
+            hovered = row;
             hoverMs = 0;
         }
-        if (hoverText.Length == 0 && hoveredRow >= 0 && hoverMs >= 500 && tooltips.TryGetValue(rows[hoveredRow], out string? tip))
-            hoverText = Game1.parseText(tip, Game1.smallFont, 600);
-
-        upArrow.tryHover(x, y);
-        downArrow.tryHover(x, y);
-        scrollBar.tryHover(x, y);
+        if (row >= 0 && rows[row].Spots.Count > 0)
+            Game1.SetFreeCursorDrag();
     }
 
     public override void update(GameTime time)
     {
         base.update(time);
-        if (hoveredRow >= 0)
+        if (hovered >= 0)
             hoverMs += time.ElapsedGameTime.Milliseconds;
+        if (held is not null || scrolling)
+            return;
 
-        if (pages[currentTab].Name == Pages.ItemsTab && rowHeld < 0 && !scrolling && ItemsPage.For(this).Update(time))
+        if (CurrentTabName == Pages.ItemsTab && ItemsPage.For(this).Update(time))
             BuildRows();
-
         // The list of where everyone is keeps itself up to date.
-        if (pages[currentTab].Name == Pages.PeopleTab && rowHeld < 0 && !scrolling)
+        if (CurrentTabName == Pages.PeopleTab && (sinceRefreshMs += time.ElapsedGameTime.Milliseconds) >= 1000)
         {
-            sinceRefreshMs += time.ElapsedGameTime.Milliseconds;
-            if (sinceRefreshMs >= 1000)
-            {
-                sinceRefreshMs = 0;
-                BuildRows();
-            }
+            sinceRefreshMs = 0;
+            BuildRows();
         }
     }
-
-    /// <summary>Show a tab by its internal name. Returns false if this menu doesn't have it.</summary>
-    public bool ShowTab(string name)
-    {
-        for (int i = 0; i < pages.Count; i++)
-        {
-            if (pages[i].Name == name)
-            {
-                ChangeTab(i);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>The internal name of the tab that's showing.</summary>
-    public string CurrentTabName => pages[currentTab].Name;
 
     protected override void cleanupBeforeExit()
     {
-        foreach (OptionsElement row in rows)
-            (row as KeybindRow)?.Cancel();
+        Listening()?.Cancel();
         ItemsPage.Leave();
         Assist.SaveConfig();
         base.cleanupBeforeExit();
@@ -580,52 +686,105 @@ internal sealed class AssistMenu : IClickableMenu
     {
         if (!Game1.options.showMenuBackground && !Game1.options.showClearBackgrounds)
             b.Draw(Game1.fadeToBlackRect, Game1.graphics.GraphicsDevice.Viewport.Bounds, Color.Black * 0.4f);
+        Look.Window(b, new Rectangle(xPositionOnScreen, yPositionOnScreen, width, height));
+        DrawSide(b);
 
-        Game1.drawDialogueBox(xPositionOnScreen, yPositionOnScreen, width, height, speaker: false, drawOnlyBox: true);
-
-        // Title on a scroll, in the empty space right of the tabs; or, when the tabs leave no room for it
-        // (an add-on has added several), above them, if the screen has room there.
-        int room = width - 64 * (pages.Count + 1) - 64;
-        if (room >= SpriteText.getWidthOfString(Title) + 64)
-            SpriteText.drawStringWithScrollCenteredAt(b, Title, xPositionOnScreen + 64 * (pages.Count + 1) + room / 2 + 16, yPositionOnScreen + 4);
-        else if (yPositionOnScreen >= 72)
-            SpriteText.drawStringWithScrollCenteredAt(b, Title, xPositionOnScreen + width / 2, yPositionOnScreen - 60);
-
-        b.End();
-        b.Begin(SpriteSortMode.FrontToBack, BlendState.AlphaBlend, SamplerState.PointClamp);
-        for (int i = 0; i < tabs.Count; i++)
+        StardewValley.BellsAndWhistles.SpriteText.drawString(b, pages[currentTab].Label, body.X + 8, body.Y - TitleHeight + 4);
+        MenuRow? pointed = hovered >= 0 && hovered < rows.Count && list.Shows(hovered) ? rows[hovered] : null;
+        for (int i = 0; i < places.Count; i++)
         {
-            int lift = i == currentTab ? 8 : 0;
-            pages[i].DrawIcon(b, new Vector2(tabs[i].bounds.X, tabs[i].bounds.Y + lift));
+            MenuRow row = rows[list.Top + i];
+            bool hot = (row == pointed || row == held || row is KeybindRow { Listening: true }) && row.Spots.Count > 0;
+            if (hot && row.Glows)
+                Look.Glow(b, places[i]);
+            row.Draw(b, places[i], hot);
         }
-        for (int i = 0; i < optionSlots.Count; i++)
+        if (!list.Fits)
         {
-            int index = currentItemIndex + i;
-            if (index >= 0 && index < rows.Count)
-                rows[index].draw(b, optionSlots[i].bounds.X, optionSlots[i].bounds.Y, this);
+            drawTextureBox(b, Game1.mouseCursors, new Rectangle(403, 383, 6, 6), track.X, track.Y, track.Width, track.Height, Color.White, 4f, drawShadow: false);
+            b.Draw(Game1.mouseCursors, new Vector2(Thumb.X, Thumb.Y), new Rectangle(435, 463, 6, 10), Color.White, 0f, Vector2.Zero, 4f, SpriteEffects.None, 0.5f);
         }
-        b.End();
-        b.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp);
+        if (about != Rectangle.Empty)
+            DrawAbout(b, Listening() ?? (pointed is { Spots.Count: > 0 } ? pointed : null));
 
-        if (rows.Count > VisibleSlots)
+        base.draw(b); // close button
+        if (hoveredTab >= 0 && !sideNames)
+            drawHoverText(b, pages[hoveredTab].Label, Game1.smallFont);
+        else if (about == Rectangle.Empty && pointed is not null && hoverMs >= PopUpAfter && held is null && AboutRow(pointed).Text is { Length: > 0 } text)
         {
-            upArrow.draw(b);
-            downArrow.draw(b);
-            drawTextureBox(b, Game1.mouseCursors, new Rectangle(403, 383, 6, 6), scrollBarRunner.X, scrollBarRunner.Y, scrollBarRunner.Width, scrollBarRunner.Height, Color.White, 4f, drawShadow: false);
-            scrollBar.draw(b);
-        }
-
-        if (Listening() is KeybindRow listening)
-            listening.DrawOverlay(b);
-        else
-        {
-            base.draw(b); // close button
-            if (hoverText.Length > 0)
-                drawHoverText(b, hoverText, Game1.smallFont);
+            Rectangle at = PopUp(text, places[hovered - list.Top], out string[] lines);
+            drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), at.X, at.Y, at.Width, at.Height, Color.White);
+            for (int i = 0; i < lines.Length; i++)
+                Look.Line(b, lines[i], at.X + PopUpPad, at.Y + PopUpPad + i * Look.LineHeight + Look.LineHeight / 2, Look.Ink);
         }
 
         // On the title screen the title menu draws the cursor.
         if (!titleMode)
             drawMouse(b);
     }
+
+    private void DrawSide(SpriteBatch b)
+    {
+        if (SideHead > 0)
+        {
+            // (The Junimo is drawn in the game's greys, to be coloured in.)
+            b.Draw(Game1.content.Load<Texture2D>("Characters\\Junimo"), new Vector2(sideBar.X, sideBar.Y), new Rectangle(Game1.ticks / 12 % 8 * 16, 0, 16, 16), Color.LimeGreen, 0f, Vector2.Zero, 3f, SpriteEffects.None, 0.4f);
+            Look.Bold(b, "Junimotone", sideBar.X + 56, sideBar.Y + 14, Look.Accent);
+        }
+        foreach ((int tab, Rectangle at) in tabs)
+        {
+            if (tab > side.Top && TabGap(tab) > 0)
+                Look.Rule(b, at.X + 8, at.Y - 8, at.Width - 16);
+            if (tab == currentTab)
+                Look.Chosen(b, at);
+            else if (tab == hoveredTab)
+                Look.Glow(b, at);
+            pages[tab].DrawIcon(b, new Rectangle(at.X + (sideNames ? 10 : (at.Width - 32) / 2), at.Center.Y - 16, 32, 32));
+            if (sideNames)
+                Look.Line(b, Look.Fit(pages[tab].Label, at.Width - 60), at.X + 52, at.Center.Y, Look.Ink);
+        }
+    }
+
+    /// <summary>
+    /// Where a row's description pops up on a screen with no room for the panel: under the row, or over it if
+    /// there's more room there, and never on the row itself unless it fits nowhere else.
+    /// </summary>
+    internal static Rectangle PopUp(string text, Rectangle row, out string[] lines)
+    {
+        int screenWidth = Game1.uiViewport.Width, screenHeight = Game1.uiViewport.Height;
+        lines = text.Split("\n\n").SelectMany(paragraph => Look.Wrap(paragraph, Math.Min(720, screenWidth - 24 - PopUpPad * 2))).ToArray();
+        int wide = lines.Max(Look.Wide) + PopUpPad * 2, tall = lines.Length * Look.LineHeight + PopUpPad * 2;
+        int below = screenHeight - row.Bottom, y = tall + 8 <= below || below >= row.Y ? row.Bottom + 4 : row.Y - 4 - tall;
+        return new Rectangle(Math.Clamp(row.Right - wide, 12, Math.Max(12, screenWidth - 12 - wide)), Math.Clamp(y, 0, Math.Max(0, screenHeight - tall)), wide, tall);
+    }
+
+    /// <summary>What a row says about the spot the pointer is on.</summary>
+    private (string Title, string Text) AboutRow(MenuRow row)
+    {
+        Rectangle at = SlotOf(row) ?? Rectangle.Empty;
+        Point pointer = Look.Pointer;
+        return row.About(new Point(pointer.X - at.X, pointer.Y - at.Y));
+    }
+
+    private void DrawAbout(SpriteBatch b, MenuRow? row)
+    {
+        Look.Panel(b, about);
+        var inside = new Rectangle(about.X + AboutPad, about.Y + 20, about.Width - AboutPad * 2, about.Height - 40);
+        if (row is not null && row.DrawAbout(b, inside))
+            return;
+        (string title, string text) = row is null ? (pages[currentTab].Label, pages[currentTab].About) : AboutRow(row);
+        int y = inside.Y;
+        foreach (string line in Look.Wrap(title, inside.Width))
+        {
+            Look.Bold(b, line, inside.X, y, Look.Accent);
+            y += Look.LineHeight;
+        }
+        Look.Rule(b, inside.X, y + 6, inside.Width);
+        Look.Paragraphs(b, text, inside.X, y + 20, inside.Width, Look.Ink);
+    }
+
+    /// <summary>For testing: how much room the panel on the right has for text under a title, in pixels.</summary>
+    internal int AboutRoom(string title) => about == Rectangle.Empty ? 0 : about.Height - 40 - 20 - Look.Wrap(title, about.Width - AboutPad * 2).Length * Look.LineHeight;
+
+    internal static int AboutTextWidth => AboutWidth - AboutPad * 2;
 }

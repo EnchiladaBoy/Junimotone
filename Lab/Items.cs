@@ -664,7 +664,7 @@ internal sealed partial class LabEntry
                 if (menu is null || RowSpot(menuType, menu, "ItemRow", "GetBounds", arg) is not Point button)
                     itemNotes.Add($"no line for {arg} on screen");
                 else
-                    menu.receiveLeftClick(button.X - 500, button.Y);
+                    menu.receiveLeftClick(button.X - 200, button.Y);
                 break;
             case "shot":
                 TakePicture(arg);
@@ -674,7 +674,7 @@ internal sealed partial class LabEntry
                 if (menu?.GetType() == menuType)
                 {
                     foreach (object row in (IEnumerable)AccessTools.Property(menuType, "Rows")!.GetValue(menu)!)
-                        itemNotes.Add($"row {row.GetType().Name}: {((OptionsElement)row).label}{(row.GetType().Name == "ItemRow" ? $" | {AccessTools.Property(row.GetType(), "Where")?.GetValue(row) ?? AccessTools.Field(row.GetType(), "Where")?.GetValue(row)} | {AccessTools.Property(row.GetType(), "State")?.GetValue(row) ?? AccessTools.Field(row.GetType(), "State")?.GetValue(row)}" : "")}");
+                        itemNotes.Add($"row {row.GetType().Name}: {(string)Read(row, "Label")!}{(row.GetType().Name == "ItemRow" ? $" | {AccessTools.Property(row.GetType(), "Where")?.GetValue(row) ?? AccessTools.Field(row.GetType(), "Where")?.GetValue(row)} | {AccessTools.Property(row.GetType(), "State")?.GetValue(row) ?? AccessTools.Field(row.GetType(), "State")?.GetValue(row)}" : "")}");
                 }
                 break;
             case "esc":
@@ -1064,7 +1064,7 @@ internal sealed partial class LabEntry
     {
         foreach (object row in (IEnumerable)AccessTools.Property(menuType, "Rows")!.GetValue(menu)!)
         {
-            if (row.GetType().Name != kind || (title is not null && ((OptionsElement)row).label != title))
+            if (row.GetType().Name != kind || (title is not null && (string)Read(row, "Label")! != title))
                 continue;
             if ((Rectangle?)AccessTools.Method(menuType, "SlotOf")!.Invoke(menu, new[] { row }) is not Rectangle slot)
                 return null;
