@@ -286,6 +286,17 @@ def started_itself(r):
         return f"marking didn't start it; the steps: {r['mouse'] or r['bar']}"
 
 
+def bar_clear(name):
+    """The mod's bar at the top was drawn with the game's toolbar up there too, and never over it or off the screen."""
+    def check(r):
+        bar = r['bars'].get(name) or {'frames': 0, 'toolbarOnTop': 0}
+        if bar['toolbarOnTop'] < 5:
+            return f"the toolbar was at the top in only {bar['toolbarOnTop']} of {bar['frames']} frames with the bar: nothing to see"
+        if bar['over'] or bar['offScreen']:
+            return f"over the toolbar in {bar['over']} of {bar['frames']} frames, off the screen in {bar['offScreen']}: {bar['worst']}"
+    return check
+
+
 def not_started(r):
     if r['startedByMouse'] or r['ticks'] > 5:
         return f"it started working ({r['ticks']} ticks): {r['ended']}"
@@ -971,6 +982,8 @@ case('Mouse', 'Control held while the pointer slides, nothing clicked', BARE, Mo
 case('Mouse', 'a real right-click removes a field', BARE, fields=['0,0,3,2', '5,1,2,2'], Mouse=['rclick:1,1'], NoStart=True, checks=[
     ('the field that was clicked is gone, the other is left', marks_are('5,1,2,2')),
 ])
+case('Mouse', 'the bar keeps off the toolbar by the south edge, and its button works there', BARE, Mouse=['south', 'hover:Done', 'wait:30', 'shot:bar-field', 'button:Done'], NoStart=True, checks=[
+    ('the bar is never over the toolbar', bar_clear('FieldMarker')), ('Done was clicked', marking_over), ('nothing starts by itself', not_started)])
 case('Mouse', 'a real click on a field, then on Remove', BARE, fields=['0,0,3,2', '5,1,2,2'], Mouse=['click:6,2', 'button:Remove'], NoStart=True, checks=[
     ('the field that was chosen is gone, the other is left', marks_are('0,0,3,2')),
     ('the click on the button marked nothing on the ground behind the bar', marking_on),

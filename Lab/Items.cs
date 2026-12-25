@@ -1142,6 +1142,7 @@ internal sealed partial class LabEntry
             ["lineOut"] = player.UsingTool,
             ["energy"] = player.Stamina,
             ["notes"] = itemNotes.ToList(),
+            ["bars"] = Bars.Report(),
             ["farmhand"] = !Game1.IsMasterGame,
             ["mining"] = (bool)AccessTools.Property(MinePilotType, "ActiveHere")!.GetValue(null)!,
             ["farming"] = FarmActive,

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Junimotone.Core;
+using Junimotone.Menu;
 using Junimotone.Farming;
 using Junimotone.Fishing;
 using Junimotone.Items;
@@ -1115,12 +1116,6 @@ internal sealed class HomePilot
         }
         else
             return;
-        SpriteFont font = Game1.smallFont;
-        Vector2 size = font.MeasureString(text);
-        const int edge = 24, clock = 316;
-        int width = (int)size.X + edge * 2, height = (int)size.Y + edge * 2;
-        int x = Math.Max(8, Math.Min((Game1.uiViewport.Width - width) / 2, Game1.uiViewport.Width - clock - width));
-        IClickableMenu.drawTextureBox(batch, x, 12, width, height, Color.White);
-        Utility.drawTextWithShadow(batch, text, font, new Vector2(x + edge, 12 + edge), Game1.textColor, 1f, 0.1f);
+        TopBar.Draw(batch, text);
     }
 }

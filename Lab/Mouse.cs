@@ -103,6 +103,9 @@ internal sealed partial class LabEntry
                     mouseQueue.Enqueue($"move {n[0]} {n[1]}");
                     mouseQueue.Enqueue("mouseup 1");
                     break;
+                case "south":
+                    mouseQueue.Enqueue("south");
+                    break;
                 case "shot":
                     mouseQueue.Enqueue($"shot {parts[1]}");
                     break;
@@ -180,6 +183,12 @@ internal sealed partial class LabEntry
 
             case "wait":
                 mouseNextTick = Game1.ticks + int.Parse(parts[1]);
+                break;
+
+            case "south":
+                // The farmer down by the farm's south edge, where the screen stops following and the game puts its toolbar at the top.
+                Game1.player.Position = new Vector2(41 * 64f, 62 * 64f);
+                mouseNextTick = Game1.ticks + 60;
                 break;
 
             case "shot":

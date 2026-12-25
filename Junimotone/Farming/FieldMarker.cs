@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Core;
+using Junimotone.Menu;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewModdingAPI.Utilities;
@@ -533,10 +534,7 @@ internal sealed class FieldMarker
         }
         int width = (int)Math.Max(textWidth, buttonsWidth) + edge * 2;
         int height = edge * 2 + (int)(lineHeight * (1 + bar.Lines.Count)) + gap + buttonHeight;
-        // In the middle of the top edge, or as near it as the clock in the corner leaves room for.
-        const int clock = 316;
-        int middle = (Game1.uiViewport.Width - width) / 2;
-        bar.Panel = new Rectangle(Math.Max(8, Math.Min(middle, Game1.uiViewport.Width - clock - width)), 12, width, height);
+        bar.Panel = TopBar.Place(width, height);
 
         int x = bar.Panel.X + (width - buttonsWidth) / 2, y = bar.Panel.Bottom - edge - buttonHeight;
         foreach (BarButton button in bar.Buttons)

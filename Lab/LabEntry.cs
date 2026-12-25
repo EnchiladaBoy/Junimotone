@@ -75,6 +75,7 @@ internal sealed partial class LabEntry : Mod
         if (missing.Length > 0)
             Monitor.Log($"Lab couldn't hook: {missing}", LogLevel.Error);
         FarmWatch.Apply(harmony);
+        Bars.Apply(harmony);
 
         speed = Math.Clamp(plan.Speed, 1, 30);
         steady = plan.ClockFile.Length > 0;
@@ -218,6 +219,8 @@ internal sealed partial class LabEntry : Mod
                 scenario = plan.Scenarios[scenarioIndex];
                 // (The game takes these up at its next update.)
                 Game1.options.desiredBaseZoomLevel = scenario.Zoom > 0f ? scenario.Zoom : 1f;
+                drawEvery = scenario.Drawn ? 1 : Math.Max(1, plan.DrawEvery);
+                speed = scenario.Drawn ? 1 : Math.Clamp(plan.Speed, 1, 30);
                 Game1.options.desiredUIScale = scenario.UiScale > 0f ? scenario.UiScale : 1f;
                 Travel();
                 break;

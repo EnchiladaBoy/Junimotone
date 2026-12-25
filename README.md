@@ -142,9 +142,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.19.0 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.19.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.19.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.19.1 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.19.1 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.19.1 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -213,7 +213,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.19.0.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.19.1.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -221,7 +221,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.19.0.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.19.1.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -929,7 +929,7 @@ that says what a clearing left.
 without a screen, builds a patch of ground from a little map, hands over tools and seeds, marks fields
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
-that, not against the mod's own count. 230 cases, 796 checks. Up to 1.13.0 they were run on the Mac
+that, not against the mod's own count. 231 cases, 799 checks. Up to 1.13.0 they were run on the Mac
 build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.18.0 on
 the Mac build again, and all 796 pass:
 
@@ -945,7 +945,7 @@ the Mac build again, and all 796 pass:
 | Safety | 11 | It eats when energy is low and finishes. With nothing to eat it stops, and energy never goes more than one swing under the limit. Eating switched off. The set time. While the movement keys are held it walks nowhere and uses no tool, and afterwards finishes. The farming key, Esc, a menu and being hurt each stop it within a tenth of a second. One of the game's message boxes is clicked away and the work finished; a question from the game stops it. |
 | Clear an area | 12 | Weeds, stones, twigs, grass and a tree in the area gone and their drops picked up, while the crops in it stay dry and unpicked, nothing is dug or planted with seeds in the backpack, and debris right beside the area is untouched. A boulder and a large stump with plain tools: the rest is cleared, both are left, and the message names each with the tool it needs. A chest, sprinkler, fruit tree and the rest untouched. A field marked elsewhere is not farmed. The farming key and Esc stop it. Marking the area starts it, and the area is not kept as a field. Clear it now, on a chosen field. A 12 by 7 patch with no way in: all cleared, nothing left lying, in no more than 60 tiles of walking (30 to 36 over four runs; 1.13.0 walked 80). A fence across the area: no more than 55 (28 to 32; 1.13.0 walked 56). A wall of stones: broken through (17 to 20 tiles; 1.13.0 walked 25). Running out of energy part way: it stops, and nothing it broke is left lying (1.13.0 left 4 things). |
 | Marking | 8 | What each thing a player does comes to: two clicks mark a field, one click marks nothing, Esc takes a corner back, the bar's buttons follow what is chosen (and with one corner set there is only "Take the corner back"), Done, Start farming, and the farming key while marking. |
-| Mouse | 13 | **A real pointer and real keys** on the lab's display (below): a drag in both directions, two clicks, Control held while the pointer slides, a right-click, clicks on Remove, Start farming and Done, a drag and clicks on the bar with the game's Zoom and UI Scale set differently (new in 1.14.0: until then a click on the bar missed its button at such settings), the F10 and Esc keys, and Clear an area with a drag. |
+| Mouse | 14 | **A real pointer and real keys** on the lab's display (below): a drag in both directions, two clicks, Control held while the pointer slides, a right-click, clicks on Remove, Start farming and Done, a drag and clicks on the bar with the game's Zoom and UI Scale set differently (new in 1.14.0: until then a click on the bar missed its button at such settings), the F10 and Esc keys, and Clear an area with a drag. |
 | Chests | 46 | It asks once, suggests 8 parsnip seeds for 8 empty tiles, takes 8 of the 20 and leaves 12. Start without: nothing leaves the chest, the crops are watered. Esc: nothing starts. Another kind ticked instead; two kinds sharing the soil; seeds in the backpack counted first. Never asked when the backpack has enough, nothing grows now, the chest can't be walked up to, there's no room, the tool wouldn't be good enough, or it's switched off. Seeds that may not ripen: listed, not ticked (and ticked in the greenhouse). A watering can, a hoe, the tools for a field from two chests, a copper axe for a large stump. Fertilizer for as many tiles as get planted. 50 out of a stack of 300. Big chests, and two Junimo chests counted once. A chest someone else has open, one emptied on the way, one the player shuts halfway (nothing lost, and the message says how many it had). Not asked again that day after a no; asked again after Esc. Clearing an area: tools only. The question answered with a real pointer, real Enter and Esc keys, and a controller. Sprinklers and scarecrows: as many as the field has a place for, less what's in the backpack, and none for a field that has them already. |
 | Sprinklers | 17 | Nine quality sprinklers on a 9 by 9 field: every tile in reach of one, and the other 72 planted. Nine for a 6 by 6 field: four used, five kept. Iridium, basic, and the two sizes mixed. Two for a field that needs more: put together, with the seeds round them. In the gap a growing crop leaves; on empty soil; on a spot with weeds and stones, cleared first. One standing already is left there and counted. A field full of crops: it stays in the backpack. A second go puts down nothing more. No field, a field that can't be cleared, and switched off: nothing put down. Never outside the field. The greenhouse. |
 | Scarecrows | 8 | One for a small field, on the only free tile. A 24 by 14 field guarded but for a few corner tiles, with two to four. A deluxe one in place of several. None where crops are guarded already, where there are fewer than 16, in the greenhouse, or switched off. With sprinklers and seeds on one 6 by 6 field: four sprinklers, one scarecrow, 31 crops. |
@@ -1085,11 +1085,11 @@ wizard's hatch).
 **How it was tested.** `Lab/scripts/walk-suite.sh` runs it in the real game: the lab puts the farmer and
 a villager where each case says, sets the clock, and starts the walk as the Go button does. Afterwards
 it writes down where the farmer is, how far from the villager, the places walked through and what was
-said. 33 cases, 85 checks, all passing on the Mac build of the game:
+said. 34 cases, 87 checks, all passing on the Mac build of the game:
 
 | | Cases | What's checked |
 |---|---|---|
-| Getting there | 10 | Across town. From the farm to town by the bus stop (and not round by the backwoods). Out of the farmhouse first. Five places, the farmhouse to the beach. Into Pierre's, the carpenter's and the saloon through their doors. Into a bedroom through the doors inside the house. Down through town into the forest. Straight on through the backwoods to the mountain. Each ends one tile from the person, facing them. |
+| Getting there | 11 | Across town. From the farm to town by the bus stop (and not round by the backwoods). Out of the farmhouse first. Five places, the farmhouse to the beach. Into Pierre's, the carpenter's and the saloon through their doors. Into a bedroom through the doors inside the house. Down through town into the forest. Straight on through the backwoods to the mountain. Each ends one tile from the person, facing them. |
 | Keeping track | 4 | Someone walking is caught up with. Someone who moves on within the place, who leaves for another place, and who comes to meet you (it stops where you meet, and doesn't go on to where they had been). |
 | Gates | 4 | Someone in a fenced pen: the gate is opened, gone through and shut again. Someone right behind the gate. A gate that stood open is left open. A pen with no gate: it says something is in the way. |
 | Shut ways | 2 | A shop at 7am: it stops at the door, in town, with the game's opening hours. A bedroom with no hearts: it stops at that door with the game's words. Neither says it got there. |
@@ -1133,7 +1133,9 @@ type part of its name in the box at the top and set how many you want.
 
 **Get it**, at the end of the line, sends the farmer off to the best place. Click anywhere else on the line to
 see every place it knows of, the best at the top, and click one to get it there instead. While it's at work, a
-line at the top of the screen says what it's doing.
+line at the top of the screen says what it's doing. *(Fixed in 1.19.1:)* near the south edge of a map, where the
+game moves its toolbar to the top, that line goes under the toolbar. It used to lie over it, and so did the ones for
+walking to someone, going home and marking a field.
 
 **Where it looks, in this order:**
 
@@ -1190,7 +1192,7 @@ the farmer is.
 |---|---|---|
 | Chests | 19 | One chest, two that have enough only together, the fridge, a big chest, a Junimo chest, a mini-fridge, an auto-grabber, a chest in town. The least valuable quality goes first. A chest that's fenced in isn't offered. Someone empties it on the way. A full backpack. |
 | Picking | 10 | Forage in the forest, a ripe crop, wheat with and without a scythe, cherries, berries, a finished keg; no more than are wanted; someone else gets there first. |
-| Quests, orders and bundles | 13 | Robin's axe and Lewis's shorts from where they lie, then to them. Something to bring, from a chest to the person, in hand on arrival. Things the game wants gathered aren't taken out of a chest. A quest given up on the way. The drop box, and the note in the Community Center. |
+| Quests, orders and bundles | 15 | Robin's axe and Lewis's shorts from where they lie, then to them. Something to bring, from a chest to the person, in hand on arrival. Things the game wants gathered aren't taken out of a chest. A quest given up on the way. The drop box, and the note in the Community Center. |
 | Shops | 31 | Yes, no and Esc to the question: exactly the number and the price it said, or nothing at all. Money for only some, none, or gone by the time it's there. Not open yet, shut on Wednesdays, shut before or while it's on the way, nobody at the counter, something lying in front of it. Pierre, JojaMart, Robin, Clint, Marnie, Gus, Willy, the clinic, the ice cream stand and the travelling cart. |
 | Fishing | 27 | Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing page's switches are as they were afterwards. |
 | Mines | 29 | Copper, iron, gold, stone, coal, quartz, amethysts, geodes, and what slimes, bats and shadow people drop: by the elevator to the right floors, and out again. Too far down, no pickaxe, no weapon, too late in the day, worn out, a full backpack. Starting on a floor that has it, and on one that hasn't. Then Clint's ore to Clint. |
@@ -1288,14 +1290,14 @@ time still left on the clock.
 | Which way | 26 | By the backwoods from the mountain; the bus, the boat, the minecarts when they run and not when they don't; the magic circles; the volcano's floors, its shortcut and the crater; a landslide; the Night Market and the Desert Festival; the island's farmhouse once it's mended. |
 | The mines | 17 | Out of floors all the way down, the Skull Cavern and the quarry's mine, among monsters, in the middle of a descent, with nothing in hand. |
 | Whatever you're doing | 13 | Fishing (the fish is landed and kept), riding, sitting, swimming, worn out, full backpack, farm chores or a walk under way, a menu open, with a controller. |
-| The five seconds | 7 | Standing still, being walked away from home and towards it, and moved further off: all of the time to spare is still there. Carried off to another place: it sets off at once. |
+| The five seconds | 8 | Standing still, being walked away from home and towards it, and moved further off: all of the time to spare is still there. Carried off to another place: it sets off at once. The bar at the top keeps off the toolbar. |
 | Trouble on the way | 13 | A cutscene, a menu, a message, being hurt, your own keys, being carried off somewhere else, the road blocked with and without another way round (which the lab asks the game itself), all of those at once, monsters across the farm, the house shut in. |
 | Your say | 11 | Esc and the key, during the notice and on the way (real key presses); the last chance; the key at noon; switched off; more and less time to spare; going out again; to bed as well. |
 | Too late, and other ways | 8 | The scepter when it's quicker and not when it isn't; the totem only when nothing else will do. |
 | Smoothness | 4 | The map of the way home made 25 times over from nothing, with an idle loop timed beside it to tell the mod's own work from a busy computer. |
 | Co-op | 12 | As a farmhand, with the host's game keeping the clock: to their own cabin from town, beach, mountain, forest, desert, island, a mine floor, the host's house; a menu left open; Esc. |
 
-403 cases, 1,909 checks, all passing on the Mac build of the game. None of the 292 trips from everywhere took
+404 cases, 1,915 checks, all passing on the Mac build of the game. None of the 292 trips from everywhere took
 longer than had been allowed for. All but five took within 3% of the quickest time it had worked out or less, the slowest
 10% more, and the ones that start in the baths up to a quarter less. Where the lab gets in the way on purpose after
 setting off (a road blocked, a menu left open, monsters across the farm) a trip can take longer than that, and it
@@ -1459,7 +1461,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.19.0.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.19.1.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1911,6 +1913,8 @@ game's `NPC.TryLoadSchedule`) to the current time and gives the place and whethe
   It's worked out afresh every twenty seconds or so, about a millisecond a tick.
 - `Core/HomeRules.cs` has the sums: ten minutes on the clock are 438 ticks, a tile is 12.1 of them at a run,
   and when to go is what's left of the day against the trip, its allowance and the time to spare.
+- The bars at the top of the screen are all placed by `Menu/TopBar.cs`, with the sums in `Core/BarPlace.cs`: in the
+  middle, clear of the clock, and under the game's toolbar while that's at the top.
 - The walk itself is the one that walks you to people (`Walking/WalkPilot.cs`), with the whole map as its
   guide: in each place it takes the way out that has the least time left behind it. On a mine floor
   `Mining/MinePilot.cs` does what it does when a descent has to leave.

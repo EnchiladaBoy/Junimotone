@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Junimotone.Core;
+using Junimotone.Menu;
 using Junimotone.Farming;
 using Junimotone.Fishing;
 using Junimotone.Homing;
@@ -984,12 +985,6 @@ internal sealed partial class ErrandPilot
         string text = run.Dig == Dig.Out ? "Coming out of the mines  ·  Esc stops" : run.Giving || run.Phase == Phase.Give
             ? $"Taking {want.Title} to {(want.To == HandOver.Person ? PersonName(want) : want.Box)}  ·  Esc stops"
             : $"Getting {Amount(Math.Max(1, want.Missing(Game1.player)), want)}{(run.Source is Source source ? $"  ·  {source.Label}" : "")}  ·  Esc stops";
-        SpriteFont font = Game1.smallFont;
-        Vector2 size = font.MeasureString(text);
-        const int edge = 24, clock = 316;
-        int width = (int)size.X + edge * 2, height = (int)size.Y + edge * 2;
-        int x = Math.Max(8, Math.Min((Game1.uiViewport.Width - width) / 2, Game1.uiViewport.Width - clock - width));
-        IClickableMenu.drawTextureBox(batch, x, 12, width, height, Color.White);
-        Utility.drawTextWithShadow(batch, text, font, new Vector2(x + edge, 12 + edge), Game1.textColor, 1f, 0.1f);
+        TopBar.Draw(batch, text);
     }
 }

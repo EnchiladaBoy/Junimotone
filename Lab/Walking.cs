@@ -564,6 +564,7 @@ internal sealed partial class LabEntry
             ["health"] = player.health,
             ["steerMoved"] = Math.Round(walkSteerMoved, 1),
             ["notes"] = walkNotes.ToList(),
+            ["bars"] = Bars.Report(),
             ["farmhand"] = !Game1.IsMasterGame,
             ["mining"] = (bool)AccessTools.Property(AccessTools.TypeByName("Junimotone.Mining.MinePilot"), "ActiveHere")!.GetValue(null)!,
             ["farming"] = FarmActive,

@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Combat;
 using Junimotone.Core;
+using Junimotone.Menu;
 using Junimotone.Farming;
 using Junimotone.Mining;
 using Junimotone.Walking;
@@ -1224,12 +1225,11 @@ internal sealed class FestivalPilot
 
         SpriteFont font = Game1.smallFont;
         Vector2 size = font.MeasureString(text);
-        const int edge = 24, gap = 20, padX = 18, padY = 10, clock = 316;
+        const int edge = 24, gap = 20, padX = 18, padY = 10;
         int buttonWidth = label.Length > 0 ? (int)font.MeasureString(label).X + padX * 2 : 0;
         int width = (int)size.X + edge * 2 + (buttonWidth > 0 ? buttonWidth + gap : 0), height = (int)size.Y + edge * 2;
-        int x = Math.Max(8, Math.Min((Game1.uiViewport.Width - width) / 2, Game1.uiViewport.Width - clock - width));
         // (Below the score and the clock the egg hunt and the ice contest draw in the corner.)
-        panel = new Rectangle(x, 12, width, height);
+        panel = TopBar.Place(width, height);
         if (buttonWidth > 0)
             button = new Rectangle(panel.Right - edge - buttonWidth, panel.Y + (height - (int)size.Y - padY * 2) / 2, buttonWidth, (int)size.Y + padY * 2);
         return true;

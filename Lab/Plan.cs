@@ -214,6 +214,9 @@ internal sealed class Scenario
     /// <summary>Festival: where to put the farmer before anything starts, as "x,y" (the maze from somewhere other than the entrance).</summary>
     public string StandAt { get; set; } = "";
 
+    /// <summary>Play this scenario at the game's own speed and draw every frame, for one that looks at what's on the screen. (The others are drawn now and then, which is quicker.)</summary>
+    public bool Drawn { get; set; }
+
     /// <summary>The game's Zoom Level and UI Scale options for this scenario (0 = 1, the lab's usual). A bar on screen is drawn at one and the world at the other.</summary>
     public float Zoom { get; set; }
 

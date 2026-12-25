@@ -25,6 +25,17 @@ def case(group, name, checks, farmhand=False, host=None, **options):
 
 
 # ---------------------------------------------------------------- checks (each returns None, or what's wrong)
+def bar_clear(name):
+    """The mod's bar at the top was drawn with the game's toolbar up there too, and never over it or off the screen."""
+    def check(r):
+        bar = r['bars'].get(name) or {'frames': 0, 'toolbarOnTop': 0}
+        if bar['toolbarOnTop'] < 5:
+            return f"the toolbar was at the top in only {bar['toolbarOnTop']} of {bar['frames']} frames with the bar: nothing to see"
+        if bar['over'] or bar['offScreen']:
+            return f"over the toolbar in {bar['over']} of {bar['frames']} frames, off the screen in {bar['offScreen']}: {bar['worst']}"
+    return check
+
+
 def reached(r):
     if r['note'] is not None:
         return f"the lab had to end it ({r['note']}): {r['ended']}"
@@ -106,6 +117,8 @@ def not_the_other_two(r):
 
 # ---------------------------------------------------------------- the cases
 # --- Getting there
+case('Getting there', 'from the south end of town, with the toolbar at the top', From='Town<Beach', Target='Lewis', Put='Town<BusStop', Zoom=0.75, Drawn=True, checks=[
+    ('it got there', reached), ('the bar is never over the toolbar', bar_clear('WalkPilot'))])
 case('Getting there', 'across town', From='Town<BusStop', Target='Lewis', Put='Town<Beach', checks=[
     ('it ends beside them', reached),
     ('facing them', facing_them),

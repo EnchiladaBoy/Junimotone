@@ -1281,6 +1281,7 @@ internal sealed partial class LabEntry
             ["riding"] = player.isRidingHorse(),
             ["running"] = $"{(FarmActive ? "farm " : "")}{(MiningNow ? "mine " : "")}{(WalkActive ? "walk" : "")}".Trim(),
             ["notes"] = homeNotes.ToList(),
+            ["bars"] = Bars.Report(),
             ["first"] = homeFirst,
             ["farmhand"] = !Game1.IsMasterGame,
             ["pace"] = homePace.ToList(),

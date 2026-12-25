@@ -65,6 +65,17 @@ def estimate(r):
         return f"it took {r['took']} ticks, and {r['allowed']:.0f} were allowed for ({r['quickest']:.0f} at the quickest)"
 
 
+def bar_clear(name):
+    """The mod's bar at the top was drawn with the game's toolbar up there too, and never over it or off the screen."""
+    def check(r):
+        bar = r['bars'].get(name) or {'frames': 0, 'toolbarOnTop': 0}
+        if bar['toolbarOnTop'] < 5:
+            return f"the toolbar was at the top in only {bar['toolbarOnTop']} of {bar['frames']} frames with the bar: nothing to see"
+        if bar['over'] or bar['offScreen']:
+            return f"over the toolbar in {bar['over']} of {bar['frames']} frames, off the screen in {bar['offScreen']}: {bar['worst']}"
+    return check
+
+
 def smooth(r):
     # A frame is 16.7 ms: at the worst, one is dropped. (Slow while the map was made: it's made again, and the best of four counts.)
     if r['slowestMs'] > 25:
@@ -228,10 +239,13 @@ def notice():
     # (Going from one place to the next adds its fade.)
     full = ('the notice was the whole five seconds', is_('noticeTicks', lambda n: 295 <= n <= 400, 'ticks of notice'))
     walk = ('the walk was on', lambda r: None if 'walk on' in r['notes'] else str(r['notes']))
+    case('Notice', "the bar keeps off the toolbar, at the south end of town", ALL_THE_WAY + [('the bar is never over the toolbar', bar_clear('HomePilot'))], From='Town<Beach', Act='shot@n60:bar-home', Drawn=True)
     case('Notice', "standing still", ALL_THE_WAY + [full], From='Farm:64,18', Ahead=0)
-    case('Notice', "a walk to someone leads away, close to home", ALL_THE_WAY + [full, walk], From='Farm:64,18', Busy='walk:Lewis', Ahead=420)
-    case('Notice', "a walk to someone leads away, on the road", ALL_THE_WAY + [full, walk], From='BusStop:20,24', Busy='walk:Lewis', Ahead=420)
-    case('Notice', "a walk to someone leads away, further off", ALL_THE_WAY + [full, walk], From='Town:20,55', Busy='walk:Linus', Ahead=420)
+    # (Walking into the next place just as it's due adds the fade to the way home all at once: then it's told a little late, and sets off up to a second early.)
+    border = ('the notice was the whole five seconds, or most of them at the edge of a place', is_('noticeTicks', lambda n: 240 <= n <= 400, 'ticks of notice'))
+    case('Notice', "a walk to someone leads away, close to home", ALL_THE_WAY + [border, walk], From='Farm:64,18', Busy='walk:Lewis', Ahead=420)
+    case('Notice', "a walk to someone leads away, on the road", ALL_THE_WAY + [border, walk], From='BusStop:20,24', Busy='walk:Lewis', Ahead=420)
+    case('Notice', "a walk to someone leads away, further off", ALL_THE_WAY + [border, walk], From='Town:20,55', Busy='walk:Linus', Ahead=420)
     case('Notice', "a walk to someone leads homeward", ALL_THE_WAY + [full, walk], From='Beach:40,8', Busy='walk:Lewis', Ahead=420)
     case('Notice', "moved further off without the farmer walking", ALL_THE_WAY, From='BusStop:14,24', Act='slide@n0', Ahead=0)
     case('Notice', "carried to the next place", [('home beside the bed', home(13)), ('it set off as soon as it was there', is_('noticeTicks', lambda n: n < 200, 'ticks of notice'))], From='Farm:64,18', Act='carry@n60:BusStop<Town', Ahead=0)

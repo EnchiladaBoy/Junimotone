@@ -73,6 +73,17 @@ def left_in(chest, item, count):
     return check
 
 
+def bar_clear(name):
+    """The mod's bar at the top was drawn with the game's toolbar up there too, and never over it or off the screen."""
+    def check(r):
+        bar = r['bars'].get(name) or {'frames': 0, 'toolbarOnTop': 0}
+        if bar['toolbarOnTop'] < 5:
+            return f"the toolbar was at the top in only {bar['toolbarOnTop']} of {bar['frames']} frames with the bar: nothing to see"
+        if bar['over'] or bar['offScreen']:
+            return f"over the toolbar in {bar['over']} of {bar['frames']} frames, off the screen in {bar['offScreen']}: {bar['worst']}"
+    return check
+
+
 def beside_person(r):
     if r['person'] != 1:
         return f"{r['person']} tiles from them, at {r['end']}"
@@ -210,6 +221,10 @@ case('Quests', 'something to bring, out of a chest', **FARM, Set=['deliver Jodi 
 case('Quests', 'a stack to bring, from a far row of the backpack', **FARM, Set=['deliver Robin (O)709*10', 'npc Robin Town<BusStop+6,3', 'give (O)709*12'], Want='quest', Pack='(T)Axe,(T)Hoe,(T)Pickaxe,(T)WateringCan,(W)47,(T)CopperAxe,(T)CopperHoe,(T)SteelAxe,(T)SteelHoe,(T)GoldAxe,(T)GoldHoe,(T)IridiumAxe,(T)IridiumHoe,(T)SteelPickaxe', checks=[
     ('it is done', done), ('beside Robin', beside_person), ('the 12 in hand', in_hand('(O)709', 12)), ('it went to no chest', used()),
 ])
+case('Quests', 'the bar at the top keeps off the toolbar, setting out from the south end of town', From='Town<Beach', Set=['give (O)190*1', 'deliver Jodi (O)190*1', 'npc Jodi Town<BusStop+6,3'], Want='quest', Zoom=0.75, Drawn=True, checks=[
+    ('it is done', done), ('the bar is never over the toolbar', bar_clear('ErrandPilot'))])
+case('Quests', 'the bar at the top keeps off the toolbar, bringing it there', From='Town<BusStop', Set=['give (O)190*1', 'deliver Jodi (O)190*1', 'npc Jodi Town<Beach'], Want='quest', Zoom=0.75, Drawn=True, Act='shot@700:bar-item', checks=[
+    ('it is done', done), ('the bar is never over the toolbar', bar_clear('ErrandPilot'))])
 case('Quests', 'ore to collect does not come out of a chest', **FARM, Set=['collect Clint (O)378*5', 'chest Farm+5,4 (O)378*50', 'npc Clint Town<BusStop+6,3'], Want='quest', checks=[
     ('the chest is not offered', lambda r: None if not any('chest' in s for s in r['sources']) else r['sources']),
 ])

@@ -919,6 +919,7 @@ internal sealed partial class LabEntry
             ["note"] = note,
             ["ended"] = said.GetValueOrDefault("Ended"),
             ["notes"] = said.GetValueOrDefault("Notes"),
+            ["bars"] = Bars.Report(),
             // What the mod says it did.
             ["said"] = said.Where(pair => pair.Value is int).ToDictionary(pair => pair.Key, pair => pair.Value),
             // What the lab sees.
