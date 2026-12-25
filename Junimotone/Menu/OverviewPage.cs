@@ -5,6 +5,7 @@ using Junimotone.Festivals;
 using Junimotone.Foraging;
 using Junimotone.Homing;
 using Junimotone.Mining;
+using Junimotone.Quests;
 using Junimotone.Walking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -15,10 +16,29 @@ namespace Junimotone.Menu;
 /// <summary>Starting and stopping what walks the farmer, from the menu. One thing at a time: whatever else is going stops.</summary>
 internal static class Starts
 {
+    /// <summary>Stop what has the farmer by the hand, whichever it is, for something else that was asked for.</summary>
+    public static void MakeWay()
+    {
+        QuestPilot.Instance?.Stop(quiet: true);
+        MinePilot.Instance?.Stop("Mine descent stopped");
+        FarmPilot.Instance?.Stop("Farming stopped");
+    }
+
+    public static void Quests(AssistMenu menu)
+    {
+        menu.Close(playSound: false);
+        HomePilot.Instance?.CallOff();
+        FarmPilot.Instance?.Stop("Farming stopped");
+        if (!QuestPilot.ActiveHere)
+            MinePilot.Instance?.Stop("Mine descent stopped");
+        QuestPilot.Instance?.Toggle();
+    }
+
     public static void Mine(AssistMenu menu)
     {
         menu.Close(playSound: false);
         HomePilot.Instance?.CallOff();
+        QuestPilot.Instance?.Stop();
         FarmPilot.Instance?.Stop("Farming stopped");
         ForagePilot.Instance?.Stop();
         WalkPilot.Instance?.Stop();
@@ -29,6 +49,7 @@ internal static class Starts
     {
         menu.Close(playSound: false);
         HomePilot.Instance?.CallOff();
+        QuestPilot.Instance?.Stop();
         FarmPilot.Instance?.Stop("Farming stopped");
         MinePilot.Instance?.Stop("Mine descent stopped");
         ForagePilot.Instance?.Toggle();
@@ -38,6 +59,7 @@ internal static class Starts
     {
         menu.Close(playSound: false);
         HomePilot.Instance?.CallOff();
+        QuestPilot.Instance?.Stop();
         MinePilot.Instance?.Stop("Mine descent stopped");
         FarmPilot.Instance?.Toggle();
     }
@@ -125,6 +147,14 @@ internal static class OverviewPage
                 Go = () => menu.ShowTab("foraging"),
                 Do = inGame ? (ForagePilot.ActiveHere ? "Stop" : "Start", () => Starts.Forage(menu)) : null,
             }, "Goes round the valley and gathers what's growing wild today, and is done in time for the way home.\n\nClick the line for its settings.");
+        // (Its page is only there in a game: that's where there's a journal.)
+        page.Add(new HelperRow("Quests", page.Width, "", KeyOf(c.QuestKey),
+                () => !inGame ? "Does what's in your journal" : QuestBook.Listed(Game1.player).Count is int listed and > 0 ? $"{listed} in your journal" : "Journal is empty")
+            {
+                Picture = Pages.JournalIcon,
+                Go = inGame ? () => menu.ShowTab(Pages.QuestsTab) : null,
+                Do = inGame ? (QuestPilot.ActiveHere ? "Stop" : "Start", () => Starts.Quests(menu)) : null,
+            }, "Does the quests and special orders in your journal: gets what they ask for, hands it over, and collects the rewards. It asks before it uses anything of yours.\n\nClick the line to see them all.");
     }
 
     private static string KeyOf(StardewModdingAPI.Utilities.KeybindList keys) => keys.IsBound ? keys.ToString() : "";
@@ -148,6 +178,9 @@ internal sealed class HelperRow : MenuRow
         this.state = state;
         end = new Rectangle(width - Edge - ButtonWidth, 18, ButtonWidth, 44);
     }
+
+    /// <summary>A picture that's no item's, from the game's sheet of small ones.</summary>
+    public Rectangle? Picture { get; init; }
 
     /// <summary>What a click on the line does.</summary>
     public Action? Go { get; init; }
@@ -203,7 +236,11 @@ internal sealed class HelperRow : MenuRow
 
     public override void Draw(SpriteBatch b, Rectangle at, bool hot)
     {
-        Look.Item(b, new Rectangle(at.X + Edge, at.Y + 16, 48, 48), icon);
+        var square = new Rectangle(at.X + Edge, at.Y + 16, 48, 48);
+        if (Picture is Rectangle picture)
+            Look.Icon(b, square, Game1.mouseCursors, picture);
+        else
+            Look.Item(b, square, icon);
         bool off = Switch is var (get, _) && !get();
         Look.Bold(b, Look.Fit(Label, LabelRoom), at.X + TextX, at.Y + 12, Look.Accent * (off ? 0.6f : 1f));
         Look.Text(b, Look.Fit(state(), TextRoom), at.X + TextX, at.Y + 43, Look.Faint, shadow: false);

@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A wind-up helper for Stardew Valley.</b><br>
-  It fishes, fights, farms, climbs down the mines, fetches what your quests need, walks you to people, gets you home before 2am and plays the festival contests by pressing the game's own buttons for you.<br>
+  It fishes, fights, farms, climbs down the mines, does your quests, walks you to people, gets you home before 2am and plays the festival contests by pressing the game's own buttons for you.<br>
   It never sets your health, money or damage.
 </p>
 
@@ -83,10 +83,18 @@ the same buttons you would press, at the right moments:
     <td align="center"><img src="assets/icon-items.png" width="56" alt=""></td>
     <td>
       <b>Finds what you need, and gets it</b><br>
-      The Find items page lists what your quests, special orders and bundles still want, and looks up anything
-      else by name. Click <b>Get it</b> and it goes: to your chests first, then to what's lying about or ripe, to a
-      shop (it <b>asks</b> before it buys), to the water where that fish is biting, or down the mine to the
-      floors that have the ore. Then it takes a quest's item to the person who wants it.
+      Type the name of anything. Click <b>Get it</b> and it goes: to your chests first, then to what's lying about or
+      ripe, to a shop (it <b>asks</b> before it buys), to the water where that fish is biting, or down the mine to the
+      floors that have the ore. The page also lists what the Community Center still wants.
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/icon-quests.png" width="56" alt=""></td>
+    <td>
+      <b>Does your quests</b> &nbsp;<kbd>F1</kbd><br>
+      One press does what can be done in your journal today, special orders too: it gets what they ask for, hands it
+      over, kills what's to be killed, says hello to whoever you haven't met, and collects the rewards. What it would
+      take out of your chests or buy, it <b>asks</b> about once, before it sets off. It never takes on new quests.
     </td>
   </tr>
   <tr>
@@ -258,6 +266,7 @@ saves. The keys and every setting are the same.
   the corner either way. While a feature is off, you play normally.
 - **F5** starts and stops a [mine descent](#mine-descent), and **F10** the [farm chores](#farm-chores).
   **F6** opens the menu on the [People page](#where-everyone-is) (press it again to close).
+- **F1** does your [quests](#quests), or stops that.
 - **F2** goes [foraging](#foraging), or stops that.
 - **F3** takes you [home](#home-in-time), or stops that.
 - [Find items](#finding-and-fetching-items) has no key of its own to begin with; the Controls page can give it one.
@@ -286,7 +295,7 @@ Start button. Click anywhere else on a line to go to its page. Changes apply str
 
 | Page | What's on it |
 |---|---|
-| Overview | Fishing, Combat and Home in time with their switches; Mine descent, Farm chores and Foraging with a Start button. |
+| Overview | Fishing, Combat and Home in time with their switches; Mine descent, Farm chores, Foraging and Quests with a Start button. |
 | Fishing | Auto-fishing (the switch). Mode: **Auto** (default) or **Custom**. Custom shows its settings: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
 | Combat | Combat assist (the switch). Mode: **Auto** (default) or **Custom**. Custom shows its settings: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: range and lock angle. |
 | Mining | Start/stop button and everything in [Mine descent](#mine-descent): whether to go down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
@@ -294,9 +303,10 @@ Start button. Click anywhere else on a line to go to its page. Changes apply str
 | Festivals | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
 | Foraging | Start/stop button, whether to go everywhere or stay in the place you're in, berries, digging, and what's out today, to tick or untick. See [Foraging](#foraging). |
 | Home in time | A button to go home now, and the settings for [Home in time](#home-in-time): the switch, how much time to spare, whether to use up a warp totem, and whether to go to bed. |
-| Find items | In game only. What your quests, special orders and bundles still need, and a box to look up anything else. See [Finding and fetching items](#finding-and-fetching-items). |
+| Quests | In game only. A button that does all of them, and a line for each quest and special order in your journal: what's next for it, how long it has left, and a button for only that one. See [Quests](#quests). |
+| Find items | In game only. A box to look up anything, and what the Community Center's bundles still need. See [Finding and fetching items](#finding-and-fetching-items). |
 | People | In game only. Everyone, with their portrait beside the list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
-| Controls | The nine keys (the one for Find items isn't set to begin with). Click a key, then press the new one: any key, mouse side button or controller button. Esc or another click leaves it as it was, and a key the mod already uses is refused, with what it's for. Combinations like `LeftShift + F` can be typed into `config.json`. |
+| Controls | The ten keys (the one for Find items isn't set to begin with). Click a key, then press the new one: any key, mouse side button or controller button. Esc or another click leaves it as it was, and a key the mod already uses is refused, with what it's for. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
 In a test save the add-on's tools get a page each (Fishing tests, Combat tests, Farming tests, Festival
@@ -311,7 +321,7 @@ measured or compared.
 | Pointer | 17 | With the lab's real pointer: tick boxes, choices, sliders clicked and dragged, the pages, the scroll bar, the wheel, the overview's switches and buttons. The setting itself is looked at afterwards. |
 | Keys | 5 | With real key presses: a new key, the same key, one that's taken, Esc, a click. |
 | Opening | 5 | F7, F6, Esc and the red cross; on the title screen too. |
-| Lists | 5 | Looking an item up by typing (what's typed does nothing else), every place it can be had and back, people by name, by place and as a farmhand sees them, and a list that stays put while it updates itself. |
+| Lists | 9 | Looking an item up by typing (what's typed does nothing else), every place it can be had and back, people by name, by place and as a farmhand sees them, and a list that stays put while it updates itself. The quests: a line for each, every place, a button on a line, the question and Esc to it, an empty journal. |
 | Controller | 10 | Down every page from the first thing to the last and up again: each one is come to, on a big and a small screen and the title screen. A, left and right, the shoulder buttons, the red cross. |
 
 The controller is played by the lab (the lab has none to plug in): the menu gets what the game sends it
@@ -379,7 +389,7 @@ not with keeping a Perfect.
 `AimCast`, `PerfectCast`, `AutoHook`, `AutoReel`, `KeepFishing`, `FishingEatFood`, `FishingEatEnergy`, `FishingFoodPriceCap`, `Treasure` as `"Always"`, `"KeepPerfect"` or `"Off"`, `CombatAssist`,
 `CombatMode` as `"Auto"` or `"Custom"`, `AutoBlock`, `AutoAttack`, `SwatShots`, `MeleeAimbot`, `SlingshotAimbot`,
 `SlingshotRange`, `SlingshotLockAngle`, `MenuKey`, `FishingToggleKey`, `CombatToggleKey`, `MineKey`,
-`PeopleKey`, `PeopleOrder` as `"Name"` or `"Place"`, a `Mining` section (`StopAtFloor`, `KnowLadderRock`,
+`QuestKey`, `PeopleKey`, `PeopleOrder` as `"Name"` or `"Place"`, a `Mining` section (`StopAtFloor`, `KnowLadderRock`,
 `MineOre`, `MineGems`, `MineGeodes`, `MineBarrels`, `PickUpItems`, `DetourTiles`, `JumpDownHoles`,
 `HuntMonsters`, `EatFood`, `FoodPriceCap`, `EatHealthPercent`, `LeaveHealthPercent`, `EatEnergy`,
 `LeaveEnergy`, `LeaveByTime`, `LeaveWhenFull`)). Out-of-range values are clamped. An old config with
@@ -1150,14 +1160,12 @@ And the lab isn't a Mac: how it feels is for the [checklist](#in-game-test-check
 
 <img src="assets/icon-items.png" width="56" align="right" alt="">
 
-*New in 1.18.0.* The **Find items** page of the F7 menu lists every item something of yours is still waiting for:
+*New in 1.18.0.* On the **Find items** page of the F7 menu, type part of an item's name in the box at the top and set
+how many you want. Under it are the items the **Community Center**'s bundles still need, once you can read the notes.
+Each line has the item, how many you have of how many, and the best place to get the rest.
 
-- **quests** from the journal: something to bring to someone, to collect, or somebody's lost belongings;
-- **special orders** from the board in town;
-- the **Community Center**'s bundles, once you can read the notes.
-
-Each line has the item, how many you have of how many, and the best place to get the rest. For anything else,
-type part of its name in the box at the top and set how many you want.
+*(Since 1.20.0)* what your quests and special orders ask for is on the [Quests](#quests) page, which does the whole of
+them. A click on a quest's line there shows the same list of places as here.
 
 **Get it**, at the end of the line, sends the farmer off to the best place. Click anywhere else on the line to
 see every place it knows of, the best at the top, and click one to get it there instead. While it's at work, a
@@ -1185,9 +1193,9 @@ walking to someone, going home and marking a field.
 If one place hasn't enough, it goes on to the next. If there's nowhere at all right now, the line says how the item
 is come by: what it grows from, where and when the fish bites, what it's made of.
 
-**Afterwards.** With a quest's or an order's item in the backpack it walks to the person who wants it and stops beside
-them with the item in your hand: "Cauliflower is in your hand: press the action button on Pierre to hand it
-over". Handing over is your button press. For a special order's drop box, or a bundle, it stops in front of that.
+**Afterwards.** With what a bundle asks for in the backpack, it walks to that bundle's note and stops in front of it.
+If you picked one of the places for a quest's item yourself, it walks to the person who wants it and stops beside them with
+the item in your hand; handing over is then your button press. (**Do it** on the Quests page does that too.)
 
 **Stopping.** Esc, at any time. Your movement keys take over while you hold them, and it carries on a second
 later. It also stops if you're hurt while walking or fishing (in the mine, the descent's own rules for eating and leaving go), if a
@@ -1222,8 +1230,8 @@ the farmer is.
 | Picking | 10 | Forage in the forest, a ripe crop, wheat with and without a scythe, cherries, berries, a finished keg; no more than are wanted; someone else gets there first. |
 | Quests, orders and bundles | 15 | Robin's axe and Lewis's shorts from where they lie, then to them. Something to bring, from a chest to the person, in hand on arrival. Things the game wants gathered aren't taken out of a chest. A quest given up on the way. The drop box, and the note in the Community Center. |
 | Shops | 31 | Yes, no and Esc to the question: exactly the number and the price it said, or nothing at all. Money for only some, none, or gone by the time it's there. Not open yet, shut on Wednesdays, shut before or while it's on the way, nobody at the counter, something lying in front of it. Pierre, JojaMart, Robin, Clint, Marnie, Gus, Willy, the clinic, the ice cream stand and the travelling cart. |
-| Fishing | 31 | Tired with something to eat: it eats and goes on, also when there isn't enough energy for even the first cast; Esc and the way-home key in the middle of a meal. Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing page's switches are as they were afterwards. |
-| Mines | 29 | Copper, iron, gold, stone, coal, quartz, amethysts, geodes, and what slimes, bats and shadow people drop: by the elevator to the right floors, and out again. Too far down, no pickaxe, no weapon, too late in the day, worn out, a full backpack. Starting on a floor that has it, and on one that hasn't. Then Clint's ore to Clint. |
+| Fishing | 30 | Tired with something to eat: it eats and goes on, also when there isn't enough energy for even the first cast; Esc and the way-home key in the middle of a meal. Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing page's switches are as they were afterwards. |
+| Mines | 28 | Copper, iron, gold, stone, coal, quartz, amethysts, geodes, and what slimes, bats and shadow people drop: by the elevator to the right floors, and out again. Too far down, no pickaxe, no weapon, too late in the day, worn out, a full backpack. Starting on a floor that has it, and on one that hasn't. Then Clint's ore to Clint. |
 | Stopping | 9 | Esc, a menu, a cutscene, being hurt, the other helpers' keys, the way-home key, the player's own movement keys (it carries on afterwards) and a chest closed by the player. Esc while fishing and in the mine is also tried as a real key press. |
 | The page itself | 4 | The list, the search, and the whole of it with the lab's real keyboard and pointer: typed, clicked, fetched. |
 | Co-op | 7 | As a farmhand: from chests on the farm and in their own cabin, seeds from Pierre by his schedule, something brought to him, copper, a sardine, and two more on a meal. |
@@ -1246,6 +1254,94 @@ the farmer is.
 
 **Not tested by the lab:** how it looks and feels on your computer. That's for the
 [checklist](#in-game-test-checklist).
+
+## Quests
+
+<img src="assets/icon-quests.png" width="56" align="right" alt="">
+
+*New in 1.20.0.* Press **F1** (or F7 > Quests > Do my quests), and the farmer does what can be done in your journal
+today, one thing after another. **Do it** at the end of a quest's line does only that one.
+
+**What it does:**
+
+- **Something to bring to someone, or to collect:** it gets it the way [Find items](#finding-and-fetching-items) does (your
+  backpack, chests, what's lying about or ripe, shops, fishing, the mines), walks up to the person and hands it over.
+- **Somebody's lost belongings:** picked up where they are, and brought back.
+- **Monsters to kill:** down the mine to the floors that have them, until there are enough, and back to say so.
+- **Introductions:** to everyone you haven't met, the nearest first.
+- **Somewhere to go:** a place to visit, the note in the Community Center, floor 5, 40 or 120 of the mines.
+- **Special orders:** found, and then into the drop box, the shipping bin or somebody's hands.
+- **Rewards:** money that's waiting in your journal is collected, at the start and again at the end.
+
+It isn't planned out beforehand, because people move and shops shut: after every step it looks again at what can be done
+now. A quest on its last day goes first. Otherwise it's whatever is done soonest, the way there and the work together, so
+things are handed over in passing and the mines come last.
+
+**Your things.** If any of it has to come out of your chests or be bought, it asks **once, before it sets off**: a line for
+each thing, with how many, where from, which quest it's for and what it costs, and what all of it comes to. Untick what you'd
+rather keep. Then it uses exactly that and nothing else of yours. Two quests that want the same thing are counted as two. If
+something turns up on the way that wasn't on the list (a chest was empty, a finished quest brought on another), it asks about
+that then. **Start without** does the quests that need none of it. Esc doesn't start.
+
+**What's left, and why.** At the end it says what it finished, what it collected, and what it had to leave: "Sashimi: Harvey
+can't be got next to where they are, until 3pm". The Quests page has all of it. Things only you can do (build a coop, craft
+a scarecrow, solve a riddle) are on the list with what the journal says about them, and are left to you.
+
+**Shopkeepers.** The game only lets you hand something to a person on the next tile, not across a counter. Pierre, Clint, Robin,
+Marnie, Willy and Gus can be walked round to. Harvey at the clinic's counter can't: what's for him waits until he has come out
+from behind it, and other quests are done meanwhile.
+
+**Two people on one spot.** The game hands a thing to whichever of them it comes to first, and that could be a present to the wrong
+one. So it waits a moment for one of them to move on, and otherwise leaves it and says so.
+
+**Stopping.** F1 again, Esc, or opening a menu. It also stops if you're hurt on the way, and when it's time to go
+[home](#home-in-time). A cutscene, or a question the game asks, is yours: it waits, and goes on afterwards. Your movement
+keys take over while you hold them.
+
+**What it doesn't do:**
+
+- take on quests from the board in front of Pierre's, or special orders;
+- give anybody a present: before it presses the button it has the game confirm that the person would take the item for the quest;
+- go to the desert, the island or the Skull Cavern, or hunt what only lives there (or duggies, which come up where they like);
+- grow, cook or craft what's asked for: it says how it's come by.
+
+**In co-op as a farmhand** your game only knows where people are by their schedules until you're in the same place, so
+some of them turn out to be somewhere else. Then it tries again, or says so.
+
+### How the quests were tested
+
+**The rules by themselves** (`Tests/QuestRoundTests.cs`): what goes first, that nothing is promised to two quests and no money
+spent twice, which floors have which monster.
+
+**In the real game** (`Lab/scripts/quest-suite.sh`): the lab puts quests in the journal and what they ask for somewhere in the
+world, and answers the question. Afterwards it reads from the game, not from the mod: which quests are finished, what was
+paid, what's left in the backpack, the chests and the shipping bin, and that nobody got a present.
+
+| | Cases | What's checked |
+|---|---|---|
+| Handing over | 7 | From the backpack, from a far row, ten out of twelve, the plain one rather than the gold one, with every slot taken, to someone who is walking, Robin's axe from where it lies. |
+| The question | 13 | Yes, no and Esc; one of two unticked; from a chest and from a shop; too dear, or money for only one of two; two quests wanting the same thing; a chest that's empty on arrival; something new that comes up on the way, agreed to and refused; a list long enough to scroll. |
+| People | 14 | Introductions, also with someone behind a shut door. Six shopkeepers at their counters, one who can't be reached, and one who comes out. Someone else on the very same spot. Two of the same quest from one person. Asleep, and not around today. |
+| Places | 6 | An outing, the beach with its scene and without, the note in the Community Center, Marnie's cave carrot, a casserole that has to wait for the evening. |
+| Left to you | 3 | A quest nobody can do for you, on its own and among others; an empty journal. |
+| What goes first | 4 | The last day, then the nearest; what a finished quest brings on; only the one that was asked for. |
+| Rewards | 4 | One that was waiting, two pages of them, a long name that moves the reward down, the journal closed by the player. |
+| Special orders | 3 | The drop box, the shipping bin, and one that only counts what is newly found. |
+| Stopping | 11 | Esc, the key again, another helper's key, a menu, being hurt, time to go home, the player steering for a while, a chest and a drop box shut by the player, and what it was carrying gone. |
+| Real keyboard and pointer | 4 | The key, the button on the first page, on the Quests page and on a quest's own line. |
+| Longer ones | 5 | Three slimes, the first five floors, ore for Clint, two sardines for Willy, and a whole morning of quests in one go. |
+| Co-op, as a farmhand | 3 | Out of a chest and to Lewis, an outing with its reward, introductions. |
+
+QUESTTOTAL
+
+**What the tests found.** All fixed:
+
+- With two people on one spot, the game handed the thing to the wrong one, as a present.
+- With money for only part of what a quest wanted, it bought that part, and then couldn't finish the quest.
+- Of two requests for the same thing from the same person, only one was mentioned at the end.
+- A walk that couldn't set off right after a scene ended the whole round, as if the player had stopped it.
+- The toolbar was sometimes left on another row.
+- Reading the shops and the ground all at once held the game up for a tenth of a second or more. It's now spread over several frames.
 
 ## Foraging
 
@@ -1787,6 +1883,8 @@ game's normal networked actions. So:
   a menu that's been left open for ten seconds once it's on the way, and a cutscene costs time there that it doesn't alone.
 - [Foraging](#foraging) as a farmhand: your game isn't told what's lying about in places you're not in, so it goes to each
   one and looks.
+- [Quests](#quests) as a farmhand: your own journal, and the special orders, which everybody shares. Where people are is taken
+  from their schedules until you're in the same place.
 - [Fetching items](#finding-and-fetching-items) opens a farmhand's own chests and the ones on the shared farm, never the ones in
   another player's cabin.
 - At a festival the helper plays for your own farmer only, with the same button presses the other
@@ -2030,7 +2128,7 @@ game's `NPC.TryLoadSchedule`) to the current time and gives the place and whethe
 
 **Finding and fetching items** (`Items/`)
 
-- `Items/WantList.cs` reads the quest log, the special orders and the bundle data into one list of wants: which
+- `Items/WantList.cs` turns a quest, a special order's part, a bundle or a name typed in into a want: which
   items will do, how many, of what quality, and who they're for.
 - `Items/Finder.cs` looks for places that have it: the farm's chests, everything lying, ripe or finished in every place that can be
   walked to, the shops' stock as the game itself makes it for today (`ShopBuilder.GetShopStock`), the fish data of every
@@ -2039,6 +2137,23 @@ game's `NPC.TryLoadSchedule`) to the current time and gives the place and whethe
 - `Items/ErrandPilot.cs` does the rest, one place after another, by handing the farmer to the parts that were there
   already: the walk to a person (`WalkPilot`, which can now go to a tile), the mine descent and the fishing loop,
   which both stop at a number. Chests are opened and shops are bought from through the game's own menus.
+
+**Quests** (`Quests/`)
+
+- `Quests/QuestBook.cs` reads the journal and the special orders into jobs: something to get or kill and whoever it's for,
+  somewhere to be, people to meet. Quests that are only a sentence in the game's data (reach floor 5, bring Marnie a cave
+  carrot) are spelled out there, one by one; what isn't known is shown and left to the player. For each job it says what's
+  next from here, how far that is, and what's in the way.
+- `Core/QuestRound.cs` picks which one to do next. There's no plan for the day: after every step everything is looked at
+  again, a job a tick.
+- `Quests/QuestPilot.cs` does them. Getting things is `Items/ErrandPilot.cs`'s and walking `Walking/WalkPilot.cs`'s; its own
+  part is the question at the start (`Menu/QuestAskMenu.cs`), the handing over, the drop box, the shipping bin and the journal.
+- What the player said yes to is an `Items/Permit.cs`: so many of an item out of chests, so many off a shop's shelf at that
+  price. It's used up as things are taken, and an errand that needs more than it allows comes back and says so. Before the
+  question, `Core/SetAside.cs` promises each stack, and the money, to one quest at a time.
+- Before a thing is held out to somebody, the game's own test (`OnItemOfferedToNpc` with `probe`) says whether they'd take
+  it for the quest. If not, the button isn't pressed: it would be a present.
+- Where each monster lives is in `Core/MonsterFloors.cs`; the mine descent is sent after it with a `Mining/MineOrder.cs`, as it is for ore.
 
 **Foraging** (`Foraging/ForagePilot.cs`)
 
@@ -2134,6 +2249,10 @@ Lab/scripts/walk-suite.sh
 # Finding and fetching items in the real game: chests, forage, shops, fish, the mines, and handing over.
 # --only "Shops:" runs some of it, --join runs the co-op cases.
 Lab/scripts/item-suite.sh
+
+# Quests in the real game: what's handed over, what's asked first, what's left and why, and whole rounds.
+# --only "Asking:" runs some of it, --join runs the co-op cases.
+Lab/scripts/quest-suite.sh
 
 # Foraging in the real game: single things, and whole days on farms with dice of their own. --seeds 101-140
 # has other farms, --join runs the co-op cases.
@@ -2371,12 +2490,19 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | P8 | During a walk: hold a movement key, then let go; then press Esc | You walk where you like; a second after you let go it carries on; Esc ends it with "Walking stopped" |
 | P9 | Go on Sandy (in the desert) | "Can't walk to Sandy: there's no way on foot ..." and the farmer doesn't move |
 | P10 | Co-op: Go on the other player | It walks to them, wherever they are that can be walked to |
-| L1 | F7 > Find items, with a quest in the journal that wants an item | The quest is listed with the item, how many you have, and the best place to get it |
-| L2 | Put a few of that item in a chest on the farm, stand in town, and click **Get it** on its line | The farmer walks home, takes just what's missing out of the chest, and brings it to whoever wants it; the item is in your hand when it stops |
+| L1 | F7 > Find items, once you can read the Community Center's notes | Its bundles' items are listed, with how many you have and the best place to get them |
+| L2 | Put a few parsnips in a chest on the farm, stand in town, look up Parsnip and click **Get it** | The farmer walks home and takes just as many as you asked for out of the chest |
 | L3 | Type "parsnip s" in the box on a weekday morning, set How many to 5, click **Get it** on Parsnip Seeds | It asks before buying, with the shop and the price; on yes it walks to Pierre's and buys exactly that many; on no nothing happens |
 | L4 | Look up a fish that's biting now, with a rod in the backpack | It walks to the water, casts and fishes until it has one, then stops |
 | L5 | Look up Copper Ore, How many 10, with a pickaxe and a weapon | It goes into the mines, collects copper, and comes out again with ten |
 | L6 | During any of these press Esc | "Errand stopped", and how many it got |
+| Q1 | With two or three quests in the journal, F7 > Quests | A line for each with what's next, how long it has left and a **Do it** button; things only you can do have no button |
+| Q2 | Put something a quest wants in a chest, then press F1 | One question, with a line for it, where it comes from and which quest it's for; **Use and start** fetches just that many and hands them over; the quest is done and its reward collected |
+| Q3 | The same, but untick a line; another day **Start without**; another day Esc | What's unticked stays in the chest, and its quest is named at the end with the reason; Esc starts nothing |
+| Q4 | A quest for Harvey while he's behind the clinic's counter | It says he can't be got next to and until when, and does the other quests |
+| Q5 | "Introductions", F1 | It goes from person to person and talks to them; nobody gets a present, whatever you were holding |
+| Q6 | During any of these: hold a movement key, let go, then press Esc | You walk where you like; a second after you let go it carries on; Esc stops it and it says what's done |
+| Q7 | A special order's items, F1 | They end up in its drop box (or the shipping bin), and the reward is collected |
 | FO1 | On a morning in spring, press F2 | "Foraging" at the top with the place and how many are left; the farmer walks from place to place and picks things up; it ends with what it got and what it left |
 | FO2 | During it: hold a movement key, let go, then press Esc | You walk where you like; a second after you let go it carries on; Esc stops it |
 | FO3 | Salmonberry days (spring 15 to 18), F2 | It shakes the bushes that have berries, and picks up what falls |

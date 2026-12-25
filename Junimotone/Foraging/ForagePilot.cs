@@ -8,6 +8,7 @@ using Junimotone.Items;
 using Junimotone.Menu;
 using Junimotone.Mining;
 using Junimotone.People;
+using Junimotone.Quests;
 using Junimotone.Walking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -35,6 +36,9 @@ internal sealed partial class ForagePilot
     /*********
     ** Tuning
     *********/
+    /// <summary>How long to keep trying to turn the toolbar back at the end, if the game won't have it yet (ticks).</summary>
+    private const int RestoreWait = 180;
+
     /// <summary>After the player touches the movement keys, leave everything to them for this long (ticks).</summary>
     private const int YieldTicks = 60;
 
@@ -213,7 +217,7 @@ internal sealed partial class ForagePilot
         /// <summary>It's over, but for walking out of where there are monsters: what to say then.</summary>
         public bool Leaving;
 
-        public int YieldUntil, Health, MessageSince, HandBefore, RowsTurned, FoughtAt;
+        public int YieldUntil, Health, MessageSince, HandBefore, RowsTurned, RestoreUntil, FoughtAt;
         public bool Fighting;
         public readonly Dictionary<string, int> PackBefore = new();
         public readonly List<Food> Foods = new();
@@ -269,7 +273,7 @@ internal sealed partial class ForagePilot
             return Refuse("You're on the way home");
         if (FarmPilot.ActiveHere)
             return Refuse("Stop the farm chores first");
-        if (MinePilot.ActiveHere)
+        if (MinePilot.ActiveHere && !QuestPilot.ActiveHere)
             return Refuse("Stop the mine descent first");
         if (Game1.eventUp || Game1.isFestival())
             return Refuse("Not while something is going on");
@@ -278,6 +282,7 @@ internal sealed partial class ForagePilot
         if (Game1.player.isRidingHorse())
             return Refuse("Get off your horse first");
         // (An errand or a walk to someone gives way: this was asked for after it.)
+        QuestPilot.Instance?.Stop(quiet: true);
         ErrandPilot.Instance?.Stop(quiet: true);
         WalkPilot.Instance?.Stop(quiet: true);
         if (!PilotInput.Available || run.Input.SlotTaken)
@@ -310,7 +315,10 @@ internal sealed partial class ForagePilot
         run.MeasuredIn = null;
         run.Now = null;
         run.Walking = run.ToDrops = run.ToLook = run.Leaving = run.Fighting = run.Around = false;
-        run.YieldUntil = run.MessageSince = run.RowsTurned = 0;
+        run.YieldUntil = run.MessageSince = 0;
+        if (run.RestoreUntil == 0)
+            run.RowsTurned = 0;
+        run.RestoreUntil = 0;
         run.FoughtAt = int.MinValue / 2;
         run.Health = player.health;
         run.HandBefore = player.CurrentToolIndex;
@@ -371,9 +379,9 @@ internal sealed partial class ForagePilot
         if (Context.IsWorldReady)
         {
             Farmer player = Game1.player;
+            run.RestoreUntil = MineActions.RestoreRows(player, ref run.RowsTurned) ? 0 : Game1.ticks + RestoreWait;
             if (!player.UsingTool)
             {
-                MineActions.RestoreRows(player, ref run.RowsTurned);
                 if (run.HandBefore >= 0 && run.HandBefore < Math.Min(12, player.Items.Count))
                     player.CurrentToolIndex = run.HandBefore;
             }
@@ -444,7 +452,11 @@ internal sealed partial class ForagePilot
     {
         Run run = runs.Value;
         if (!run.Active)
+        {
+            if (run.RestoreUntil != 0 && (!Context.IsWorldReady || Game1.ticks > run.RestoreUntil || MineActions.RestoreRows(Game1.player, ref run.RowsTurned)))
+                run.RestoreUntil = 0;
             return;
+        }
         try
         {
             Step(run);
@@ -711,11 +723,7 @@ internal sealed partial class ForagePilot
     }
 
     /// <summary>A clock that says when so many milliseconds are over.</summary>
-    private static Func<bool> Budget(double ms)
-    {
-        long began = System.Diagnostics.Stopwatch.GetTimestamp();
-        return () => (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency >= ms;
-    }
+    private static Func<bool> Budget(double ms) => GroundScanner.After(ms);
 
     /// <summary>A train is going through: there's no crossing the tracks for now.</summary>
     private static bool TrainIn(GameLocation place) => place is Railroad { train.Value: not null };

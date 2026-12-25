@@ -13,8 +13,8 @@ using StardewValley.Menus;
 namespace Junimotone.Menu;
 
 /// <summary>
-/// The Find items page: what the quests, the orders and the Community Center ask for, a box to look any other
-/// item up in, and for each of them the best place to get it. What was typed stays for as long as the menu
+/// The Find items page: a box to look any item up in, what the Community Center asks for, and for each of
+/// them the best place to get it. (What the journal asks for has a page of its own: <see cref="QuestsPage"/>.) What was typed stays for as long as the menu
 /// is only away for the list of places (<see cref="SourceMenu"/>).
 /// </summary>
 internal sealed class ItemsPage
@@ -89,7 +89,8 @@ internal sealed class ItemsPage
     {
         Farmer player = Game1.player;
         finder ??= new Finder(player);
-        wants ??= WantList.Read(player);
+        wants ??= WantList.Read();
+        string journal = "What your quests and special orders need is on the Quests page.";
 
         page.Add(new SearchRow(this, page.Width), "Type part of an item's name to find out where to get it.");
         if (Text.Length > 0)
@@ -114,11 +115,8 @@ internal sealed class ItemsPage
             return;
         }
 
-        Section(page, "Quests", AskedBy.Quest);
-        Section(page, "Special Orders", AskedBy.Order);
         Section(page, "Community Center", AskedBy.Bundle);
-        if (wants.Count == 0)
-            page.Note("No quest, order or bundle is asking for an item right now. Type a name above to find anything else.");
+        page.Note(wants.Count == 0 ? $"Type a name above to find out where to get it. {journal}" : journal);
     }
 
     private void Section(PageBuilder page, string title, AskedBy by)
@@ -178,8 +176,7 @@ internal sealed class ItemsPage
 
     public static void SetOff(Want want, string? only)
     {
-        MinePilot.Instance?.Stop("Mine descent stopped");
-        FarmPilot.Instance?.Stop("Farming stopped");
+        Starts.MakeWay();
         ErrandPilot.Instance?.Start(want, only);
     }
 

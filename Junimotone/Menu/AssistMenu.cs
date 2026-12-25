@@ -254,6 +254,7 @@ internal sealed class AssistMenu : IClickableMenu
             return;
         currentTab = tab;
         ItemsPage.Leave();
+        QuestsPage.Leave();
         // (Where the page was scrolled to when it was last left.)
         int top = scrolledTo[tab];
         BuildRows();
@@ -661,7 +662,7 @@ internal sealed class AssistMenu : IClickableMenu
         if (held is not null || scrolling)
             return;
 
-        if (CurrentTabName == Pages.ItemsTab && ItemsPage.For(this).Update(time))
+        if ((CurrentTabName == Pages.ItemsTab && ItemsPage.For(this).Update(time)) || (CurrentTabName == Pages.QuestsTab && QuestsPage.For(this).Update()))
             BuildRows();
         // The list of where everyone is keeps itself up to date.
         if (CurrentTabName == Pages.PeopleTab && (sinceRefreshMs += time.ElapsedGameTime.Milliseconds) >= 1000)
@@ -675,6 +676,7 @@ internal sealed class AssistMenu : IClickableMenu
     {
         Listening()?.Cancel();
         ItemsPage.Leave();
+        QuestsPage.Leave();
         Assist.SaveConfig();
         base.cleanupBeforeExit();
     }
@@ -712,6 +714,9 @@ internal sealed class AssistMenu : IClickableMenu
             drawHoverText(b, pages[hoveredTab].Label, Game1.smallFont);
         else if (about == Rectangle.Empty && pointed is not null && hoverMs >= PopUpAfter && held is null && AboutRow(pointed).Text is { Length: > 0 } text)
         {
+            // (The panel has the name over it. Here there's only the line's own, and that can be cut off.)
+            if (pointed.NameInFull is { Length: > 0 } name)
+                text = $"{name}\n\n{text}";
             Rectangle at = PopUp(text, places[hovered - list.Top], out string[] lines);
             drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), at.X, at.Y, at.Width, at.Height, Color.White);
             for (int i = 0; i < lines.Length; i++)

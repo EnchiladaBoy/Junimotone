@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Junimotone.Core;
 using Microsoft.Xna.Framework;
 using StardewValley;
 
@@ -80,17 +81,38 @@ internal sealed class Want
     /// <summary>For a quest's lost item: the place and the tile it's on.</summary>
     public (string Place, Point Tile)? Lost;
 
+    /// <summary>Not a thing but a monster: whether one of this name counts. <see cref="StillToCome"/> is how many are left to kill.</summary>
+    public Func<string, bool>? Prey;
+
+    /// <summary>For monsters, or a floor of the mines to get down to: where that is. Null for one that's nowhere it can go.</summary>
+    public MineGood? Hunting;
+    public bool JustDown;
+
+    /// <summary>It isn't an item that's wanted.</summary>
+    public bool NoItem => Prey is not null || JustDown;
+
+    /// <summary>
+    /// For a quest: with everything there, handing it over (or saying so) to who it's for finishes this. For an order that
+    /// wants things found first and handed in after, the first half isn't finished that way.
+    /// </summary>
+    public bool HandsIn;
+
+    /// <summary>Whether the game would take this item from the player for it, if they held it out to this person now.</summary>
+    public Func<NPC, Item, bool>? Takes;
+
     /// <summary>How it's to be had when it can't be fetched (it has to be made).</summary>
     public string Hint = "";
 
     /// <summary>What's in a list of items that counts, in all or in the one biggest stack.</summary>
-    public int CountIn(IEnumerable<Item?> items)
+    /// <param name="left">How many of a stack are still to be had, when some of it is meant for something else.</param>
+    public int CountIn(IEnumerable<Item?> items, Func<Item, int>? left = null)
     {
+        left ??= item => item.Stack;
         if (!OneStack)
         {
             int all = 0;
             foreach (Item? item in items)
-                all += item is not null && Counts(item) ? item.Stack : 0;
+                all += item is not null && Counts(item) ? left(item) : 0;
             return all;
         }
         var kinds = new Dictionary<(string, int), int>();
@@ -100,7 +122,7 @@ internal sealed class Want
             if (item is null || !Counts(item))
                 continue;
             (string, int) kind = (item.QualifiedItemId, item.Quality);
-            kinds[kind] = kinds.GetValueOrDefault(kind) + item.Stack;
+            kinds[kind] = kinds.GetValueOrDefault(kind) + left(item);
             most = Math.Max(most, kinds[kind]);
         }
         return most;

@@ -49,6 +49,9 @@ internal abstract class MenuRow
     /// <summary>How much room the label has. (More than it needs, or it's cut off.)</summary>
     public virtual int LabelRoom => Width - LabelX - Edge;
 
+    /// <summary>Its name, if that's one from outside (another mod's, or another language's) that's too long for the line. Empty if it isn't cut off.</summary>
+    public virtual string NameInFull => "";
+
     protected int LabelX => Edge + (Sub ? 28 : 0);
 
     /// <param name="at">Where on the row.</param>

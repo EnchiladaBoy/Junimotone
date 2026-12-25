@@ -110,6 +110,12 @@ internal static class Pages
     /// <summary>The internal name of the page that finds items and gets them.</summary>
     public const string ItemsTab = "items";
 
+    /// <summary>The internal name of the page that lists the quests and does them.</summary>
+    public const string QuestsTab = "quests";
+
+    /// <summary>The game's own picture for the journal.</summary>
+    public static readonly Rectangle JournalIcon = new(383, 493, 11, 14);
+
     public static IReadOnlyList<PageInfo> ForContext(bool titleMode)
     {
         var pages = new List<PageInfo>
@@ -134,7 +140,9 @@ internal static class Pages
         // The lists of what's wanted and of where everyone is need a farm to be loaded.
         if (!titleMode)
         {
-            pages.Add(new(ItemsTab, "Find items", 2, "What your quests, orders and bundles still need, and where to get it. Or type the name of anything else.\n\nGet it walks you there and fetches it.",
+            pages.Add(new(QuestsTab, "Quests", 2, "Does the quests and special orders in your journal: gets what they ask for, hands it over, and collects the rewards.\n\nIt never takes on new ones.",
+                (b, at) => Look.Icon(b, at, Game1.mouseCursors, JournalIcon), QuestsPage.Build));
+            pages.Add(new(ItemsTab, "Find items", 2, "Where to get anything: type its name. And what the Community Center still needs.\n\nGet it walks you there and fetches it.",
                 (b, at) => Look.Icon(b, at, Game1.mouseCursors, new Rectangle(80, 0, 16, 16)), ItemsPage.Build));
             pages.Add(new(PeopleTab, "People", 2, "Where everyone is right now.\n\nGo walks you to them, and stops beside them.",
                 (b, at) => Look.Icon(b, at, Game1.mouseCursors, new Rectangle(211, 428, 7, 6)), Everyone));
@@ -522,6 +530,7 @@ internal static class Pages
             ("Mine descent start/stop", () => c.MineKey, v => c.MineKey = v, "Starts a descent from the mine floor you're on, or stops the one that's going."),
             ("Farm chores start/stop", () => c.FarmKey, v => c.FarmKey = v, "Starts the farm chores where you're standing, or stops them."),
             ("Foraging start/stop", () => c.ForageKey, v => c.ForageKey = v, "Starts gathering what grows wild, from where you're standing, or stops it."),
+            ("Quests start/stop", () => c.QuestKey, v => c.QuestKey = v, "Starts doing the quests in your journal, or stops it."),
             ("Go home / stay out", () => c.HomeKey, v => c.HomeKey = v, "Walks you home now. When you're about to be taken home, or are on the way, it stops that instead."),
             ("Where is everyone", () => c.PeopleKey, v => c.PeopleKey = v, "Opens this menu on the People page."),
             ("Find items", () => c.ItemsKey, v => c.ItemsKey = v, "Opens this menu on the Find items page. No key is set to begin with."),

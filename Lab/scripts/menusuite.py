@@ -21,13 +21,17 @@ def case(group, name, *steps, title=False, **options):
     CASES.append(dict(name=f'{group}: {name}', steps=list(steps), title=title, options=options))
 
 
+# A journal with a bit of everything in it: ready, to be fetched, to be bought, for later, the player's own, and done.
+JOURNAL = ['date spring 5', 'deliver Jodi (O)190*1 title=Cauliflower pay=350 days=2', 'npc Jodi Town<BusStop+6,3', 'chest Farm+5,4 (O)190*4', 'greet Lewis Robin Pierre', 'collect Clint (O)378*20 title=A_Gathering_With_Quite_A_Long_Name',
+           'slay Dust_Spirit*10 Clint title=Dusty', 'go Beach title=Outing', 'riddle', 'quest 102', 'quest 14', 'order Willy', 'order Emily', 'finished 300']
+
 # ---------------------------------------------------------------- how it's laid out
 SCREENS = ['1280x720', '1366x768', '1440x900', '1512x945', '1728x1080', '1920x1080', '2560x1440', '1024x768', '1024x576', '853x480', '640x720']
 for screen in SCREENS:
-    case('Layout', f'every page on a screen of {screen}', 'open:overview', f'fit:{screen}')
+    case('Layout', f'every page on a screen of {screen}', 'open:overview', f'fit:{screen}', Set=JOURNAL)
     case('Layout', f'the Custom pages on a screen of {screen}', 'open:overview', 'set:FishingMode=Custom', 'set:CombatMode=Custom', f'fit:{screen}')
 for scale in (0.75, 1.25, 1.5):
-    case('Layout', f'every page with the game\'s UI at {scale:.0%}', 'open:overview', f'audit:{scale:.0%}', UiScale=scale)
+    case('Layout', f'every page with the game\'s UI at {scale:.0%}', 'open:overview', f'audit:{scale:.0%}', UiScale=scale, Set=JOURNAL)
 case('Layout', 'the title screen\'s pages', 'press:F7', 'expect:menu=AssistMenu', 'audit:title', 'shot:menu-title', 'press:Escape', 'expect:menu=none', title=True)
 for screen in ('853x480', '1920x1080'):
     case('Layout', f'the title screen\'s pages on a screen of {screen}', 'press:F7', f'fit:{screen}', 'press:Escape', title=True)
@@ -42,7 +46,7 @@ case('Opening', 'on the title screen', 'press:F7', 'expect:menu=AssistMenu', 'ex
      'click:Auto-fishing', 'expect:AutoFishing=False', 'click:Auto-fishing', 'expect:AutoFishing=True', 'press:Escape', 'expect:menu=none', title=True)
 
 # ---------------------------------------------------------------- the pointer
-case('Pointer', 'each page by its name', *[step for page in ('fishing', 'combat', 'mining', 'farming', 'festivals', 'home', 'items', 'people', 'controls', 'overview')
+case('Pointer', 'each page by its name', *[step for page in ('fishing', 'combat', 'mining', 'farming', 'foraging', 'festivals', 'home', 'quests', 'items', 'people', 'controls', 'overview')
                                           for step in (f'clickpage:{page}', f'expect:page={page}')], before=['open:overview'])
 case('Pointer', 'a tick box, on the box and on its name', 'open:farming', 'set:Farming.Water=true', 'click:Water', 'expect:Farming.Water=False',
      'click:Water#line', 'expect:Farming.Water=True')
@@ -59,7 +63,7 @@ case('Pointer', 'a slider, clicked and dragged', 'open:home', 'set:Home.SpareMin
      'click:Time to spare#t0', 'expect:Home.SpareMinutes=10', 'point:Time to spare#t0', 'down', 'point:Time to spare#t100', 'wait:12', 'up', 'expect:Home.SpareMinutes=240', 'set:Home.SpareMinutes=30')
 case('Pointer', 'a click on a slider\'s name changes nothing', 'open:home', 'set:Home.SpareMinutes=30', 'click:Time to spare#line', 'expect:Home.SpareMinutes=30')
 case('Pointer', 'the overview\'s switches, and its lines', 'open:overview', 'click:Fishing', 'expect:AutoFishing=False', 'expect:page=overview', 'click:Fishing', 'expect:AutoFishing=True',
-     'click:Combat#line', 'expect:page=combat', 'show:overview', 'click:Farm chores#line', 'expect:page=farming')
+     'click:Combat#line', 'expect:page=combat', 'show:overview', 'click:Farm chores#line', 'expect:page=farming', 'show:overview', 'click:Quests#line', 'expect:page=quests')
 case('Pointer', 'Start on the overview starts the farm chores', 'open:overview', 'click:Farm chores', 'expect:menu=none', 'press:F7', 'expect:farming=False')
 case('Pointer', 'the wheel scrolls to both ends', 'open:farming', 'point:Start farming', 'wheel:60', 'wait:20', 'expect:bottom=True', 'wheel:-60', 'wait:20', 'expect:top=0')
 case('Pointer', 'the scroll bar, dragged', 'open:farming', 'pointbar:0', 'down', 'pointbar:100', 'wait:12', 'up', 'expect:bottom=True', 'pointbar:100', 'down', 'pointbar:0', 'wait:12', 'up', 'expect:top=0')
@@ -86,13 +90,19 @@ case('Lists', 'typing looks an item up, and keys typed do nothing else', 'open:i
      'expect:menu=AssistMenu', 'press:Escape', 'expect:typing=False', 'expect:menu=AssistMenu', 'shot:menu-parsnip', 'press:Escape', 'expect:menu=none')
 case('Lists', 'every place an item can be got from, and back', 'open:items', 'click:Find an item', 'type:parsnip', 'press:Escape', 'click:Parsnip Seeds#0', 'expect:menu=SourceMenu', 'shot:menu-places',
      'press:Escape', 'wait:20', 'expect:page=items', 'expect:row Parsnip Seeds=True')
+case('Lists', 'the quests: a line for each, and every place one can be got from', 'open:quests', 'wait:40', 'expect:row Cauliflower=True', 'expect:row Introductions=True', 'expect:row Lab riddle=True', 'expect:row Outing=True', 'expect:row Lab finished=True', 'shot:menu-quests',
+     'click:Cauliflower#0', 'expect:menu=SourceMenu', 'press:Escape', 'wait:20', 'expect:page=quests', 'expect:row Cauliflower=True', Set=JOURNAL)
+case('Lists', 'Do it closes the menu and sets off', 'open:quests', 'wait:40', 'click:Outing', 'expect:menu=none', 'expect:quests=True', 'press:Escape', 'wait:20', 'expect:quests=False', Set=JOURNAL)
+case('Lists', 'Do my quests asks first, and Esc to that starts nothing', 'open:quests', 'wait:40', 'click:Do my quests', 'wait:60', 'expect:menu=QuestAskMenu', 'shot:menu-quest-ask', 'press:Escape', 'wait:20', 'expect:menu=none', 'expect:quests=False',
+     Set=['date spring 5', 'deliver Jodi (O)190*1 title=Cauliflower pay=350', 'npc Jodi Town<BusStop+6,3', 'chest Farm+5,4 (O)190*4'])
+case('Lists', 'an empty journal', 'open:quests', 'wait:20', 'expect:row Do my quests=True', 'shot:menu-quests-none')
 case('Lists', 'people as a farmhand sees them, by schedule', 'farmhand:on', 'open:people', 'wait:90', 'shot:menu-farmhand', 'audit:farmhand', 'fit:853x480', 'fit:1920x1080')
 case('Lists', 'people by place', 'open:people', 'click:Order#p1', 'expect:PeopleOrder=Place', 'click:Order#p0', 'expect:PeopleOrder=Name')
 case('Lists', 'the list of people stays put while it keeps itself up to date', 'open:people', 'pointbar:100', 'down', 'up', 'expect:bottom=True', 'wait:150', 'expect:bottom=True')
 
 # ---------------------------------------------------------------- a controller
-case('Controller', 'comes to everything on every page', 'pads:on', 'open:overview', 'walkpad')
-case('Controller', 'comes to everything, the Custom pages too, on a small screen', 'set:FishingMode=Custom', 'set:CombatMode=Custom', 'pads:on', 'open:overview', 'walkpad', UiScale=1.5)
+case('Controller', 'comes to everything on every page', 'pads:on', 'open:overview', 'walkpad', Set=JOURNAL)
+case('Controller', 'comes to everything, the Custom pages too, on a small screen', 'set:FishingMode=Custom', 'set:CombatMode=Custom', 'pads:on', 'open:overview', 'walkpad', UiScale=1.5, Set=JOURNAL)
 case('Controller', 'A ticks and starts', 'pads:on', 'open:overview', 'expect:on=Fishing', 'pad:a', 'expect:AutoFishing=False', 'pad:a', 'expect:AutoFishing=True',
      'pad:left', 'expect:on=Fishing#0', 'pad:a', 'expect:page=fishing')
 case('Controller', 'left and right change a value', 'pads:on', 'open:home', 'set:Home.SpareMinutes=30', 'expect:on=Go home now', 'pad:down', 'expect:on=Take me home before 2:00am', 'pad:down', 'expect:on=Time to spare',

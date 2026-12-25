@@ -64,6 +64,9 @@ internal sealed class Source
     public MineGood? Good;
     public string Mined = "";
 
+    /// <summary>Walk down from wherever the elevator goes to, however far that is.</summary>
+    public bool OnFoot;
+
     /// <summary>The same for the same source, from one look to the next.</summary>
     public string Key => Kind switch
     {

@@ -672,6 +672,25 @@ BASKET = [
 BASKET_PAL = {'o': '#4a2a1c', 'd': '#9a6a4c', 'y': '#ffd84a', 'Y': '#e89f1e', 'g': '#4a9e3a', 'R': '#c8433a', 'w': '#ffffff', 'c': '#f2d6a2',
               'b': '#d3ad74', 'B': '#b0834e'}
 
+SCROLL = [
+    '..oooooooooooo..',
+    '.orrRrrrrrrRrro.',
+    '.orRooooooooRro.',
+    '..oocccccccboo..',
+    '...occcyyccbo...',
+    '...occcyyccbo...',
+    '...occcyyccbo...',
+    '...occcyyccbo...',
+    '...occcccccbo...',
+    '...occcyyccbo...',
+    '...occcyyccbo...',
+    '..oocccccccboo..',
+    '.orRooooooooRro.',
+    '.orrRrrrrrrRrro.',
+    '..oooooooooooo..',
+]
+SCROLL_PAL = {'o': '#4a2a1c', 'r': '#c98a55', 'R': '#9a5c34', 'c': '#fbe7b8', 'b': '#dcb87c', 'y': '#d8553a'}
+
 EGG = [
     '....oooo....',
     '...oppppo...',
@@ -821,6 +840,7 @@ def main():
         'home': sprite(HOUSE, HOUSE_PAL),
         'items': sprite(LENS, LENS_PAL),
         'foraging': sprite(BASKET, BASKET_PAL),
+        'quests': sprite(SCROLL, SCROLL_PAL),
         'coop': pair(),
         'auto': sprite(KEY, KEY_PAL),
     }

@@ -29,15 +29,17 @@ internal sealed class SourceMenu : IClickableMenu
 
     private readonly Want want;
     private readonly List<Source> sources;
-    private readonly string hint;
+    private readonly string hint, tab;
     private int first, shown;
     private bool going;
 
-    public SourceMenu(Want want, List<Source> sources)
+    /// <param name="tab">The page it was opened from, and goes back to.</param>
+    public SourceMenu(Want want, List<Source> sources, string tab = Pages.ItemsTab)
         : base(0, 0, MenuWidth, Head + RowHeight, showUpperRightCloseButton: true)
     {
         this.want = want;
         this.sources = sources;
+        this.tab = tab;
         hint = Hints.For(want);
         Layout();
         if (Game1.options.SnappyMenus)
@@ -130,7 +132,7 @@ internal sealed class SourceMenu : IClickableMenu
             ItemsPage.KeepTyped = true;
             try
             {
-                Game1.activeClickableMenu = new AssistMenu(titleMode: false, Math.Max(0, Pages.IndexOf(Pages.ItemsTab, titleMode: false)));
+                Game1.activeClickableMenu = new AssistMenu(titleMode: false, Math.Max(0, Pages.IndexOf(tab, titleMode: false)));
             }
             finally
             {

@@ -116,6 +116,9 @@ internal sealed partial class LabEntry
         if (Game1.activeClickableMenu is not null)
             Game1.exitActiveMenu();
         EndMenu(scenario.Name);
+        foreach (Action undo in Enumerable.Reverse(itemUndo))
+            undo();
+        itemUndo.Clear();
         phase = Phase.Between;
         waitUntil = Game1.ticks + 20;
     }
@@ -425,6 +428,7 @@ internal sealed partial class LabEntry
             "typing" => ((bool)AccessTools.Property(AccessTools.TypeByName("Junimotone.Menu.ItemsPage"), "Typing")!.GetValue(null)!).ToString(),
             "farming" => ((bool)AccessTools.Property(AccessTools.TypeByName("Junimotone.Farming.FarmPilot"), "ActiveHere")!.GetValue(null)!).ToString(),
             "walking" => ((bool)AccessTools.Property(AccessTools.TypeByName("Junimotone.Walking.WalkPilot"), "ActiveHere")!.GetValue(null)!).ToString(),
+            "quests" => QuestActive.ToString(),
             "on" => OnWhat(),
             _ when pair[0].StartsWith("row ") => RowsOf(NeedMenu()).Any(row => (string)Read(row, "Label")! == pair[0][4..]).ToString(),
             _ => Setting(pair[0])?.ToString() ?? "null",
@@ -602,7 +606,11 @@ internal sealed partial class LabEntry
                 }
                 if (!body.Contains(slot))
                     Wrong(name, $"{what} sticks out of the page: {slot} in {body}");
-                if (kind is not ("NoteRow" or "ButtonsRow" or "PeopleRow" or "ItemRow" or "SearchRow") && Look<int>("Wide", (string)Read(row, "Label")!) > (int)Read(row, "LabelRoom")!)
+                // (A quest's name can be anyone's, and cut off, if what's said about the line has it in full.)
+                string full = (string)Read(row, "NameInFull")!;
+                if (full.Length > 0 && full != (string)Read(row, "Label")!)
+                    Wrong(name, $"{what}: its name in full is \"{full}\"");
+                if (full.Length == 0 && kind is not ("NoteRow" or "ButtonsRow" or "PeopleRow" or "ItemRow" or "SearchRow") && Look<int>("Wide", (string)Read(row, "Label")!) > (int)Read(row, "LabelRoom")!)
                     Wrong(name, $"{what} is cut off ({Look<int>("Wide", (string)Read(row, "Label")!)} in {Read(row, "LabelRoom")})");
                 if (kind == "HelperRow" && Look<int>("Wide", (string)Read(row, "State")!) > (int)Read(row, "TextRoom")!)
                     Wrong(name, $"{what}: \"{Read(row, "State")}\" is cut off ({Look<int>("Wide", (string)Read(row, "State")!)} in {Read(row, "TextRoom")})");
@@ -622,7 +630,7 @@ internal sealed partial class LabEntry
                     if (kind == "ButtonsRow" && Look<int>("Wide", ((IEnumerable<string>)Read(row, "Labels")!).ElementAt(n)) > spots[n].Width - 16)
                         Wrong(name, $"the button \"{((IEnumerable<string>)Read(row, "Labels")!).ElementAt(n)}\" is cut off");
                     object said = Ask(row, "About", spots[n].Center)!;
-                    CheckText((string)Read(said, "Item1")!, (string)Read(said, "Item2")!, $"what's said about {(kind == "ButtonsRow" ? ((IEnumerable<string>)Read(row, "Labels")!).ElementAt(n) : what)}", kind is "PeopleRow" ? 250 : kind is "ItemRow" ? 108 : 0);
+                    CheckText((string)Read(said, "Item1")!, (full.Length > 0 && about == Rectangle.Empty ? full + "\n\n" : "") + (string)Read(said, "Item2")!, $"what's said about {(kind == "ButtonsRow" ? ((IEnumerable<string>)Read(row, "Labels")!).ElementAt(n) : what)}", kind is "PeopleRow" ? 250 : kind is "ItemRow" ? 108 : 0);
                 }
                 if (kind == "ChoiceRow")
                 {

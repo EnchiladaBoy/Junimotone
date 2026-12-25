@@ -9,6 +9,7 @@ using Junimotone.Farming;
 using Junimotone.Foraging;
 using Junimotone.Mining;
 using Junimotone.People;
+using Junimotone.Quests;
 using StardewModdingAPI;
 using StardewModdingAPI.Utilities;
 using StardewValley;
@@ -290,6 +291,7 @@ internal sealed class WalkPilot
             return false;
         if (FarmPilot.ActiveHere)
             return Refuse("Stop the farm chores first");
+        QuestPilot.Instance?.Stop(quiet: true);
         ForagePilot.Instance?.Stop(quiet: true);
         if (run.Active)
             Finish(run, "Walking stopped", reached: false, quiet: true);
@@ -1581,7 +1583,7 @@ internal sealed class WalkPilot
     {
         Run run = runs.Value;
         // (The way home has a line of its own, and so have an errand and a round of foraging.)
-        if (!run.Active || run.Field is not null || run.Errand || ForagePilot.ActiveHere || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
+        if (!run.Active || run.Field is not null || run.Errand || ForagePilot.ActiveHere || QuestPilot.ActiveHere || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
             return;
         string where = run.Spot.Place is null ? "" : $"  ·  {Whereabouts.PlaceName(run.Spot.Place)}{(run.Spot.Guess ? " (by schedule)" : "")}";
         string text = run.Target is not null ? $"Farming  ·  on to {run.Name}  ·  Esc stops" : $"Walking to {run.Name}{where}  ·  Esc stops";

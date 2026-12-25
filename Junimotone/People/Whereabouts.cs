@@ -229,6 +229,22 @@ internal static class Whereabouts
     /// <summary>Whether any place in the list is a guess on this game (it's a co-op farmhand's).</summary>
     public static bool Guesses => !Game1.IsMasterGame || EstimateEverything;
 
+    /// <summary>Whether <see cref="Locate"/> can tell where someone is without working out their day first.</summary>
+    public static bool Placed(string villager) =>
+        !Guesses || !Context() || (schedulesDay == Game1.Date.TotalDays && schedulesSave == Game1.uniqueIDForThisGame && Schedules.ContainsKey(villager)) || !Villagers().ContainsKey(villager);
+
+    /// <summary>
+    /// The same, and if it can't, it's worked out now and the answer is still no: a day takes long enough that one is
+    /// enough for a tick. (The host's game has them all ready.)
+    /// </summary>
+    public static bool Ready(string villager)
+    {
+        if (Placed(villager))
+            return true;
+        ScheduleOf(Villagers()[villager].Npc);
+        return false;
+    }
+
     private static bool Context() => StardewModdingAPI.Context.IsWorldReady && Game1.player is not null;
 
     /// <summary>A villager, the place their copy is in, and whether the game is being told what happens there.</summary>

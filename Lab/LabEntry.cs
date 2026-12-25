@@ -120,7 +120,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsMenu || IsWatch || IsFishing || IsFarming || IsWalk || IsItem || IsForage || IsFestival || IsHome)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsMenu || IsWatch || IsFishing || IsFarming || IsWalk || IsItem || IsForage || IsQuest || IsFestival || IsHome)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -154,7 +154,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsMenu && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsItem && !IsForage && !IsFestival && !IsHome))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsMenu && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsItem && !IsForage && !IsQuest && !IsFestival && !IsHome))
             KeepClear();
 
         switch (phase)
@@ -296,7 +296,7 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToWalk();
         }
-        else if (IsItem || IsForage)
+        else if (IsItem || IsForage || IsQuest)
         {
             TravelToItem();
         }
@@ -331,7 +331,7 @@ internal sealed partial class LabEntry : Mod
             return FarmingInPlace();
         if (IsHome)
             return HomeCaseInPlace();
-        if (IsItem || IsForage)
+        if (IsItem || IsForage || IsQuest)
             return ItemInPlace();
         if (IsWalk)
             return WalkInPlace();
@@ -370,6 +370,10 @@ internal sealed partial class LabEntry : Mod
         }
         if (IsMenu)
         {
+            Game1.player.questLog.Clear();
+            Game1.player.team.specialOrders.Clear();
+            foreach (string line in scenario.Set)
+                SetUp(line);
             BeginMenu(scenario.Steps);
             return;
         }
@@ -401,6 +405,11 @@ internal sealed partial class LabEntry : Mod
         if (IsForage)
         {
             BeginForage();
+            return;
+        }
+        if (IsQuest)
+        {
+            BeginQuest();
             return;
         }
         if (IsFestival)
@@ -553,6 +562,11 @@ internal sealed partial class LabEntry : Mod
         if (IsForage)
         {
             RunForage();
+            return;
+        }
+        if (IsQuest)
+        {
+            RunQuest();
             return;
         }
         if (IsFestival)

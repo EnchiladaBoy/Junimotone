@@ -105,6 +105,8 @@ internal sealed partial class Finder
                 if (ground is null || (ground.Grid.IsOpen(stand.X, stand.Y) && ways.Exists(way => way.CanReach(stand.X, stand.Y))))
                     spots.Add((tile, stand));
             }
+            if (spots.Count > 0 && Waiting)
+                return spots;   // (Not to be remembered.)
             if (spots.Count > 0)
                 return standing[counter] = spots;
         }
@@ -114,8 +116,24 @@ internal sealed partial class Finder
     /*********
     ** Shelves
     *********/
-    /// <summary>What a shop sells for money right now, one line for each thing.</summary>
-    private static List<Ware> OnSale(string shop)
+    /// <summary>(For a patient one:) whether an answer takes shelves that haven't been read since the clock last moved.</summary>
+    private bool unstocked;
+
+    /// <summary>Read what the shops have, one after another, for as long as the pause lets it: all of them together take longer than a tick has. True once that's done.</summary>
+    private bool Stock(Func<bool> pause)
+    {
+        foreach (Counter counter in Counters())
+        {
+            if (Stocked(counter.Shop))
+                continue;
+            if (pause())
+                return false;
+            OnSale(counter.Shop);
+        }
+        return true;
+    }
+
+    private static bool Stocked(string shop)
     {
         var now = (Game1.uniqueIDForThisGame, Game1.Date.TotalDays, Game1.timeOfDay, Game1.player.UniqueMultiplayerID);
         if (now != shelvesAt)
@@ -123,6 +141,13 @@ internal sealed partial class Finder
             shelvesAt = now;
             Shelves.Clear();
         }
+        return Shelves.ContainsKey(shop);
+    }
+
+    /// <summary>What a shop sells for money right now, one line for each thing.</summary>
+    private static List<Ware> OnSale(string shop)
+    {
+        Stocked(shop);
         if (Shelves.TryGetValue(shop, out List<Ware>? wares))
             return wares;
         wares = new List<Ware>();
@@ -210,6 +235,11 @@ internal sealed partial class Finder
     /// <summary>The shops that have it today.</summary>
     private void Sold(Want want, List<Source> sources)
     {
+        if (Patient && !Counters().TrueForAll(counter => Stocked(counter.Shop)))
+        {
+            unstocked = true;
+            return;
+        }
         foreach (Counter counter in Counters())
         {
             Ware? best = null;

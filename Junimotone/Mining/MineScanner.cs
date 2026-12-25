@@ -278,7 +278,7 @@ internal sealed class MineScanner
         foreach (Thing thing in Things)
         {
             if (thing.Kind == ThingKind.Crab)
-                thing.Wanted = hunting;
+                thing.Wanted = hunting && (order?.Prey is not { } prey || mine.mustKillAllMonstersToAdvance() || prey(thing.Name));
         }
 
         if (avoid.Count > 0)

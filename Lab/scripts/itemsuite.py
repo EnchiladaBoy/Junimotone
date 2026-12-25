@@ -8,7 +8,7 @@
 
 item-suite.sh runs the lot. Each case puts something wanted in the world (a quest, an order, a bundle, or an
 item to look up), puts it somewhere (a chest, the ground, a tree, a shop's shelves), starts the errand the way
-the Items tab does and then reads what's in the backpack, the chests and the purse, and where the farmer is.
+the Find items page does (for a quest: the way a click on one of its places on the Quests page does) and then reads what's in the backpack, the chests and the purse, and where the farmer is.
 """
 import json, os, sys
 
@@ -387,12 +387,12 @@ case('Stopping', "the player's movement keys take over", Act='steer@100:120', **
 
 # --- The tab itself (pictures of it are in lab/shots)
 MENU = dict(From='Farm', Want='menu', Set=['deliver Jodi (O)190*1', 'npc Jodi Town<BusStop+6,3', 'collect Clint (O)378*20', 'quest 100', 'order Willy', 'bundles', 'chest Farm+5,4 (O)190*4 (O)16*2', 'lie Forest<Farm+3,4 (O)18', 'money 500', 'npc Pierre SeedShop:4,17'])
-case('The tab', 'what quests, orders and bundles need', **MENU, Act='shot:items-0;note;scroll:6;shot:items-1;scroll:30;shot:items-2;leave', checks=[])
+case('The tab', 'what bundles need', **MENU, Act='shot:items-0;note;scroll:6;shot:items-1;scroll:30;shot:items-2;leave', checks=[])
 case('The tab', 'looking something up', **MENU, Act='type:cauli;wait;wait;shot:items-3;note;open:Cauliflower;wait;shot:items-4;note;leave;wait;shot:items-5;note;leave', checks=[])
 
 # --- The real thing
 case('The real thing', 'typed, clicked and fetched', **FARM, ClickGo=True, Type='parsnip', Config={'ItemsKey': 'F4'}, Set=['chest Farm+5,4 (O)24*8'], Want='(O)24*1', checks=[('it is done', done), ('1', has('(O)24', 1))])
-case('The real thing', 'a quest, clicked', **FARM, ClickGo=True, Config={'ItemsKey': 'F4'}, Set=['deliver Jodi (O)190*1', 'npc Jodi Town<BusStop+6,3', 'chest Farm+5,4 (O)190*4'], Want='quest', checks=[('it is done', done), ('beside Jodi', beside_person), ('with it in hand', in_hand('(O)190', 1))])
+case('The real thing', 'a bundle, clicked', **FARM, ClickGo=True, Config={'ItemsKey': 'F4'}, Set=['bundles', 'chest Farm+5,4 (O)16*2'], Want='bundle:Wild Horseradish', checks=[('it is done', done), ('1', has('(O)16', 1)), ('in the Community Center', ends_in('CommunityCenter'))])
 
 
 # --- As a farmhand, in a game somebody else hosts (they have no mods, it's 10am on spring 5, and fish take as long as they do)

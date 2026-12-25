@@ -141,7 +141,7 @@ internal sealed partial class LabEntry
     private void SetUp(string line)
     {
         Farmer player = Game1.player;
-        string[] words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string[] words = itemWords = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         switch (words[0])
         {
             case "date":
@@ -388,6 +388,10 @@ internal sealed partial class LabEntry
             {
                 NPC npc = Game1.getCharacterFromName(words[1]);
                 (GameLocation place, Point tile) = At(words[2]);
+                // (Back to where they were afterwards: left standing there, they'd be in the way of the next one put on that tile.)
+                (GameLocation home, Vector2 stood) = (npc.currentLocation, npc.Tile);
+                if (home is not null)
+                    itemUndo.Add(() => Game1.warpCharacter(npc, home, stood));
                 Game1.warpCharacter(npc, place, new Vector2(tile.X, tile.Y));
                 npc.controller = null;
                 npc.temporaryController = null;
@@ -448,6 +452,8 @@ internal sealed partial class LabEntry
                             part.currentCount.Value = part.maxCount.Value;
                     }
                 }
+                // (The game signs a player up a tick later: before that it isn't in the journal.)
+                order.participants.TryAdd(player.UniqueMultiplayerID, true);
                 player.team.specialOrders.Add(order);
                 itemUndo.Add(() => player.team.specialOrders.Remove(order));
                 break;
@@ -502,15 +508,18 @@ internal sealed partial class LabEntry
             }
 
             default:
-                if (!IsForage || !SetUpForage(words))
+                if (!(IsForage && SetUpForage(words)) && !((IsQuest || IsMenu) && SetUpQuest(words)))
                     throw new InvalidOperationException($"The lab doesn't know how to set up '{words[0]}'");
                 break;
         }
     }
 
+    private string[] itemWords = Array.Empty<string>();
+
     private void AddQuest(Quest quest)
     {
         quest.accepted.Value = true;
+        Dress(quest, itemWords);
         Game1.player.questLog.Add(quest);
         itemUndo.Add(() => Game1.player.questLog.Remove(quest));
     }
@@ -733,7 +742,15 @@ internal sealed partial class LabEntry
         }
         string[] parts = spec.Split(':', 2);
         object? first = null;
-        foreach (object want in (IEnumerable)AccessTools.Method(list, "Read")!.Invoke(null, new object[] { Game1.player })!)
+        // What the journal asks for, and then what the bundles do.
+        var wants = new List<object>();
+        foreach (object job in (IEnumerable)AccessTools.Method(AccessTools.TypeByName("Junimotone.Quests.QuestBook"), "Read")!.Invoke(null, new object[] { Game1.player })!)
+        {
+            if (AccessTools.Field(job.GetType(), "Want")!.GetValue(job) is { } asked && ((string)AccessTools.Field(asked.GetType(), "Title")!.GetValue(asked)!).Length > 0)
+                wants.Add(asked);
+        }
+        wants.AddRange(((IEnumerable)AccessTools.Method(list, "Read")!.Invoke(null, null)!).Cast<object>());
+        foreach (object want in wants)
         {
             string by = AccessTools.Field(want.GetType(), "By")!.GetValue(want)!.ToString()!.ToLowerInvariant();
             string about = $"{AccessTools.Field(want.GetType(), "Title")!.GetValue(want)} {AccessTools.Field(want.GetType(), "For")!.GetValue(want)}";
@@ -1079,6 +1096,23 @@ internal sealed partial class LabEntry
         FinishItem(why);
     }
 
+    /// <summary>The middle of a button in a row of them, by what's on it.</summary>
+    private static Point? ButtonSpot(Type menuType, object menu, string label)
+    {
+        foreach (object row in (IEnumerable)AccessTools.Property(menuType, "Rows")!.GetValue(menu)!)
+        {
+            if (row.GetType().Name != "ButtonsRow" || (Rectangle?)AccessTools.Method(menuType, "SlotOf")!.Invoke(menu, new[] { row }) is not Rectangle slot)
+                continue;
+            int at = ((IEnumerable)AccessTools.Field(row.GetType(), "buttons")!.GetValue(row)!).Cast<object>().ToList().FindIndex(button => (string)((System.Runtime.CompilerServices.ITuple)button)[0]! == label);
+            if (at >= 0)
+            {
+                Rectangle part = ((IReadOnlyList<Rectangle>)AccessTools.Property(row.GetType(), "Spots")!.GetValue(row)!)[at];
+                return new Point(slot.X + part.Center.X, slot.Y + part.Center.Y);
+            }
+        }
+        return null;
+    }
+
     /// <summary>The middle of a button on a line of the menu, or null if that line isn't on screen.</summary>
     private static Point? RowSpot(Type menuType, object menu, string kind, string bounds, string? title)
     {
@@ -1175,7 +1209,9 @@ internal sealed partial class LabEntry
         itemLog.Clear();
         Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {result["how"]}: {result["ended"]} ({itemStopTick} ticks, {result["end"]}).", LogLevel.Info);
 
+        // (With the walk as well: left going, it's through the farmhouse door just as the next case is on its way to where it takes place.)
         AccessTools.Method(HomePilotType, "Reset")!.Invoke(HomePilotNow, null);
+        AccessTools.Method(WalkPilotType, "Reset")!.Invoke(WalkPilotNow, null);
         if (Game1.activeClickableMenu is not null)
             Game1.exitActiveMenu();
         Game1.eventUp = false;

@@ -82,6 +82,13 @@ internal sealed class GroundScanner
     /// <summary>Whether a tile is being kept off for now.</summary>
     public bool IsAvoided(Point tile) => avoid.ContainsKey(tile);
 
+    /// <summary>A pause for <see cref="Prepare"/>: once so many milliseconds have gone by from now.</summary>
+    public static Func<bool> After(double ms)
+    {
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+        return () => (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency >= ms;
+    }
+
     /// <summary>
     /// Ask the game about a place's tiles ahead of <see cref="Read"/>, a row at a time and no more in one go
     /// than <paramref name="pause"/> lets it: a town has fourteen thousand of them, and asking about all in

@@ -8,6 +8,7 @@ using Junimotone.Fishing;
 using Junimotone.Foraging;
 using Junimotone.Homing;
 using Junimotone.Mining;
+using Junimotone.Quests;
 using Junimotone.Walking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -34,6 +35,12 @@ internal sealed partial class ErrandPilot
     /*********
     ** Tuning
     *********/
+    /// <summary>How long to keep trying to turn the toolbar back at the end, if the game won't have it yet (ticks).</summary>
+    private const int RestoreWait = 180;
+
+    /// <summary>How much of a tick goes to reading what a place looks like (milliseconds).</summary>
+    private const double ReadingBudget = 4;
+
     /// <summary>After the player touches the movement keys, leave everything to them for this long (ticks).</summary>
     private const int YieldTicks = 60;
 
@@ -108,6 +115,9 @@ internal sealed partial class ErrandPilot
         /// <summary>There's nowhere else to get more.</summary>
         Short,
 
+        /// <summary>More of it is in a chest or a shop, and there's no leave to take it from there (only on a round of quests).</summary>
+        NeedsLeave,
+
         /// <summary>The player stopped it.</summary>
         ByPlayer,
 
@@ -123,6 +133,9 @@ internal sealed partial class ErrandPilot
         public string Asked = "", Ended = "";
         public ErrandEnd How;
         public int Got, Spent, Walks, Clicks;
+
+        /// <summary>The longest that any one tick of it took, but for the first.</summary>
+        public double SlowestMs;
     }
 
     private sealed class Run
@@ -147,6 +160,9 @@ internal sealed partial class ErrandPilot
         /// <summary>Sources that came to nothing, and single things that couldn't be got.</summary>
         public readonly HashSet<string> Failed = new();
         public readonly HashSet<(string Place, Point Tile)> FailedTiles = new();
+
+        /// <summary>On a round of quests (<see cref="Quests.QuestPilot"/>): what the player has said yes to. That asks, and says how it went; this errand does neither.</summary>
+        public Permit? Permit;
 
         /// <summary>What the player said yes to buying: how many at which counter, and for how much each.</summary>
         public readonly Dictionary<string, (int Count, int Price)> Approved = new();
@@ -193,7 +209,14 @@ internal sealed partial class ErrandPilot
         public List<SourceStop>? Plan;
         public List<Source>? Planned;
 
-        public int YieldUntil, Health, MessageSince, HandBefore, RowsTurned;
+        public int YieldUntil, Health, MessageSince, HandBefore, RowsTurned, RestoreUntil;
+
+        /// <summary>What places look like, as far as they've been read; and whether it's still looking where to get it.</summary>
+        public Dictionary<string, GroundScanner> Grounds = new();
+        public bool Looking;
+
+        /// <summary>This tick the game has made a floor of the mines, which takes it a while: no fault of the errand's.</summary>
+        public bool GameWorked;
         public bool KeepHand;
         public Tally Tally = new();
     }
@@ -234,6 +257,7 @@ internal sealed partial class ErrandPilot
         Run run = runs.Value;
         if (!Context.IsWorldReady || Game1.currentLocation is null)
             return false;
+        QuestPilot.Instance?.Stop(quiet: true);
         if (run.Active || run.Asking)
             Finish(run, "", ErrandEnd.ByPlayer, quiet: true);
         if (HomePilot.GoingHere)
@@ -256,7 +280,9 @@ internal sealed partial class ErrandPilot
         run.Tally = new Tally();
         run.Want = want;
         run.Only = only;
+        run.Permit = null;
         run.Approved.Clear();
+        run.Grounds = new Dictionary<string, GroundScanner>();
         int missing = want.Missing(player);
         if (missing == 0)
         {
@@ -266,7 +292,7 @@ internal sealed partial class ErrandPilot
             return true;
         }
 
-        run.Finder = new Finder(player);
+        run.Finder = new Finder(player, pool: run.Grounds);
         List<Source> sources = run.Finder.For(want, settle: true);
         if (only is not null)
             sources.RemoveAll(source => source.Key != only);
@@ -282,8 +308,31 @@ internal sealed partial class ErrandPilot
         return true;
     }
 
+    /// <summary>
+    /// Set off for one thing of a round of quests: get it, and take it to who it's for. It asks nothing (what it may take and
+    /// buy is in the permit) and says nothing on screen; <see cref="Report"/> has what came of it.
+    /// </summary>
+    public bool StartFor(Want want, Permit permit, string? only = null, Dictionary<string, GroundScanner>? grounds = null)
+    {
+        Run run = runs.Value;
+        if (run.Active || run.Asking || !Context.IsWorldReady || Game1.currentLocation is null || WalkPilot.ActiveHere || MinePilot.ActiveHere
+            || Game1.player.isRidingHorse() || !PilotInput.Available || run.Input.SlotTaken)
+            return false;
+        run.Tally = new Tally();
+        run.Want = want;
+        run.Only = only;
+        run.Permit = permit;
+        run.Approved.Clear();
+        run.Grounds = grounds ?? new Dictionary<string, GroundScanner>();
+        foreach (KeyValuePair<string, (int, int)> buy in permit.Shops)
+            run.Approved[buy.Key] = buy.Value;
+        run.Finder = null;
+        SetOff(run, Game1.player, want.Missing(Game1.player) == 0 ? Phase.Give : Phase.Choose);
+        return true;
+    }
+
     /// <summary>Why nothing can be done about it now.</summary>
-    private static string NothingFor(Want want, List<Source> sources, Farmer player)
+    internal static string NothingFor(Want want, List<Source> sources, Farmer player)
     {
         foreach (Source source in sources)
         {
@@ -372,11 +421,14 @@ internal sealed partial class ErrandPilot
         run.Giving = false;
         run.Holding = false;
         run.Opened = false;
+        run.Looking = false;
         run.YieldUntil = 0;
         run.Health = player.health;
         run.MessageSince = 0;
         run.HandBefore = player.CurrentToolIndex;
-        run.RowsTurned = 0;
+        if (run.RestoreUntil == 0)
+            run.RowsTurned = 0;
+        run.RestoreUntil = 0;
         run.KeepHand = false;
         run.Input.PlayerSteering = false;
         run.Input.Install();
@@ -409,6 +461,15 @@ internal sealed partial class ErrandPilot
         }
     }
 
+    /// <summary>For whoever sent it: the rows of the toolbar it has turned and not turned back are theirs to put right.</summary>
+    internal int LeaveRows()
+    {
+        Run run = runs.Value;
+        int rows = run.RowsTurned;
+        run.RowsTurned = run.RestoreUntil = 0;
+        return rows;
+    }
+
     private static bool Refuse(string message)
     {
         Game1.addHUDMessage(new HUDMessage(message) { noIcon = true });
@@ -435,9 +496,10 @@ internal sealed partial class ErrandPilot
         {
             Farmer player = Game1.player;
             run.Tally.Got = Math.Max(0, run.MissingAtStart - run.Want.Missing(player));
+            if (!run.KeepHand)
+                run.RestoreUntil = MineActions.RestoreRows(player, ref run.RowsTurned) ? 0 : Game1.ticks + RestoreWait;
             if (!run.KeepHand && !player.UsingTool)
             {
-                MineActions.RestoreRows(player, ref run.RowsTurned);
                 if (run.HandBefore >= 0 && run.HandBefore < Math.Min(12, player.Items.Count))
                     player.CurrentToolIndex = run.HandBefore;
             }
@@ -445,6 +507,15 @@ internal sealed partial class ErrandPilot
         run.Tally.How = how;
         run.Tally.Ended = message;
         Log?.Invoke($"end: {how}, {message}");
+        if (run.Permit is Permit permit)
+        {
+            // (What's been bought isn't to be bought a second time.)
+            foreach (KeyValuePair<string, (int, int)> buy in run.Approved)
+                permit.Shops[buy.Key] = buy.Value;
+            run.Permit = null;
+            monitor.Log(message);
+            return;
+        }
         if (quiet || message.Length == 0)
             return;
         Game1.addHUDMessage(new HUDMessage(message) { noIcon = true });
@@ -461,13 +532,27 @@ internal sealed partial class ErrandPilot
         if (run.LineOut)
             run.LineOut = !run.Casting && Context.IsWorldReady && FishingLoop.WindUp();
         if (!run.Active && !run.Asking)
+        {
+            if (run.RestoreUntil != 0 && (!Context.IsWorldReady || Game1.ticks > run.RestoreUntil || MineActions.RestoreRows(Game1.player, ref run.RowsTurned)))
+                run.RestoreUntil = 0;
             return;
+        }
         try
         {
+            long began = System.Diagnostics.Stopwatch.GetTimestamp();
+            Phase doing = run.Phase;
             if (run.Asking)
                 HearAnswer(run);
             else
                 Step(run);
+            double took = (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            if (run.GameWorked)
+                run.GameWorked = false;
+            else if (took > run.Tally.SlowestMs)
+            {
+                run.Tally.SlowestMs = took;
+                Log?.Invoke($"the longest tick so far: {took:0.0} ms, {doing} (then {run.Phase})");
+            }
         }
         catch (Exception ex)
         {
@@ -656,15 +741,29 @@ internal sealed partial class ErrandPilot
         Tick(run, player);
         run.Source = null;
         run.Pickup = null;
-        // (Read afresh: things have been taken, and time has passed.)
-        run.Finder = new Finder(player);
+        // (Read afresh: things have been taken, and time has passed. What the places look like is read over as many ticks as it takes.)
+        if (!run.Looking)
+        {
+            run.Finder = new Finder(player, pool: run.Grounds) { Patient = true };
+            run.Looking = true;
+        }
+        if (!run.Finder!.ReadOn(GroundScanner.After(ReadingBudget)))
+            return;
         List<Source> sources = run.Finder.For(want, settle: true);
+        if (run.Finder.Waiting)
+            return;
+        run.Looking = false;
         var usable = sources.Where(source => (run.Only is null || SameSource(run, source)) && !run.Failed.Contains(source.Key)
-            && (source.Kind != SourceKind.Shop || (run.Approved.TryGetValue(source.Key, out var leave) && leave.Count > 0 && leave.Price == source.Price))
+            && MayUse(run, source)
             && (source.Pickups.Count == 0 || source.Pickups.Exists(pickup => !run.FailedTiles.Contains((source.Place.NameOrUniqueName, pickup.Tile))))).ToList();
         List<SourceStop> plan = SourcePlan.Plan(missing, usable.Select(source => source.Offer).ToList(), player.Money);
         if (plan.Count == 0)
         {
+            if (run.Permit is not null && sources.Exists(source => source.Problem.Length == 0 && !run.Failed.Contains(source.Key) && !MayUse(run, source)))
+            {
+                Finish(run, $"{want.Title}: that takes leave to use a chest or a shop", ErrandEnd.NeedsLeave);
+                return;
+            }
             // (The shop that was meant to have it has shut meanwhile, or wants more for it now.)
             if (run.Why.Length == 0 && sources.Find(source => source.Kind == SourceKind.Shop && run.Approved.TryGetValue(source.Key, out var bought) && bought.Count > 0) is Source shut)
                 run.Why = shut.Problem.Length > 0 && shut.Problem != Finder.TooDear ? $"{shut.Counter!.Name}: {shut.Problem}" : $"it costs {Money(shut.Price)} at {shut.Counter!.Name}{(player.Money < shut.Price ? ", and you don't have that" : " now")}";
@@ -713,6 +812,14 @@ internal sealed partial class ErrandPilot
                 break;
         }
     }
+
+    /// <summary>Whether there's leave to take from a source: nothing is bought without a yes, and on a round of quests nothing is taken out of a chest without one either.</summary>
+    private static bool MayUse(Run run, Source source) => source.Kind switch
+    {
+        SourceKind.Shop => run.Approved.TryGetValue(source.Key, out var leave) && leave.Count > 0 && leave.Price == source.Price,
+        SourceKind.Chest => run.Permit is not Permit permit || source.Chest!.GetItemsForPlayer().Any(item => item is not null && run.Want.Counts(item) && permit.Of(item) > 0),
+        _ => true,
+    };
 
     /// <summary>Whether a source is the one the player picked. (Things lying about are picked by the place: the nearest one changes as they're picked up.)</summary>
     private static bool SameSource(Run run, Source source) =>
@@ -936,12 +1043,7 @@ internal sealed partial class ErrandPilot
         string who = want.To == HandOver.Person ? PersonName(want) : want.Box;
         if (want is { To: HandOver.Person, OneStack: true })
         {
-            Item? biggest = null;
-            foreach (Item? item in player.Items)
-            {
-                if (item is not null && want.Counts(item) && (biggest is null || item.Stack > biggest.Stack))
-                    biggest = item;
-            }
+            Item? biggest = ToHand(want, player);
             // (Another row of the backpack: a turn a tick, until it's in front.)
             if (biggest is not null && !MineActions.Hold(player, biggest, ref run.RowsTurned) && Game1.ticks - run.Since < 60)
             {
@@ -957,6 +1059,23 @@ internal sealed partial class ErrandPilot
         MineActions.FreeHand(player, ref run.RowsTurned);
         run.KeepHand = want.To == HandOver.Person;
         Finish(run, want.To == HandOver.Person ? $"You've reached {who}: talk to them about {want.For}" : $"You have {Amount(Math.Max(1, want.Need), want)}, and this is {who}", ErrandEnd.Done);
+    }
+
+    /// <summary>The stack to hold out: the least valuable one there's enough of, or else the biggest.</summary>
+    internal static Item? ToHand(Want want, Farmer player)
+    {
+        Item? best = null;
+        foreach (Item? item in player.Items)
+        {
+            if (item is null || !want.Counts(item))
+                continue;
+            bool enough = item.Stack >= want.Need, had = best is not null && best.Stack >= want.Need;
+            if (best is null || (enough ? !had || Worth(item) < Worth(best) : !had && item.Stack > best.Stack))
+                best = item;
+        }
+        return best;
+
+        static int Worth(Item item) => item.sellToStorePrice();
     }
 
     private void NotHanded(Run run, string why) =>
@@ -981,12 +1100,27 @@ internal sealed partial class ErrandPilot
     public void DrawHud(SpriteBatch batch)
     {
         Run run = runs.Value;
-        if (!run.Active || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
+        if (!run.Active || run.Permit is not null || !Context.IsWorldReady || Game1.activeClickableMenu is not null || Game1.eventUp)
             return;
-        Want want = run.Want;
-        string text = run.Dig == Dig.Out ? "Coming out of the mines  ·  Esc stops" : run.Giving || run.Phase == Phase.Give
-            ? $"Taking {want.Title} to {(want.To == HandOver.Person ? PersonName(want) : want.Box)}  ·  Esc stops"
-            : $"Getting {Amount(Math.Max(1, want.Missing(Game1.player)), want)}{(run.Source is Source source ? $"  ·  {source.Label}" : "")}  ·  Esc stops";
-        TopBar.Draw(batch, text);
+        TopBar.Draw(batch, $"{Doing}  ·  Esc stops");
+    }
+
+    /// <summary>What this screen's errand is at, in a few words.</summary>
+    public string Doing
+    {
+        get
+        {
+            Run run = runs.Value;
+            if (!run.Active)
+                return "";
+            Want want = run.Want;
+            if (run.Dig == Dig.Out)
+                return "Coming out of the mines";
+            if (run.Giving || run.Phase == Phase.Give)
+                return want.NoItem || want.StillToCome is not null ? $"On the way to {(want.To == HandOver.Person ? PersonName(want) : want.Box)}" : $"Taking {want.Title} to {(want.To == HandOver.Person ? PersonName(want) : want.Box)}";
+            int missing = Math.Max(1, want.Missing(Game1.player));
+            string what = want.JustDown ? want.Title : want.Prey is not null ? $"{want.Title}: {missing} to go" : $"Getting {Amount(missing, want)}";
+            return $"{what}{(run.Source is Source source ? $"  ·  {source.Label}" : "")}";
+        }
     }
 }

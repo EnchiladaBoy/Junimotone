@@ -310,6 +310,7 @@ internal sealed partial class FarmPilot
         if (MinePilot.ActiveHere)
             return Refuse("Stop the mine descent first");
         // (A walk to someone gives way: the chores were asked for after it. So does a round of foraging.)
+        Junimotone.Quests.QuestPilot.Instance?.Stop(quiet: true);
         Junimotone.Foraging.ForagePilot.Instance?.Stop(quiet: true);
         Junimotone.Walking.WalkPilot.Instance?.Stop();
         if (place is StardewValley.Locations.MineShaft || place is StardewValley.Locations.VolcanoDungeon)

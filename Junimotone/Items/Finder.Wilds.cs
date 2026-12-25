@@ -81,7 +81,7 @@ internal sealed partial class Finder
     }
 
     /// <summary>How far it is to a place, up to coming in.</summary>
-    private float Arrival(GameLocation place)
+    public float Arrival(GameLocation place)
     {
         string name = place.NameOrUniqueName;
         return name == startsIn ? 0 : open.TryGetValue(name, out (int Length, Way By) way) || any.TryGetValue(name, out way) ? way.Length : float.PositiveInfinity;
@@ -112,36 +112,42 @@ internal sealed partial class Finder
     {
         foreach (string id in want.Ids)
         {
-            if (MineGoods.Find(id) is not MineGood good || WantList.Sample(id) is not Item one || !want.Counts(one))
-                continue;
-            bool inside = here is MineShaft mine && Suits(mine, good);
-            // (No way to the mines: before the landslide is cleared, or from the desert.)
-            if (Game1.getLocationFromName("Mine") is not { } top || (!inside && float.IsInfinity(Arrival(top))))
-                return;
-            int deepest = MineShaft.lowestLevelReached, stop = MineGoods.Elevator(good, deepest);
-            if (Entrance(top, stop > 0 ? "MineElevator" : "Mine") is not Point way)
-                return;
-            var source = new Source
-            {
-                Kind = SourceKind.Mine, Place = top, Tile = way, Count = SourcePlan.NoEnd, Good = good, Mined = id,
-                Distance = inside ? 0 : Distance(top, way),
-                Label = $"The mines, floor{(good.From == good.To ? $" {good.From}" : $"s {good.From} to {good.To}")}: {good.How}",
-            };
-            int leave = Assist.Config.Mining.LeaveByTime;
-            if (FarmScanner.FindTool(player, FarmTool.Pickaxe) < 0)
-                source.Problem = "you need a pickaxe";
-            else if (good.Hunt && MineActions.FindWeapon(player) < 0)
-                source.Problem = "you need a weapon";
-            else if (!inside && stop < 0)
-                source.Problem = deepest < 5 ? "too far down: the elevator doesn't run yet" : $"too far down: the elevator only goes to floor {Math.Min(deepest, 120) / 5 * 5} so far";
-            else if (leave > 0 && OpeningHours.After(Game1.timeOfDay, source.Distance) >= leave)
-                source.Problem = "too late in the day for the mines";
-            else if (!inside)
-                source.Problem = WhyShut(top, out _, out _);
-            if (source.Problem.Length == 0 && MineActions.FindWeapon(player) < 0)
-                source.Label += " (you have no weapon)";
-            sources.Add(source);
+            if (MineGoods.Find(id) is MineGood good && WantList.Sample(id) is Item one && want.Counts(one) && Down(good, id, onFoot: false) is Source source)
+                sources.Add(source);
         }
+    }
+
+    /// <summary>Down the mines: for something that's there, for a monster, or for a floor.</summary>
+    /// <param name="onFoot">Walk down however far the elevator doesn't go yet.</param>
+    private Source? Down(MineGood good, string id, bool onFoot)
+    {
+        bool inside = here is MineShaft mine && Suits(mine, good);
+        // (No way to the mines: before the landslide is cleared, or from the desert.)
+        if (Game1.getLocationFromName("Mine") is not { } top || (!inside && float.IsInfinity(Arrival(top))))
+            return null;
+        int deepest = MineShaft.lowestLevelReached, stop = MineGoods.Elevator(good, deepest, onFoot);
+        if (Entrance(top, stop > 0 ? "MineElevator" : "Mine") is not Point way)
+            return null;
+        var source = new Source
+        {
+            Kind = SourceKind.Mine, Place = top, Tile = way, Count = SourcePlan.NoEnd, Good = good, Mined = id, OnFoot = onFoot,
+            Distance = inside ? 0 : Distance(top, way),
+            Label = $"The mines, floor{(good.From == good.To ? $" {good.From}" : $"s {good.From} to {good.To}")}{(good.How.Length > 0 ? $": {good.How}" : "")}",
+        };
+        int leave = Assist.Config.Mining.LeaveByTime;
+        if (FarmScanner.FindTool(player, FarmTool.Pickaxe) < 0)
+            source.Problem = "you need a pickaxe";
+        else if (good.Hunt && MineActions.FindWeapon(player) < 0)
+            source.Problem = "you need a weapon";
+        else if (!inside && stop < 0)
+            source.Problem = deepest < 5 ? "too far down: the elevator doesn't run yet" : $"too far down: the elevator only goes to floor {Math.Min(deepest, 120) / 5 * 5} so far";
+        else if (leave > 0 && OpeningHours.After(Game1.timeOfDay, source.Distance) >= leave)
+            source.Problem = "too late in the day for the mines";
+        else if (!inside)
+            source.Problem = WhyShut(top, out _, out _);
+        if (source.Problem.Length == 0 && MineActions.FindWeapon(player) < 0)
+            source.Label += " (you have no weapon)";
+        return source;
     }
 
     /// <summary>The tile to press for the elevator, or for the ladder down.</summary>

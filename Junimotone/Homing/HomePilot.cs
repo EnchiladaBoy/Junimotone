@@ -10,6 +10,7 @@ using Junimotone.Foraging;
 using Junimotone.Items;
 using Junimotone.Mining;
 using Junimotone.People;
+using Junimotone.Quests;
 using Junimotone.Walking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -476,7 +477,7 @@ internal sealed class HomePilot
 
     /// <summary>Whether the farmer is going somewhere, by the player's keys or for one of the mod's other helpers.</summary>
     private static bool OnTheMove(Farmer player) =>
-        player.isMoving() || WalkPilot.ActiveHere || FarmPilot.ActiveHere || ErrandPilot.ActiveHere || ForagePilot.ActiveHere || MinePilot.ActiveHere;
+        player.isMoving() || WalkPilot.ActiveHere || FarmPilot.ActiveHere || ErrandPilot.ActiveHere || ForagePilot.ActiveHere || QuestPilot.ActiveHere || MinePilot.ActiveHere;
 
     /*********
     ** Before it's time
@@ -791,6 +792,7 @@ internal sealed class HomePilot
         run.Tally.SetOffTime = Game1.timeOfDay;
         run.Tally.LeftAtStart = TicksLeft(run);
         run.Tally.Promised = run.Known ? run.Trip : default;
+        QuestPilot.Instance?.Stop("Quests stopped: it's time to go home");
         ErrandPilot.Instance?.Stop("Errand stopped: it's time to go home");
         ForagePilot.Instance?.Stop("Foraging stopped: it's time to go home");
         FarmPilot.Instance?.Stop("Farming stopped: it's time to go home");

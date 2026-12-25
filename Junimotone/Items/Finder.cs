@@ -290,8 +290,9 @@ internal sealed partial class Finder
     private void Settle(GameLocation place)
     {
         string name = place.NameOrUniqueName;
-        if (!settled.Add(name))
+        if (settled.Contains(name) || (Patient && Ground(place) is null && Waiting))
             return;
+        settled.Add(name);
         var left = new List<(Point Tile, int Width)>();
         left.AddRange(stores.Where(store => ReferenceEquals(store.Place, place)).Select(store => (store.Tile, 1)));
         left.AddRange(things.Where(thing => ReferenceEquals(thing.Place, place)).Select(thing => (thing.Pickup.Tile, thing.Pickup.Width)));
@@ -303,6 +304,14 @@ internal sealed partial class Finder
             outOfReach.Add((name, tile));
             ErrandPilot.Log?.Invoke($"out of reach: {name} {tile}");
         }
+    }
+
+    /// <summary>Whether there's somewhere to stand right by a tile that can be walked to: not so for whoever is behind a counter.</summary>
+    public bool CanStandBy(GameLocation place, Point tile)
+    {
+        var left = new List<(Point Tile, int Width)> { (tile, 1) };
+        KeepUnreached(place, left);
+        return left.Count == 0;
     }
 
     /// <summary>Take out of a list of things in a place every one that can be walked up to from where the farmer comes in.</summary>
@@ -365,6 +374,49 @@ internal sealed partial class Finder
     private readonly Dictionary<string, GroundScanner> grounds = new();
     private readonly Dictionary<string, GroundScanner>? pool;
 
+    /// <summary>
+    /// Asking the game about every tile of a town takes longer than a tick has. With this set (it takes a pool), that
+    /// isn't done there and then: an answer that takes a place not read yet is given as if everything in it were in
+    /// reach, and <see cref="Waiting"/> says that it isn't to be relied on. <see cref="ReadOn"/> until it's true, and ask again.
+    /// </summary>
+    public bool Patient { get; init; }
+    private readonly HashSet<string> read = new();
+    private GameLocation? unread;
+
+    /// <summary>Whether the last answer was given without having read a place it depends on, or without what the shops have.</summary>
+    public bool Waiting => unread is not null || unstocked;
+
+    /// <summary>Read on in the place that's waited for, or on the shelves, for as long as the pause lets it. True once there's nothing to wait for.</summary>
+    public bool ReadOn(Func<bool> pause)
+    {
+        if (unstocked)
+        {
+            unstocked = !Stock(pause);
+            return false;
+        }
+        if (unread is null)
+            return true;
+        try
+        {
+            if (!Shared(unread.NameOrUniqueName).Prepare(unread, player, pause))
+                return false;
+        }
+        catch (Exception)
+        {
+            // (Whoever needs it reads it in one go, and gets the same.)
+        }
+        read.Add(unread.NameOrUniqueName);
+        unread = null;
+        return false;   // (That was enough for one tick.)
+    }
+
+    private GroundScanner Shared(string name)
+    {
+        if (!pool!.TryGetValue(name, out GroundScanner? ground))
+            pool[name] = ground = new GroundScanner();
+        return ground;
+    }
+
     /// <summary>What a place looks like to someone walking, with the doors inside it taken to open. Null for one that this game doesn't know from afar.</summary>
     private GroundScanner? Ground(GameLocation place)
     {
@@ -373,7 +425,12 @@ internal sealed partial class Finder
             return ground;
         if (!FarmPilot.Known(place))
             return null;
-        ground = pool?.GetValueOrDefault(name) ?? new GroundScanner();
+        if (Patient && pool is not null && !read.Contains(name))
+        {
+            unread ??= place;
+            return null;
+        }
+        ground = Patient && pool is not null ? Shared(name) : pool?.GetValueOrDefault(name) ?? new GroundScanner();
         ground.Read(place, player);
         foreach (Point door in PlaceMap.DoorsInside(place))
         {
@@ -391,6 +448,12 @@ internal sealed partial class Finder
     public List<Source> For(Want want, bool settle = false)
     {
         var sources = new List<Source>();
+        if (want.NoItem)
+        {
+            if (want.Hunting is MineGood where && Down(where, "", want.JustDown) is Source below)
+                sources.Add(below);
+            return sources;
+        }
         if (want.Ids.Count == 0)
             return sources;
         if (!want.CaughtOnly)

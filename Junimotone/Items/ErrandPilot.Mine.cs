@@ -96,7 +96,7 @@ internal sealed partial class ErrandPilot
             return;
         run.Opened = false;
         run.NextClick = tick + EntranceAgain;
-        string stop = MineGoods.Elevator(run.Source!.Good!, MineShaft.lowestLevelReached).ToString();
+        string stop = MineGoods.Elevator(run.Source!.Good!, MineShaft.lowestLevelReached, run.Source.OnFoot).ToString();
         if (elevator.elevators.Find(button => button.name == stop) is not ClickableComponent button)
         {
             elevator.exitThisMenu();
@@ -104,6 +104,7 @@ internal sealed partial class ErrandPilot
             return;
         }
         Point at = button.bounds.Center;
+        run.GameWorked = true;
         elevator.receiveLeftClick(at.X, at.Y);
         run.Tally.Clicks++;
         Log?.Invoke($"elevator: floor {stop}");
@@ -122,7 +123,9 @@ internal sealed partial class ErrandPilot
             var order = new MineOrder
             {
                 Item = source.Mined,
-                Sample = WantList.Sample(source.Mined)!,
+                Sample = source.Mined.Length > 0 ? WantList.Sample(source.Mined) : null,
+                Prey = want.Prey,
+                JustDown = want.JustDown,
                 Good = source.Good!,
                 Enough = () => want.Missing(Game1.player) == 0 || !want.Stands(),
             };
@@ -146,6 +149,7 @@ internal sealed partial class ErrandPilot
         }
         run.NextClick = tick + EntranceAgain;
         run.WentDown = true;
+        run.GameWorked = true;
         ActionPress.Press(player, source.Tile);
     }
 

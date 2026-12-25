@@ -202,11 +202,13 @@ internal sealed partial class ErrandPilot
 
         int left = Math.Min(run.Take, want.Missing(player));
         IList<Item> inside = menu.ItemsToGrabMenu.actualInventory;
-        if (left > 0 && run.Misses < Tries && WhichToTake(want, inside, player, left) is (string id, int quality, int held))
+        if (left > 0 && run.Misses < Tries && WhichToTake(want, inside, player, left, run.Permit is Permit leave ? leave.Of : item => item.Stack) is (string id, int quality, int held))
         {
             // (For one stack: as many as that kind is short of, whatever else is in the backpack.)
             if (want.OneStack)
                 left = want.Need - held;
+            if (run.Permit is Permit allowed)
+                left = Math.Min(left, allowed.Chests.GetValueOrDefault(id));
             for (int slot = 0; slot < inside.Count && slot < menu.ItemsToGrabMenu.inventory.Count; slot++)
             {
                 Item? item = inside[slot];
@@ -228,6 +230,7 @@ internal sealed partial class ErrandPilot
                 run.Tally.Clicks++;
                 int got = player.Items.CountId(id) - before;
                 run.Take -= Math.Max(0, got);
+                run.Permit?.Took(id, Math.Max(0, got));
                 run.Misses = got > 0 ? 0 : run.Misses + 1;
                 run.NextClick = tick + (run.Take > ManyClicks ? 1 : 2);
                 return;
@@ -251,12 +254,13 @@ internal sealed partial class ErrandPilot
     /// Of several things that would do, which to take: a kind there's enough of, the least valuable; or
     /// else the most plentiful. What's in the backpack already counts toward a kind when it has to be one stack.
     /// </summary>
-    private static (string Id, int Quality, int Held)? WhichToTake(Want want, IList<Item> inside, Farmer player, int left)
+    /// <param name="much">How much of a stack is there for the taking.</param>
+    internal static (string Id, int Quality, int Held)? WhichToTake(Want want, IEnumerable<Item?> inside, Farmer player, int left, Func<Item, int> much)
     {
-        var kinds = inside.Where(item => item is not null && want.Counts(item)).GroupBy(item => (item.QualifiedItemId, item.Quality)).Select(kind => new
+        var kinds = inside.OfType<Item>().Where(item => want.Counts(item) && much(item) > 0).GroupBy(item => (item.QualifiedItemId, item.Quality)).Select(kind => new
         {
             kind.Key,
-            Count = kind.Sum(item => item.Stack),
+            Count = kind.Sum(much),
             Have = want.OneStack ? player.Items.Where(item => item is not null && item.QualifiedItemId == kind.Key.QualifiedItemId && item.Quality == kind.Key.Quality).Sum(item => item.Stack) : 0,
             Worth = kind.First().sellToStorePrice(),
         }).ToList();

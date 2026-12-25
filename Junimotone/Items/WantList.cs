@@ -27,23 +27,10 @@ internal static class WantList
     /// <summary>Where each room's note hangs in the Community Center (the game keeps this list to itself).</summary>
     private static readonly Point[] Notes = { new(14, 5), new(14, 23), new(40, 10), new(63, 14), new(55, 6), new(46, 11) };
 
-    /// <summary>Everything that's asked for now: quests first, then orders, then bundles.</summary>
-    public static List<Want> Read(Farmer player)
+    /// <summary>Everything the Community Center's bundles ask for now. (<see cref="Quests.QuestBook"/> has what the journal does.)</summary>
+    public static List<Want> Read()
     {
         var wants = new List<Want>();
-        foreach (Quest quest in player.questLog)
-        {
-            if (quest is null || quest.completed.Value || quest.destroy.Value || quest.IsHidden())
-                continue;
-            Add(wants, () => OfQuest(quest, player));
-        }
-        foreach (SpecialOrder order in player.team.specialOrders)
-        {
-            if (order is null || order.questState.Value != SpecialOrderStatus.InProgress)
-                continue;
-            foreach (OrderObjective objective in order.objectives)
-                Add(wants, () => OfOrder(order, objective));
-        }
         try
         {
             OfBundles(wants);
@@ -55,23 +42,10 @@ internal static class WantList
         return wants;
     }
 
-    private static void Add(List<Want> wants, Func<Want?> read)
-    {
-        try
-        {
-            if (read() is Want want)
-                wants.Add(want);
-        }
-        catch (Exception)
-        {
-            // One quest that can't be read isn't a reason to show none.
-        }
-    }
-
     /*********
     ** Quests
     *********/
-    private static Want? OfQuest(Quest quest, Farmer player)
+    internal static Want? OfQuest(Quest quest, Farmer player)
     {
         Want? want = null;
         switch (quest)
@@ -80,7 +54,10 @@ internal static class WantList
                 want = OfItem(delivery.ItemId.Value, Math.Max(1, delivery.number.Value));
                 Give(want, delivery.target.Value);
                 if (want is not null)
+                {
                     want.OneStack = true;
+                    want.Takes = (npc, item) => delivery.OnItemOfferedToNpc(npc, item, probe: true);
+                }
                 break;
 
             case ResourceCollectionQuest resource:
@@ -92,7 +69,7 @@ internal static class WantList
 
             case FishingQuest fishing:
                 want = OfItem(fishing.ItemId.Value, Math.Max(1, fishing.numberToFish.Value));
-                Give(want, fishing.target.Value);
+                Give(want, fishing.target.Value ?? "Willy");
                 if (want is not null)
                 {
                     want.StillToCome = () => fishing.numberToFish.Value - fishing.numberFished.Value;
@@ -115,6 +92,12 @@ internal static class WantList
                     want.StillToCome = () => harvest.Number.Value;
                 break;
 
+            case SlayMonsterQuest slay when slay.monsterName.Value is { Length: > 0 } monster:
+                want = OfMonster(new[] { monster }, anySlime: slay.id.Value == "15", slay.numberToKill.Value);
+                want.StillToCome = () => slay.numberToKill.Value - slay.numberKilled.Value;
+                Give(want, slay.target.Value);
+                break;
+
             case CraftingQuest crafting:
                 want = OfItem(crafting.ItemId.Value, 1);
                 if (want is not null)
@@ -124,6 +107,7 @@ internal static class WantList
         if (want is null)
             return null;
         want.By = AskedBy.Quest;
+        want.HandsIn = want.To != HandOver.Nobody;
         want.Key = $"quest {quest.id.Value} {quest.GetType().Name} {want.Ids.FirstOrDefault()}";
         want.For = Line(quest.questTitle);
         want.Stands = () => !quest.completed.Value && !quest.destroy.Value && player.questLog.Contains(quest);
@@ -132,7 +116,7 @@ internal static class WantList
 
     private static void Give(Want? want, string? person)
     {
-        if (want is null || string.IsNullOrEmpty(person))
+        if (want is null || string.IsNullOrEmpty(person) || person == "null")
             return;
         want.To = HandOver.Person;
         want.Person = person;
@@ -141,7 +125,7 @@ internal static class WantList
     /*********
     ** Special orders
     *********/
-    private static Want? OfOrder(SpecialOrder order, OrderObjective objective)
+    internal static Want? OfOrder(SpecialOrder order, OrderObjective objective)
     {
         if (objective.IsComplete())
             return null;
@@ -166,7 +150,16 @@ internal static class WantList
                 want = OfTags(deliver.acceptableContextTagSets, null, Left());
                 Give(want, deliver.targetName.Value);
                 if (want is not null)
+                {
                     want.OneStack = true;
+                    want.HandsIn = true;
+                    want.Takes = (npc, item) => deliver.OnItemDelivered(Game1.player, npc, item, probe: true) > 0;
+                }
+                break;
+
+            case SlayObjective slay when slay.targetNames.Count > 0:
+                want = OfMonster(slay.targetNames.ToList(), anySlime: false, Left());
+                want.StillToCome = Left;
                 break;
 
             case DonateObjective donate:
@@ -174,15 +167,25 @@ internal static class WantList
                     return null;
                 want = OfTags(donate.acceptableContextTagSets, donate.IsValidItem, Left());
                 if (want is not null)
+                {
                     Drop(want, donate);
+                    want.HandsIn = want.To != HandOver.Nobody;
+                }
                 break;
 
             case ShipObjective ship:
                 if (StillCollecting(order) || ship.useShipmentValue.Value)
                     return null;
-                want = OfTags(ship.acceptableContextTagSets, null, Left());
+                // (What's in the bin already counts tonight.)
+                int binned = InTheBin(ship);
+                if (binned >= Left())
+                    return null;
+                want = OfTags(ship.acceptableContextTagSets, null, Left() - binned);
                 if (want is not null)
+                {
                     Drop(want, ship);
+                    want.HandsIn = want.To != HandOver.Nobody;
+                }
                 break;
 
             case FishObjective fish:
@@ -206,7 +209,16 @@ internal static class WantList
         return want;
     }
 
-    private static bool StillCollecting(SpecialOrder order)
+    /// <summary>How many of what an order wants shipped the player has put in the shipping bin since it was last emptied.</summary>
+    internal static int InTheBin(ShipObjective ship)
+    {
+        if (OfTags(ship.acceptableContextTagSets, null, 1) is not Want want)
+            return 0;
+        int count = want.CountIn(Game1.getFarm().getShippingBin(Game1.player));
+        return count;
+    }
+
+    internal static bool StillCollecting(SpecialOrder order)
     {
         foreach (OrderObjective other in order.objectives)
         {
@@ -318,6 +330,21 @@ internal static class WantList
             Ids = { data.QualifiedItemId },
             Fits = _ => true,
             Need = Math.Max(1, need),
+        };
+    }
+
+    /// <summary>Some of a monster, by the names the game lets count.</summary>
+    private static Want OfMonster(IReadOnlyList<string> names, bool anySlime, int need)
+    {
+        string title = names[0];
+        if (DataLoader.Monsters(Game1.content).TryGetValue(title, out string? data) && ArgUtility.Get(data.Split('/'), 14) is { Length: > 0 } shown)
+            title = shown;
+        return new Want
+        {
+            Title = title,
+            Need = Math.Max(1, need),
+            Prey = met => names.Any(name => MonsterFloors.Counts(met, name, anySlime)),
+            Hunting = names.Select(MonsterFloors.Find).FirstOrDefault(place => place is not null),
         };
     }
 
@@ -446,7 +473,7 @@ internal static class WantList
         names = null;
     }
 
-    private static string Line(string? text) => string.IsNullOrWhiteSpace(text) ? "" : text.Replace('\n', ' ').Trim();
+    internal static string Line(string? text) => string.IsNullOrWhiteSpace(text) ? "" : text.Replace('\n', ' ').Trim();
 
     /*********
     ** Looking an item up

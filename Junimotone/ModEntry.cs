@@ -12,6 +12,7 @@ using Junimotone.Homing;
 using Junimotone.Items;
 using Junimotone.Menu;
 using Junimotone.Mining;
+using Junimotone.Quests;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewModdingAPI.Utilities;
@@ -28,6 +29,7 @@ internal sealed class ModEntry : Mod
     private FarmPilot farmPilot = null!;
     private FieldMarker fieldMarker = null!;
     private WalkPilot walkPilot = null!;
+    private QuestPilot questPilot = null!;
     private ErrandPilot errandPilot = null!;
     private ForagePilot foragePilot = null!;
     private FestivalPilot festivalPilot = null!;
@@ -108,6 +110,12 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicking += (_, _) => festivalPilot.Update();
         helper.Events.Display.RenderedHud += (_, e) => festivalPilot.DrawHud(e.SpriteBatch);
 
+        // Doing the quests in the journal. (Before the errand and the walk it hands the farmer to.)
+        questPilot = new QuestPilot(() => config, Monitor);
+        helper.Events.GameLoop.UpdateTicking += (_, _) => questPilot.Update();
+        helper.Events.Display.RenderedHud += (_, e) => questPilot.DrawHud(e.SpriteBatch);
+        helper.Events.GameLoop.DayEnding += (_, _) => questPilot.Reset();
+
         // Getting what's picked on the Items list. (Before the walk it hands the farmer to.)
         errandPilot = new ErrandPilot(() => config, Monitor);
         helper.Events.GameLoop.UpdateTicking += (_, _) => errandPilot.Update();
@@ -140,7 +148,7 @@ internal sealed class ModEntry : Mod
 
         Monitor.Log($"Settings menu: {config.MenuKey} (in game or on the title screen).", LogLevel.Info);
         // A Mac laptop's top row is brightness, volume and the like unless fn is held.
-        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.ItemsKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey, config.FarmKey, config.HomeKey, config.ForageKey))
+        if (Constants.TargetPlatform == GamePlatform.Mac && UsesFunctionKeys(config.MenuKey, config.PeopleKey, config.ItemsKey, config.FishingToggleKey, config.CombatToggleKey, config.MineKey, config.FarmKey, config.HomeKey, config.ForageKey, config.QuestKey))
             Monitor.Log("On a Mac laptop's keyboard, hold fn while you press the F keys (unless they're set to act as standard function keys in System Settings > Keyboard).", LogLevel.Info);
 
         helper.Events.Input.ButtonsChanged += OnButtonsChanged;
@@ -148,7 +156,7 @@ internal sealed class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
         helper.Events.GameLoop.SaveLoaded += (_, _) => People.Whereabouts.Remember();
         helper.Events.GameLoop.DayStarted += (_, _) => People.Whereabouts.Remember();
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); errandPilot.Reset(); foragePilot.Reset(); walkPilot.Reset(); homePilot.Reset(); festivalPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); WantList.Reset(); Hints.Reset(); Finder.ForgetShelves(); ItemsPage.Forget(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { FishingLoop.Reset(); minePilot.Reset(); farmPilot.Reset(); questPilot.Reset(); errandPilot.Reset(); foragePilot.Reset(); walkPilot.Reset(); homePilot.Reset(); festivalPilot.Reset(); fieldMarker.Forget(); People.Whereabouts.Reset(); WantList.Reset(); Hints.Reset(); Finder.ForgetShelves(); ItemsPage.Forget(); };
         helper.Events.Display.RenderedActiveMenu += OnRenderedActiveMenu;
     }
 
@@ -231,11 +239,16 @@ internal sealed class ModEntry : Mod
             homePilot.Toggle();
             return;
         }
-        // (F5, F10 and F2 or whatever they've been changed to. The first press of any of them stops what's walking the farmer.)
-        bool start = config.MineKey.JustPressed() || config.FarmKey.JustPressed() || config.ForageKey.JustPressed();
+        // (F5, F10, F2 and F1 or whatever they've been changed to. The first press of any of them stops what's walking the farmer.)
+        bool start = config.MineKey.JustPressed() || config.FarmKey.JustPressed() || config.ForageKey.JustPressed() || config.QuestKey.JustPressed();
         if (HomePilot.GoingHere && start)
         {
             homePilot.CallOff();
+            return;
+        }
+        if (QuestPilot.ActiveHere && start)
+        {
+            questPilot.Stop();
             return;
         }
         if (ErrandPilot.ActiveHere && start)
@@ -248,7 +261,7 @@ internal sealed class ModEntry : Mod
             foragePilot.Stop();
             return;
         }
-        if (config.ForageKey.JustPressed() && menu is null && !fieldMarker.Marking)
+        if ((config.ForageKey.JustPressed() || config.QuestKey.JustPressed()) && menu is null && !fieldMarker.Marking)
         {
             if (FarmPilot.ActiveHere)
                 farmPilot.Stop("Farming stopped");
@@ -256,8 +269,10 @@ internal sealed class ModEntry : Mod
                 minePilot.Stop("Mine descent stopped");
             else if (WalkPilot.ActiveHere)
                 walkPilot.Stop();
-            else
+            else if (config.ForageKey.JustPressed())
                 foragePilot.Toggle();
+            else if (Game1.activeClickableMenu is null)
+                questPilot.Toggle();
             return;
         }
         if (config.MineKey.JustPressed() && (menu is null || MinePilot.ActiveHere))

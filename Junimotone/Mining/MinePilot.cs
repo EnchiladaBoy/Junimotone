@@ -518,7 +518,7 @@ internal sealed class MinePilot
     private static bool PackFull(Run run, MineShaft mine, Farmer player, MiningSettings settings)
     {
         if (run.Order is MineOrder order)
-            return !player.HasRoomFor(order.Sample);
+            return order.Sample is not null && !player.HasRoomFor(order.Sample);
         return player.isInventoryFull()
             && !MineRocks.RoomForSome(mine.mineLevel, mine.GetAdditionalDifficulty() > 0, what => MineScanner.IsWanted(what, settings), item => player.HasRoomFor(item));
     }
@@ -1299,6 +1299,9 @@ internal sealed class MinePilot
                 continue;
             // A mummy gets up again whatever a sword does to it: knock it down when it arrives, don't go to it.
             if (monster is Mummy && !CanFinishMummies(weapon) && distance > CloseRange)
+                continue;
+            // Sent after one kind: the others are fought when they come.
+            if (distance > range && !mine.mustKillAllMonstersToAdvance() && run.Order?.Prey is { } prey && !prey(monster.Name))
                 continue;
             // A crab in its shell, a mummy that's down, a spiker: nothing a weapon can do.
             if (CombatAssist.CannotBeHurt(monster, weapon))

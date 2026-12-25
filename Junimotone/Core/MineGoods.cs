@@ -68,9 +68,10 @@ public static class MineGoods
     /// The floor to have the elevator stop at, given the deepest one reached: the last stop above the item's
     /// floors, or 0 for going in at the top. -1 if the floors that have it are still too far down.
     /// </summary>
-    public static int Elevator(MineGood good, int deepest)
+    /// <param name="onFoot">Walk down however far the elevator doesn't go yet: getting there is what it's for.</param>
+    public static int Elevator(MineGood good, int deepest, bool onFoot = false)
     {
         int first = Math.Max(0, good.From - 1) / 5 * 5, stop = Math.Min(first, Math.Clamp(deepest, 0, 120) / 5 * 5);
-        return first - stop > WalkDown ? -1 : stop;
+        return first - stop > WalkDown && !onFoot ? -1 : stop;
     }
 }

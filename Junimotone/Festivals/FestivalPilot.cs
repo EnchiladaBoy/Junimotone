@@ -358,6 +358,7 @@ internal sealed class FestivalPilot
             return false;
         }
         // Only one thing walks for the player at a time.
+        Quests.QuestPilot.Instance?.Stop();
         WalkPilot.Instance?.Stop();
         FarmPilot.Instance?.Stop("Farming stopped");
 

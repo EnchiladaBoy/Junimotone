@@ -231,6 +231,12 @@ internal sealed class ModConfig
     public ForagingSettings Foraging { get; set; } = new();
 
     /*********
+    ** Quests
+    *********/
+    /// <summary>Key that starts and stops doing the quests in the journal.</summary>
+    public KeybindList QuestKey { get; set; } = KeybindList.ForSingle(SButton.F1);
+
+    /*********
     ** Festivals
     *********/
     /// <summary>Which of the festivals' contests are played for you.</summary>
@@ -318,6 +324,7 @@ internal sealed class ModConfig
         Foraging ??= new ForagingSettings();
         Foraging.LeaveAlone ??= new();
         ForageKey ??= KeybindList.ForSingle(SButton.F2);
+        QuestKey ??= KeybindList.ForSingle(SButton.F1);
         FarmKey ??= KeybindList.ForSingle(SButton.F10);
         MenuKey ??= KeybindList.ForSingle(SButton.F7);
         PeopleKey ??= KeybindList.ForSingle(SButton.F6);
