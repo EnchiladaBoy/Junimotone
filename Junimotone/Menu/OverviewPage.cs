@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Junimotone.Farming;
 using Junimotone.Festivals;
+using Junimotone.Foraging;
 using Junimotone.Homing;
 using Junimotone.Mining;
 using Junimotone.Walking;
@@ -19,8 +20,18 @@ internal static class Starts
         menu.Close(playSound: false);
         HomePilot.Instance?.CallOff();
         FarmPilot.Instance?.Stop("Farming stopped");
+        ForagePilot.Instance?.Stop();
         WalkPilot.Instance?.Stop();
         MinePilot.Instance?.Toggle();
+    }
+
+    public static void Forage(AssistMenu menu)
+    {
+        menu.Close(playSound: false);
+        HomePilot.Instance?.CallOff();
+        FarmPilot.Instance?.Stop("Farming stopped");
+        MinePilot.Instance?.Stop("Mine descent stopped");
+        ForagePilot.Instance?.Toggle();
     }
 
     public static void Farm(AssistMenu menu)
@@ -108,6 +119,12 @@ internal static class OverviewPage
                 Go = () => menu.ShowTab("farming"),
                 Do = inGame ? (FarmPilot.ActiveHere ? "Stop" : "Start", () => Starts.Farm(menu)) : null,
             }, "Waters, picks, plants, and looks after the animals, starting where you're standing. It clears and digs only in fields you've marked.\n\nClick the line for its settings.");
+        page.Add(new HelperRow("Foraging", page.Width, "(O)18", KeyOf(c.ForageKey),
+                () => c.Foraging.Everywhere ? "The whole valley" : "Only where you stand")
+            {
+                Go = () => menu.ShowTab("foraging"),
+                Do = inGame ? (ForagePilot.ActiveHere ? "Stop" : "Start", () => Starts.Forage(menu)) : null,
+            }, "Goes round the valley and gathers what's growing wild today, and is done in time for the way home.\n\nClick the line for its settings.");
     }
 
     private static string KeyOf(StardewModdingAPI.Utilities.KeybindList keys) => keys.IsBound ? keys.ToString() : "";

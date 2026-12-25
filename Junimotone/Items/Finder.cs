@@ -54,8 +54,11 @@ internal sealed partial class Finder
 
     public PlaceGraph Graph { get; }
 
-    public Finder(Farmer player)
+    /// <param name="look">Whether to look at what's in every place. Without it, it only knows the places and the ways to them.</param>
+    /// <param name="pool">What places look like, read beforehand by whoever asks: they're read again, but in no time.</param>
+    public Finder(Farmer player, bool look = true, Dictionary<string, GroundScanner>? pool = null)
     {
+        this.pool = pool;
         this.player = player;
         here = Game1.currentLocation;
         at = player.TilePoint;
@@ -70,7 +73,18 @@ internal sealed partial class Finder
         open = Graph.Reach(from, at.X, at.Y, way => OpeningHours.Shut(way, player, Game1.timeOfDay, out _, out _) is not null);
         any = Graph.Reach(from, at.X, at.Y);
         startsIn = from;
-        Look();
+        if (look)
+            Look();
+    }
+
+    /// <summary>Every place there's a way to on foot, the one the farmer is in first.</summary>
+    public IEnumerable<GameLocation> Places()
+    {
+        foreach (string name in any.Keys.Where(name => name != startsIn).Prepend(startsIn))
+        {
+            if ((name == here.NameOrUniqueName ? here : Game1.getLocationFromName(name)) is { } place)
+                yield return place;
+        }
     }
 
     /// <summary>The place the distances are measured from: where the farmer is, or the top of the mines if they're down there.</summary>
@@ -283,11 +297,27 @@ internal sealed partial class Finder
         left.AddRange(things.Where(thing => ReferenceEquals(thing.Place, place)).Select(thing => (thing.Pickup.Tile, thing.Pickup.Width)));
         if (left.Count == 0)
             return;
+        KeepUnreached(place, left);
+        foreach ((Point tile, _) in left)
+        {
+            outOfReach.Add((name, tile));
+            ErrandPilot.Log?.Invoke($"out of reach: {name} {tile}");
+        }
+    }
+
+    /// <summary>Take out of a list of things in a place every one that can be walked up to from where the farmer comes in.</summary>
+    /// <param name="round">For the place the farmer is in: by going out of it and in again elsewhere.</param>
+    /// <param name="straight">Whether they have to be stood right in front of, not at a corner.</param>
+    public void KeepUnreached(GameLocation place, List<(Point Tile, int Width)> left, bool round = false, bool straight = false)
+    {
         try
         {
             if (Ground(place) is not GroundScanner ground)
+            {
+                left.Clear();
                 return;
-            List<Point> landings = Landings(place, ground);
+            }
+            List<Point> landings = Landings(place, ground, round);
             var route = new MineRoute();
             for (int i = 0; i < landings.Count && i < LandingTries && left.Count > 0; i++)
             {
@@ -296,30 +326,26 @@ internal sealed partial class Finder
                 {
                     for (int x = 0; x < thing.Width; x++)
                     {
-                        if (route.BestSide(thing.Tile.X + x, thing.Tile.Y, straightOnly: false, out _, out _))
+                        if (route.BestSide(thing.Tile.X + x, thing.Tile.Y, straightOnly: straight, out _, out _))
                             return true;
                     }
                     return false;
                 });
             }
-            foreach ((Point tile, _) in left)
-            {
-                outOfReach.Add((name, tile));
-                ErrandPilot.Log?.Invoke($"out of reach: {name} {tile}, coming in at {string.Join(" ", landings)}");
-            }
         }
         catch (Exception)
         {
             // It can't be read from afar: taken to be in reach, and the walk finds out.
+            left.Clear();
         }
     }
 
     /// <summary>Where the farmer would come into a place, the nearest way in first; or where they are, if it's this one.</summary>
-    private List<Point> Landings(GameLocation place, GroundScanner ground)
+    private List<Point> Landings(GameLocation place, GroundScanner ground, bool round = false)
     {
         string name = place.NameOrUniqueName;
         var landings = new List<Point>();
-        if (name == startsIn)
+        if (name == startsIn && !round)
             landings.Add(at);
         else
         {
@@ -337,6 +363,7 @@ internal sealed partial class Finder
     }
 
     private readonly Dictionary<string, GroundScanner> grounds = new();
+    private readonly Dictionary<string, GroundScanner>? pool;
 
     /// <summary>What a place looks like to someone walking, with the doors inside it taken to open. Null for one that this game doesn't know from afar.</summary>
     private GroundScanner? Ground(GameLocation place)
@@ -346,7 +373,7 @@ internal sealed partial class Finder
             return ground;
         if (!FarmPilot.Known(place))
             return null;
-        ground = new GroundScanner();
+        ground = pool?.GetValueOrDefault(name) ?? new GroundScanner();
         ground.Read(place, player);
         foreach (Point door in PlaceMap.DoorsInside(place))
         {

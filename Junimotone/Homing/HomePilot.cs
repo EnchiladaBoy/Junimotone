@@ -6,6 +6,7 @@ using Junimotone.Core;
 using Junimotone.Menu;
 using Junimotone.Farming;
 using Junimotone.Fishing;
+using Junimotone.Foraging;
 using Junimotone.Items;
 using Junimotone.Mining;
 using Junimotone.People;
@@ -73,9 +74,6 @@ internal sealed class HomePilot
 
     /// <summary>One floor of the volcano on the way down it, when there's nothing better to go by (ticks).</summary>
     private const float VolcanoFloor = 1500f;
-
-    /// <summary>How near a monster has to be for the weapon to be taken out (pixels).</summary>
-    private const float WeaponRange = 10 * 64f;
 
     public enum Stage
     {
@@ -221,6 +219,34 @@ internal sealed class HomePilot
 
     /// <summary>How long home is from where this screen's farmer is, or null while that isn't known.</summary>
     public Trip? Estimate => runs.Value.Known ? runs.Value.Trip : null;
+
+    /// <summary>
+    /// How long home is from every tile of every place, for another helper to plan by. It's worked out a
+    /// little each time this is asked, which is once a tick: null until there's one to go by.
+    /// </summary>
+    /// <param name="hurry">Someone is waiting for it.</param>
+    public HomeField? MapHome(Farmer player, bool hurry)
+    {
+        Run run = runs.Value;
+        if (run.Stage != Stage.Going)   // (Then it sees to that itself.)
+            Grow(run, player, Game1.ticks, hurry ? Hurry : Calm);
+        return run.Now?.Field;
+    }
+
+    /// <summary>
+    /// How much time there is until the farmer has to be home, in ticks, less all that the safeguard keeps back:
+    /// whoever is on the way home within this isn't sent there. With the safeguard off, or called off for tonight,
+    /// that's 2am, with ten minutes to spare.
+    /// </summary>
+    public float TimeUntilHome
+    {
+        get
+        {
+            Run run = runs.Value;
+            bool minds = Settings(getConfig()).Enabled && run.Stage != Stage.Out;
+            return TicksLeft(run) - (minds ? Spare(run) : HomeSettings.LeastSpare) * HomeRules.TenMinutes / 10f - HomeRules.Notice - HomeRules.Astray;
+        }
+    }
 
     /// <summary>What has happened on this screen's way home (the last one, if none is on).</summary>
     public Tally Report => runs.Value.Tally;
@@ -450,7 +476,7 @@ internal sealed class HomePilot
 
     /// <summary>Whether the farmer is going somewhere, by the player's keys or for one of the mod's other helpers.</summary>
     private static bool OnTheMove(Farmer player) =>
-        player.isMoving() || WalkPilot.ActiveHere || FarmPilot.ActiveHere || ErrandPilot.ActiveHere || MinePilot.ActiveHere;
+        player.isMoving() || WalkPilot.ActiveHere || FarmPilot.ActiveHere || ErrandPilot.ActiveHere || ForagePilot.ActiveHere || MinePilot.ActiveHere;
 
     /*********
     ** Before it's time
@@ -766,6 +792,7 @@ internal sealed class HomePilot
         run.Tally.LeftAtStart = TicksLeft(run);
         run.Tally.Promised = run.Known ? run.Trip : default;
         ErrandPilot.Instance?.Stop("Errand stopped: it's time to go home");
+        ForagePilot.Instance?.Stop("Foraging stopped: it's time to go home");
         FarmPilot.Instance?.Stop("Farming stopped: it's time to go home");
         if (WalkPilot.ActiveHere && !WalkPilot.HomewardHere)
             WalkPilot.Instance!.Stop(quiet: true);
@@ -786,7 +813,8 @@ internal sealed class HomePilot
                 if (WalkPilot.HomewardHere)
                 {
                     CloseMenu(run, tick);
-                    LookAfter(run, player, place);
+                    // (The volcano has monsters to deal with, and so has a farm in the wilderness.)
+                    Guard.LookAfter(player, place, getConfig().Mining, run.Foods, ref run.RowsTurned, Log is null ? null : line => Log($"t{tick} {line}"));
                     return;
                 }
                 run.Errand = Errand.None;
@@ -954,40 +982,6 @@ internal sealed class HomePilot
         run.Now = run.Next = null;
         run.Grounds.Clear();
         Log?.Invoke($"t{tick} in {name} for the {visits}rd time: going round in circles, by {back}");
-    }
-
-    /// <summary>
-    /// On the walk: with a monster about, the weapon in hand (the combat help does the rest, as on a
-    /// descent), and a meal when health is low. The volcano has both to deal with, and so has a farm in the wilderness.
-    /// </summary>
-    private void LookAfter(Run run, Farmer player, GameLocation place)
-    {
-        MiningSettings settings = getConfig().Mining;
-        if (Game1.eventUp || Game1.activeClickableMenu is not null || !player.CanMove || player.UsingTool || player.isEating)
-            return;
-        if (settings.EatFood && player.health * 100 < settings.EatHealthPercent * player.maxHealth && MineActions.MayEat(player, place))
-        {
-            MineActions.ListFood(player, run.Foods);
-            int pick = DescentRules.PickFood(run.Foods, forHealth: true, forEnergy: false, settings.FoodPriceCap);
-            if (pick >= 0 && player.Items[run.Foods[pick].Slot] is { } food)
-            {
-                if (MineActions.Hold(player, food, ref run.RowsTurned) && MineActions.CanAct(player) && MineActions.EatHeld(player))
-                    Log?.Invoke($"t{Game1.ticks} ate {food.Name} at health {player.health}");
-                return;
-            }
-        }
-        if (player.CurrentTool is MeleeWeapon)
-            return;
-        foreach (NPC npc in place.characters)
-        {
-            if (npc is StardewValley.Monsters.Monster { Health: > 0 } monster && Vector2.DistanceSquared(monster.Position, player.Position) < WeaponRange * WeaponRange)
-            {
-                int slot = MineActions.FindWeapon(player);
-                if (slot >= 0)
-                    MineActions.Hold(player, player.Items[slot], ref run.RowsTurned);
-                return;
-            }
-        }
     }
 
     private void Arrive(Run run, int tick)

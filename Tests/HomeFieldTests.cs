@@ -70,6 +70,21 @@ public class HomeFieldTests
     }
 
     [Fact]
+    public void WhatStandsInACornerIsPickedUpAcrossIt()
+    {
+        // The thing is the wall at 3,0: only 2,1 is open beside it, across a corner nobody could step round.
+        var grounds = new Dictionary<string, MineGrid> { ["Home"] = Grid("..##", "...#", "....") };
+        HomeField field = Field(new PlaceGraph(), grounds);
+        field.Seed("Home", 0, 1);
+        field.Grow();
+        Assert.True(float.IsPositiveInfinity(field.Ticks("Home", 3, 0)));
+        Assert.Equal(20f, field.Beside("Home", 3, 0, straight: false), 3);
+        Assert.True(float.IsPositiveInfinity(field.Beside("Home", 3, 0, straight: true)));
+        Assert.True(float.IsPositiveInfinity(field.Beside("Nowhere", 3, 0, straight: false)));
+        Assert.True(float.IsPositiveInfinity(field.Beside("Home", 40, 40, straight: false)));
+    }
+
+    [Fact]
     public void AShutWayIsGoneRound()
     {
         var grounds = new Dictionary<string, MineGrid> { ["Farm"] = Grid(".........."), ["Home"] = Grid(".") };

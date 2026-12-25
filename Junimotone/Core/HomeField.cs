@@ -139,6 +139,29 @@ public sealed class HomeField
         return best;
     }
 
+    /// <summary>
+    /// How long it takes to get home from where something on a tile can be picked up: the best of the tiles round it that can
+    /// be stood on. A corner will do, also one that nobody could step across; not for a tool, which is swung straight ahead.
+    /// </summary>
+    public float Beside(string place, int x, int y, bool straight)
+    {
+        float best = float.PositiveInfinity;
+        if (!known.TryGetValue(place, out int id) || areas[id] is not { } area)
+            return best;
+        MineGrid grid = area.Grid;
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int nx = x + dx, ny = y + dy;
+                if ((dx == 0 && dy == 0) || (straight && dx != 0 && dy != 0) || !grid.Inside(nx, ny) || grid.IsClosed(nx, ny))
+                    continue;
+                best = Math.Min(best, area.Ticks[ny * grid.Width + nx]);
+            }
+        }
+        return best;
+    }
+
     /// <summary>The game lets some roads end a tile off the edge of the next map: the farmer's first step is onto it.</summary>
     private static (int X, int Y) OntoMap(MineGrid grid, int x, int y) => (Math.Clamp(x, 0, grid.Width - 1), Math.Clamp(y, 0, grid.Height - 1));
 

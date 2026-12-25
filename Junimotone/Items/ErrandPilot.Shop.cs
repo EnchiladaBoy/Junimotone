@@ -43,7 +43,7 @@ internal sealed partial class ErrandPilot
                 Fail(run, run.Why);
             return;
         }
-        if (tick < run.NextClick || !MineActions.CanAct(player) || !FreeHand(run, player))
+        if (tick < run.NextClick || !MineActions.CanAct(player) || !MineActions.FreeHand(player, ref run.RowsTurned))
             return;
         if (tick - run.CounterSince > KeeperWait)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Junimotone.Core;
 using StardewModdingAPI;
@@ -160,9 +161,9 @@ internal sealed class ModConfig
     public bool SlingshotAimbot { get; set; } = true;
 
     /// <summary>Whether the mod has the farmer in its hands somewhere there are monsters: it fights then, whatever these settings say.</summary>
-    private static bool FightsForYou => global::Junimotone.Mining.MinePilot.ActiveHere || global::Junimotone.Homing.HomePilot.GoingHere;
+    private static bool FightsForYou => global::Junimotone.Mining.MinePilot.ActiveHere || global::Junimotone.Homing.HomePilot.GoingHere || global::Junimotone.Foraging.ForagePilot.FightingHere;
 
-    /// <summary>Whether any combat help is running right now (a mine descent, or the way home, fights whatever these settings say).</summary>
+    /// <summary>Whether any combat help is running right now (a mine descent, the way home, or foraging among monsters fights whatever these settings say).</summary>
     [JsonIgnore]
     public bool CombatRunning => CombatAssist || FightsForYou;
 
@@ -210,6 +211,15 @@ internal sealed class ModConfig
 
     /// <summary>What farm chores do and when they stop.</summary>
     public FarmingSettings Farming { get; set; } = new();
+
+    /*********
+    ** Foraging
+    *********/
+    /// <summary>Key that starts and stops foraging.</summary>
+    public KeybindList ForageKey { get; set; } = KeybindList.ForSingle(SButton.F2);
+
+    /// <summary>What foraging picks up and where.</summary>
+    public ForagingSettings Foraging { get; set; } = new();
 
     /*********
     ** Festivals
@@ -294,6 +304,9 @@ internal sealed class ModConfig
         changed |= Clamp(Farming.EatEnergy, 5, 150, v => Farming.EatEnergy = v);
         changed |= Clamp(Farming.StopEnergy, 0, 100, v => Farming.StopEnergy = v);
         changed |= Clamp(Farming.StopByTime, 0, 2550, v => Farming.StopByTime = v);
+        Foraging ??= new ForagingSettings();
+        Foraging.LeaveAlone ??= new();
+        ForageKey ??= KeybindList.ForSingle(SButton.F2);
         FarmKey ??= KeybindList.ForSingle(SButton.F10);
         MenuKey ??= KeybindList.ForSingle(SButton.F7);
         PeopleKey ??= KeybindList.ForSingle(SButton.F6);
@@ -492,6 +505,22 @@ internal sealed class FarmingSettings
 
     /// <summary>Stop once the clock reaches this (2400 = midnight; 0 = never).</summary>
     public int StopByTime { get; set; } = 2400;
+}
+
+/// <summary>Settings for foraging.</summary>
+internal sealed class ForagingSettings
+{
+    /// <summary>Go round every place there's a way to; otherwise only the one the player is in.</summary>
+    public bool Everywhere { get; set; } = true;
+
+    /// <summary>Shake the salmonberries and blackberries off the bushes.</summary>
+    public bool Berries { get; set; } = true;
+
+    /// <summary>With a hoe in the backpack, dig up the spots where something's buried.</summary>
+    public bool Dig { get; set; } = true;
+
+    /// <summary>What isn't picked up, by the game's ids: "(O)18" is a daffodil.</summary>
+    public SortedSet<string> LeaveAlone { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>Settings for the safeguard that has the farmer home before 2am.</summary>

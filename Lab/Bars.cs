@@ -28,7 +28,7 @@ internal static class Bars
 
     public static void Apply(Harmony harmony)
     {
-        foreach (string pilot in new[] { "Items.ErrandPilot", "Walking.WalkPilot", "Homing.HomePilot", "Farming.FieldMarker", "Festivals.FestivalPilot" })
+        foreach (string pilot in new[] { "Items.ErrandPilot", "Foraging.ForagePilot", "Walking.WalkPilot", "Homing.HomePilot", "Farming.FieldMarker", "Festivals.FestivalPilot" })
         {
             if (AccessTools.Method(AccessTools.TypeByName("Junimotone." + pilot), "DrawHud") is { } draw)
                 harmony.Patch(draw, prefix: new HarmonyMethod(typeof(Bars), nameof(BeforeBar)), postfix: new HarmonyMethod(typeof(Bars), nameof(AfterBar)));

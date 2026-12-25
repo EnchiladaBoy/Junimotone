@@ -58,6 +58,24 @@ internal sealed class GroundScanner
         avoid.Clear();
     }
 
+    /// <summary>Whether it's this place that it has been asking about.</summary>
+    public bool Knows(GameLocation location) => ReferenceEquals(place, location);
+
+    /// <summary>Take over what another one has already asked the game about a place's walls: that's what reading a place takes its time over.</summary>
+    public void Learn(GroundScanner other, GameLocation location)
+    {
+        int size = other.width * other.height;
+        if (ReferenceEquals(other, this) || !ReferenceEquals(other.place, location) || other.OverTouchTiles != OverTouchTiles || size == 0)
+            return;
+        Reset();
+        place = location;
+        width = other.width;
+        height = other.height;
+        if (ground.Length < size)
+            ground = new sbyte[size];
+        Array.Copy(other.ground, ground, size);
+    }
+
     /// <summary>Treat a tile as closed until a later tick (the farmer got stuck trying to walk there).</summary>
     public void Avoid(Point tile, int untilTick) => avoid[tile] = untilTick;
 

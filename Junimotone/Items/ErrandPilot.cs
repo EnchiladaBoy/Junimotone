@@ -5,6 +5,7 @@ using Junimotone.Core;
 using Junimotone.Menu;
 using Junimotone.Farming;
 using Junimotone.Fishing;
+using Junimotone.Foraging;
 using Junimotone.Homing;
 using Junimotone.Mining;
 using Junimotone.Walking;
@@ -237,6 +238,7 @@ internal sealed partial class ErrandPilot
             Finish(run, "", ErrandEnd.ByPlayer, quiet: true);
         if (HomePilot.GoingHere)
             return Refuse("You're on the way home");
+        ForagePilot.Instance?.Stop(quiet: true);
         if (FarmPilot.ActiveHere)
             return Refuse("Stop the farm chores first");
         if (MinePilot.ActiveHere)
@@ -952,7 +954,7 @@ internal sealed partial class ErrandPilot
             return;
         }
         // Talking to them is all it takes: with something in hand it would be a present.
-        FreeHand(run, player);
+        MineActions.FreeHand(player, ref run.RowsTurned);
         run.KeepHand = want.To == HandOver.Person;
         Finish(run, want.To == HandOver.Person ? $"You've reached {who}: talk to them about {want.For}" : $"You have {Amount(Math.Max(1, want.Need), want)}, and this is {who}", ErrandEnd.Done);
     }

@@ -78,7 +78,11 @@ internal sealed partial class FarmPilot
     /// does; a farmhand's is only told about the farm and its buildings, the greenhouse and the farmhouses.
     /// </summary>
     internal static bool Known(GameLocation place) =>
-        Game1.IsMasterGame || ReferenceEquals(place, Game1.currentLocation) || place.isAlwaysActive.Value || place.GetRootLocation()?.isAlwaysActive.Value == true;
+        AlwaysKnown(place) || ReferenceEquals(place, Game1.currentLocation);
+
+    /// <summary>The same, wherever the farmer is.</summary>
+    internal static bool AlwaysKnown(GameLocation place) =>
+        Game1.IsMasterGame || place.isAlwaysActive.Value || place.GetRootLocation()?.isAlwaysActive.Value == true;
 
     /// <summary>The farm's other places that there's a way to on foot, nearest first.</summary>
     private static List<Ahead> PlacesAhead(Run run, GameLocation here, Farmer player)

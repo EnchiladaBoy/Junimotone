@@ -76,6 +76,7 @@ internal sealed partial class LabEntry : Mod
             Monitor.Log($"Lab couldn't hook: {missing}", LogLevel.Error);
         FarmWatch.Apply(harmony);
         Bars.Apply(harmony);
+        Cost.Apply(harmony);
 
         speed = Math.Clamp(plan.Speed, 1, 30);
         steady = plan.ClockFile.Length > 0;
@@ -119,7 +120,7 @@ internal sealed partial class LabEntry : Mod
 
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
-        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsMenu || IsWatch || IsFishing || IsFarming || IsWalk || IsItem || IsFestival || IsHome)
+        if (phase != Phase.Running || IsDescent || IsPeople || IsShot || IsMenu || IsWatch || IsFishing || IsFarming || IsWalk || IsItem || IsForage || IsFestival || IsHome)
             return;
         // Hold the movement keys for this scenario's pattern (the game reads this slot during its input step).
         mover.Tick = Game1.ticks - scenarioStart;
@@ -153,7 +154,7 @@ internal sealed partial class LabEntry : Mod
         if (Game1.options is not null)
             Game1.options.pauseWhenOutOfFocus = false;
 
-        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsMenu && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsItem && !IsFestival && !IsHome))
+        if (phase is Phase.Between or Phase.Travelling || (phase == Phase.Running && !IsDescent && !IsShot && !IsMenu && !IsWatch && !IsFishing && !IsFarming && !IsWalk && !IsItem && !IsForage && !IsFestival && !IsHome))
             KeepClear();
 
         switch (phase)
@@ -295,7 +296,7 @@ internal sealed partial class LabEntry : Mod
         {
             TravelToWalk();
         }
-        else if (IsItem)
+        else if (IsItem || IsForage)
         {
             TravelToItem();
         }
@@ -330,7 +331,7 @@ internal sealed partial class LabEntry : Mod
             return FarmingInPlace();
         if (IsHome)
             return HomeCaseInPlace();
-        if (IsItem)
+        if (IsItem || IsForage)
             return ItemInPlace();
         if (IsWalk)
             return WalkInPlace();
@@ -395,6 +396,11 @@ internal sealed partial class LabEntry : Mod
         if (IsItem)
         {
             BeginItem();
+            return;
+        }
+        if (IsForage)
+        {
+            BeginForage();
             return;
         }
         if (IsFestival)
@@ -542,6 +548,11 @@ internal sealed partial class LabEntry : Mod
         if (IsItem)
         {
             RunItem();
+            return;
+        }
+        if (IsForage)
+        {
+            RunForage();
             return;
         }
         if (IsFestival)

@@ -184,6 +184,30 @@ internal static class MineActions
         return false;
     }
 
+    /// <summary>
+    /// Have something in hand that the action button does nothing with: a tool, or an empty slot. (With a
+    /// seed or a chest in hand it means something else.) False while the toolbar is still being turned.
+    /// </summary>
+    public static bool FreeHand(Farmer player, ref int rowsTurned)
+    {
+        if (player.CurrentItem is null or Tool)
+            return true;
+        for (int i = 0; i < Math.Min(12, player.Items.Count); i++)
+        {
+            if (player.Items[i] is null or Tool)
+            {
+                player.CurrentToolIndex = i;
+                return true;
+            }
+        }
+        foreach (Item? item in player.Items)
+        {
+            if (item is Tool tool)
+                return Hold(player, tool, ref rowsTurned);
+        }
+        return true;
+    }
+
     /// <summary>Press the action button on a tile next to the player (a ladder, a hole, something to pick up).</summary>
     public static bool Check(Farmer player, Point tile)
     {

@@ -652,6 +652,26 @@ LENS = [
 LENS_PAL = {'o': '#4a2a1c', 'l': '#ffd84a', 'L': '#e89f1e', 'g': '#bfe6f5', 'w': '#ffffff', 'r': '#c8433a', 'h': '#ff9c8a',
             's': '#4a9e3a', 'd': '#9a6a4c', 'b': '#7a4226'}
 
+BASKET = [
+    '......oooo......',
+    '.oo..oddddo.oo..',
+    'oyyoodo..odoRRo.',
+    'oyYyydo..odRwRRo',
+    '.oyyodo..odRRRwo',
+    '.ogoodooooddwwo.',
+    'oggggdggggdgcco.',
+    'oooooooooooooooo',
+    'obBbbBbbBbbBbbBo',
+    'oooooooooooooooo',
+    '.obbBbbBbbBbbBo.',
+    '.oBbbBbbBbbBbbo.',
+    '.obbBbbBbbBbbBo.',
+    '..obbBbbBbbBbo..',
+    '..oooooooooooo..',
+]
+BASKET_PAL = {'o': '#4a2a1c', 'd': '#9a6a4c', 'y': '#ffd84a', 'Y': '#e89f1e', 'g': '#4a9e3a', 'R': '#c8433a', 'w': '#ffffff', 'c': '#f2d6a2',
+              'b': '#d3ad74', 'B': '#b0834e'}
+
 EGG = [
     '....oooo....',
     '...oppppo...',
@@ -800,6 +820,7 @@ def main():
         'people': sprite(BIG_HEART, HEART_PAL),
         'home': sprite(HOUSE, HOUSE_PAL),
         'items': sprite(LENS, LENS_PAL),
+        'foraging': sprite(BASKET, BASKET_PAL),
         'coop': pair(),
         'auto': sprite(KEY, KEY_PAL),
     }

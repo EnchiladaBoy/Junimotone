@@ -17,6 +17,8 @@
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <!-- What grows wild, and what of it can be reached: the same reading as the lab's own. -->
+    <Compile Include="../Lab/WildWorld.cs" />
     <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
     <Reference Include="Newtonsoft.Json" HintPath="$(GamePath)\smapi-internal\Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>

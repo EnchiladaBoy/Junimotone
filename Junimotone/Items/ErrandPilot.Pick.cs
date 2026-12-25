@@ -31,7 +31,7 @@ internal sealed partial class ErrandPilot
 
         if (source.Kind == SourceKind.Chest)
         {
-            if (!FreeHand(run, player))
+            if (!MineActions.FreeHand(player, ref run.RowsTurned))
                 return;
             Log?.Invoke($"opening the {(source.Grabber is null ? "chest" : "auto-grabber")} at {source.Tile} from {player.TilePoint}");
             run.Since = tick;
@@ -71,7 +71,7 @@ internal sealed partial class ErrandPilot
         }
         else
         {
-            if (!FreeHand(run, player))
+            if (!MineActions.FreeHand(player, ref run.RowsTurned))
                 return;
             ActionPress.Press(player, tile);
         }
@@ -135,30 +135,6 @@ internal sealed partial class ErrandPilot
                 // A quest's lost item: the game puts it there when the farmer comes in.
                 return place.overlayObjects.TryGetValue(at, out StardewValley.Object? lost) && lost.QualifiedItemId == pickup.Gives.QualifiedItemId;
         }
-    }
-
-    /// <summary>
-    /// Have something in hand that the action button does nothing with: a tool, or an empty slot. (With a
-    /// seed or a chest in hand it means something else.) False while the toolbar is still being turned.
-    /// </summary>
-    private static bool FreeHand(Run run, Farmer player)
-    {
-        if (player.CurrentItem is null or Tool)
-            return true;
-        for (int i = 0; i < Math.Min(12, player.Items.Count); i++)
-        {
-            if (player.Items[i] is null or Tool)
-            {
-                player.CurrentToolIndex = i;
-                return true;
-            }
-        }
-        foreach (Item? item in player.Items)
-        {
-            if (item is Tool tool)
-                return MineActions.Hold(player, tool, ref run.RowsTurned);
-        }
-        return true;
     }
 
     /*********

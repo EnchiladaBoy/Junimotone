@@ -39,6 +39,13 @@ internal sealed class HostPlan
     /// </summary>
     public string ClockFile { get; set; } = "";
 
+    /// <summary>
+    /// A file the farmhand's lab writes when it wants wild things to grow, or to know what's left of them:
+    /// "grow 3 Town 10 20 517" (what so many days bring by that throw of the dice; what can be reached is told as seen from there) or "list".
+    /// The answer goes into the file of that name with ".out" after it.
+    /// </summary>
+    public string WildFile { get; set; } = "";
+
     /// <summary>The level of every skill the farmhand is given on joining (the host owns nothing else of theirs).</summary>
     public bool Rain { get; set; }
 
@@ -256,6 +263,8 @@ internal sealed class HostEntry : Mod
             Game1.netWorldState.Value.UpdateFromGame1();
             Monitor.Log($"Host: the clock is at {asked[0]} ({asked[2]}).", LogLevel.Info);
         }
+        if (plan.WildFile.Length > 0 && File.Exists(plan.WildFile))
+            TellOfWild(File.ReadAllText(plan.WildFile).Split(' '));
         if (clockRuns && Game1.timeOfDay < 2550)
         {
         }
@@ -269,6 +278,47 @@ internal sealed class HostEntry : Mod
         }
         if (plan.Crabs > 0)
             PlaceCrabs();
+    }
+
+    private readonly List<Action> wildUndo = new();
+
+    private void TellOfWild(string[] asked)
+    {
+        File.Delete(plan.WildFile);
+        List<JunimotoneLab.WildWorld.Grown> told;
+        if (asked[0] == "grow")
+        {
+            foreach (Action undo in wildUndo)
+                undo();
+            wildUndo.Clear();
+            // (Nothing but what this brings.)
+            foreach ((GameLocation place, Point tile, _, string kind, _) in JunimotoneLab.WildWorld.WildThings())
+            {
+                var spot = new Vector2(tile.X, tile.Y);
+                if (kind is "lying" or "buried")
+                    place.objects.Remove(spot);
+                else if (kind == "onion")
+                    place.terrainFeatures.Remove(spot);
+            }
+            foreach (GameLocation place in Game1.locations)
+            {
+                foreach (StardewValley.TerrainFeatures.LargeTerrainFeature large in place.largeTerrainFeatures)
+                {
+                    if (large is StardewValley.TerrainFeatures.Bush bush)
+                        bush.tileSheetOffset.Value = 0;
+                }
+            }
+            JunimotoneLab.WildWorld.Grow(int.Parse(asked[1]), wildUndo, int.Parse(asked[5]));
+            // ("... 517 25": and that many things buried where the farmhand is)
+            if (asked.Length > 6)
+                JunimotoneLab.WildWorld.Bury(Game1.getLocationFromName(asked[2]), new Point(int.Parse(asked[3]), int.Parse(asked[4])), int.Parse(asked[6]), wildUndo, int.Parse(asked[5]));
+            told = JunimotoneLab.WildWorld.WhatGrows(Game1.getLocationFromName(asked[2]), new Point(int.Parse(asked[3]), int.Parse(asked[4])));
+        }
+        else
+            told = JunimotoneLab.WildWorld.WildThings().ConvertAll(thing => new JunimotoneLab.WildWorld.Grown(thing.Place.NameOrUniqueName, thing.Tile, thing.Kind, thing.Id, true));
+        File.WriteAllText(plan.WildFile + ".tmp", JsonConvert.SerializeObject(told));
+        File.Move(plan.WildFile + ".tmp", plan.WildFile + ".out", overwrite: true);
+        Monitor.Log($"Host: {asked[0]}: {told.Count} wild things.", LogLevel.Info);
     }
 
     /// <summary>The state of the world is the host's: the roads open, as they are for a farm that's past its first week and has been to the island.</summary>

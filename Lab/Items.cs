@@ -61,6 +61,12 @@ internal sealed partial class LabEntry
     /// <summary>A place and a tile: any of the walk scenarios' words for one, and a step from there.</summary>
     private (GameLocation Place, Point Tile) At(string spec)
     {
+        // "Railroad@58,51" is that very tile.
+        if (spec.IndexOf('@') is > 0 and int very)
+        {
+            int[] on = spec.Substring(very + 1).Split(',').Select(int.Parse).ToArray();
+            return (Game1.getLocationFromName(spec.Substring(0, very)), new Point(on[0], on[1]));
+        }
         int plus = spec.IndexOf('+');
         (GameLocation place, Point tile) = Where(plus < 0 ? spec : spec.Substring(0, plus), null);
         if (plus >= 0)
@@ -300,6 +306,9 @@ internal sealed partial class LabEntry
                     {
                         if (Math.Max(Math.Abs(x - tile.X), Math.Abs(y - tile.Y)) != off)
                             continue;
+                        // ("wall Farm+7,8 1 corners" leaves the corners open)
+                        if (words.Contains("corners") && Math.Abs(x - tile.X) == off && Math.Abs(y - tile.Y) == off)
+                            continue;
                         var spot = new Vector2(x, y);
                         Build(place, 'f', spot);
                         itemUndo.Add(() => place.objects.Remove(spot));
@@ -493,7 +502,9 @@ internal sealed partial class LabEntry
             }
 
             default:
-                throw new InvalidOperationException($"The lab doesn't know how to set up '{words[0]}'");
+                if (!IsForage || !SetUpForage(words))
+                    throw new InvalidOperationException($"The lab doesn't know how to set up '{words[0]}'");
+                break;
         }
     }
 
@@ -523,7 +534,8 @@ internal sealed partial class LabEntry
         });
     }
 
-    private void BeginItem()
+    /// <summary>A world with nothing in it but what the case puts there, and a farmer with the case's backpack, ready where it starts.</summary>
+    private void PrepareItem()
     {
         Farmer player = Game1.player;
         var settings = new Dictionary<string, string>(plan.Config);
@@ -589,6 +601,11 @@ internal sealed partial class LabEntry
         foreach (char c in scenario.Name)
             salt = unchecked(salt * 31 + c);
         Game1.random = new Random(scenario.Seed * 104729 + (salt & 0xFFFF));
+    }
+
+    private void BeginItem()
+    {
+        PrepareItem();
         scenarioStart = Game1.ticks;
         phase = Phase.Running;
         if (scenario.Want == "menu")
@@ -732,7 +749,7 @@ internal sealed partial class LabEntry
     {
         Type finderType = AccessTools.TypeByName("Junimotone.Items.Finder");
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
-        object finder = Activator.CreateInstance(finderType, Game1.player)!;
+        object finder = Activator.CreateInstance(finderType, Game1.player, true, null)!;
         double made = (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         var lines = new List<string>();
         itemOffered = "";

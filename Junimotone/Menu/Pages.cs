@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Core;
 using Junimotone.Farming;
 using Junimotone.Festivals;
+using Junimotone.Foraging;
 using Junimotone.Homing;
 using Junimotone.Mining;
 using Junimotone.People;
@@ -123,6 +124,8 @@ internal static class Pages
                 (b, at) => Look.Item(b, at, "(T)Pickaxe"), Mine),
             new("farming", "Farming", 1, "Does the day's work on your farm, with your own tools and seeds.\n\nIt only clears and digs inside fields you've marked. Nothing you've built or placed is touched.",
                 (b, at) => Look.Item(b, at, "(T)WateringCan"), Farm),
+            new("foraging", "Foraging", 1, "Goes round the valley and gathers what's growing wild today: flowers, mushrooms, shells, berries, and what's buried.\n\nIt works out the round first, and is done in time for the way home.",
+                (b, at) => Look.Item(b, at, "(O)18"), Forage),
             new("festivals", "Festivals", 1, "Plays the festivals' contests for you, with the game's own buttons.\n\nThe Trout Derby, SquidFest and the Night Market are ordinary fishing: the Fishing page's helper does those.",
                 (b, at) => Look.Item(b, at, "(O)373"), Festivals),
             new("home", "Home in time", 1, "Watches the clock in the evening, and walks you home while there's still time.",
@@ -323,6 +326,7 @@ internal static class Pages
                 menu.Close(playSound: false);
                 HomePilot.Instance?.CallOff();
                 FarmPilot.Instance?.Stop("Farming stopped");
+                ForagePilot.Instance?.Stop();
                 FieldMarker.Instance?.Begin();
             }, "Shows where to farm: drag over the ground, or click two opposite corners. Right-click a field to take it away. A bar at the top of the screen says how.\n\nClearing and digging only happen inside a field. Soil that's tilled already is looked after wherever it is.\n\n" + (marked == 0 ? "No field is marked here." : marked == 1 ? "1 field is marked here." : $"{marked} fields are marked here."));
             page.Button("Clear an area", () =>
@@ -331,6 +335,7 @@ internal static class Pages
                 HomePilot.Instance?.CallOff();
                 MinePilot.Instance?.Stop("Mine descent stopped");
                 FarmPilot.Instance?.Stop("Farming stopped");
+                ForagePilot.Instance?.Stop();
                 FieldMarker.Instance?.BeginClearing();
             }, "Drag over an area, and it's cleared once, straight away: weeds, stones, twigs, grass, trees, stumps, logs and boulders. What they drop is fetched.\n\nCrops, soil, buildings, fruit trees, tapped trees and anything you placed are left as they are. So is what your tools can't break: the message at the end lists it.");
             page.Button("Forget fields", () =>
@@ -387,6 +392,39 @@ internal static class Pages
         page.Slider("Dearest food", 0, 2000, 25, () => f.FoodPriceCap, v => { f.FoodPriceCap = v; Changed(); }, v => $"{v}g", "Food that sells for more than this is never eaten. 300g to begin with.", () => f.EatFood, sub: true);
         page.Slider("Stop below energy", 0, 100, 5, () => f.StopEnergy, v => { f.StopEnergy = v; Changed(); }, v => v.ToString(), "With nothing left to eat and energy under this, it stops. 15 to begin with.");
         page.Slider("Stop by", 12, 26, 1, () => f.StopByTime <= 0 ? 26 : Math.Clamp(f.StopByTime / 100, 12, 25), v => { f.StopByTime = v >= 26 ? 0 : v * 100; Changed(); }, ClockLabel, "It stops when the clock gets to this time. Midnight to begin with.");
+    }
+
+    private static void Forage(PageBuilder page)
+    {
+        ModConfig c = Assist.Config;
+        ForagingSettings f = c.Foraging;
+        AssistMenu menu = page.Menu;
+        void Changed() => Assist.Changed();
+
+        if (!menu.IsTitleMode)
+            page.Button(ForagePilot.ActiveHere ? "Stop foraging" : "Start foraging", () => Starts.Forage(menu),
+                $"{Key(c.ForageKey)} does the same.\n\nYour movement keys take over while you hold them. {Key(c.ForageKey)}, Esc or a menu stops it.\n\nIt ends by itself when there's nothing more to be had, or no time for it before the way home. Then it says what it got, and what it left.");
+        page.Checkbox("Every place there's a way to", () => f.Everywhere, v => { f.Everywhere = v; Changed(); },
+            "It goes from place to place, wherever you can walk to. Not the desert, the island or the mines.\n\nThe Secret Woods only with a weapon in your backpack: there are slimes. It fights them off, and leaves if that goes badly.\n\nOff: only the place you're in.");
+        page.Checkbox("Shake berry bushes", () => f.Berries, v => { f.Berries = v; Changed(); },
+            "Salmonberries from the 15th to the 18th of spring, blackberries from the 8th to the 11th of fall.");
+        page.Checkbox("Dig up what's buried", () => f.Dig, v => { f.Dig = v; Changed(); },
+            "The spots with something wriggling in them. It takes a hoe in your backpack.\n\nDigging costs energy: it stops at the \"Stop below energy\" of the Farming page, and goes on picking things up.");
+
+        page.Header("What to pick up");
+        List<ForageKind> kinds = ForagePilot.OutToday(f, look: !menu.IsTitleMode);
+        page.Note(menu.IsTitleMode ? "With a farm loaded, what's out today is listed here, to pick up or leave alone." : kinds.Count == 0 ? "Nothing is out today that it knows of." : "What's out today. Untick what you want left where it is, today and any other day.");
+        foreach (ForageKind kind in kinds)
+        {
+            page.Checkbox(kind.Name, () => !f.LeaveAlone.Contains(kind.Id), v =>
+            {
+                if (v)
+                    f.LeaveAlone.Remove(kind.Id);
+                else
+                    f.LeaveAlone.Add(kind.Id);
+                Changed();
+            }, kind.Where);
+        }
     }
 
     private static void Festivals(PageBuilder page)
@@ -470,6 +508,7 @@ internal static class Pages
             ("Combat assist on/off", () => c.CombatToggleKey, v => c.CombatToggleKey = v, "Turns all the fighting help on or off."),
             ("Mine descent start/stop", () => c.MineKey, v => c.MineKey = v, "Starts a descent from the mine floor you're on, or stops the one that's going."),
             ("Farm chores start/stop", () => c.FarmKey, v => c.FarmKey = v, "Starts the farm chores where you're standing, or stops them."),
+            ("Foraging start/stop", () => c.ForageKey, v => c.ForageKey = v, "Starts gathering what grows wild, from where you're standing, or stops it."),
             ("Go home / stay out", () => c.HomeKey, v => c.HomeKey = v, "Walks you home now. When you're about to be taken home, or are on the way, it stops that instead."),
             ("Where is everyone", () => c.PeopleKey, v => c.PeopleKey = v, "Opens this menu on the People page."),
             ("Find items", () => c.ItemsKey, v => c.ItemsKey = v, "Opens this menu on the Find items page. No key is set to begin with."),

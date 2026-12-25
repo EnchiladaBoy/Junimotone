@@ -137,7 +137,7 @@ internal sealed partial class ErrandPilot
             run.Phase = Phase.Choose;
             return;
         }
-        if (tick < run.NextClick || !MineActions.CanAct(player) || !FreeHand(run, player))
+        if (tick < run.NextClick || !MineActions.CanAct(player) || !MineActions.FreeHand(player, ref run.RowsTurned))
             return;
         if (++run.Attempts > Tries)
         {

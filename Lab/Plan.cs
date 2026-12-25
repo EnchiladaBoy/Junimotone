@@ -20,6 +20,9 @@ internal sealed class Plan
     /// </summary>
     public string Join { get; set; } = "";
 
+    /// <summary>Foraging in co-op: the file by which the host's game is asked to have things grow, and to say what's left of them.</summary>
+    public string WildFile { get; set; } = "";
+
     /// <summary>For a farmhand's way-home scenarios: a file in which the host's lab is asked to set its clock ("2310 2400": the time, and how far into its ten minutes).</summary>
     public string ClockFile { get; set; } = "";
 

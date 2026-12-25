@@ -90,6 +90,15 @@ the same buttons you would press, at the right moments:
     </td>
   </tr>
   <tr>
+    <td align="center"><img src="assets/icon-foraging.png" width="56" alt=""></td>
+    <td>
+      <b>Foraging</b> &nbsp;<kbd>F2</kbd><br>
+      One press gathers what's growing wild today. It goes from place to place and picks up the flowers, roots,
+      mushrooms and shells, pulls the spring onions, shakes the berry bushes and digs up what's buried, the best
+      round first, and is done in time for the way home. At the end it says what it got, and what it left and why.
+    </td>
+  </tr>
+  <tr>
     <td align="center"><img src="assets/icon-home.png" width="56" alt=""></td>
     <td>
       <b>Home in time</b> &nbsp;<kbd>F3</kbd><br>
@@ -142,9 +151,9 @@ Download the installer for your computer from the
 
 | | Download | Run |
 |---|---|---|
-| Windows | `Junimotone 1.19.1 installer.zip` | `Install.bat` |
-| macOS | `Junimotone 1.19.1 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
-| Linux | `Junimotone 1.19.1 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
+| Windows | `Junimotone 1.20.0 installer.zip` | `Install.bat` |
+| macOS | `Junimotone 1.20.0 macOS installer.zip` | `Install.command` (see [if macOS won't open it](#if-macos-wont-open-it)) |
+| Linux | `Junimotone 1.20.0 Linux installer.zip` | `Install.sh`: in a terminal in that folder, `bash Install.sh` |
 
 It:
 
@@ -213,7 +222,7 @@ downloaded copy the first time and says it "could not verify" the file. Either:
 
 ### By hand
 
-Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.19.1.zip` from the same release into the
+Install SMAPI from <https://smapi.io>, then unzip `Junimotone 1.20.0.zip` from the same release into the
 game's `Mods` folder. On a Mac that folder is `Contents/MacOS/Mods` inside the game's folder (in Steam,
 right-click Stardew Valley > Manage > Browse local files to get there); on Linux it is `Mods` in the game's
 folder, as on Windows. If Stardew Assist is installed,
@@ -221,7 +230,7 @@ delete its folder, `Mods/StardewAssist`; to keep your settings, move its `config
 `Mods/Junimotone` first. Junimotone stays switched off while the old copy is there, and says so in the
 SMAPI window.
 
-The release has one more file, `JunimotoneTestSave 1.19.1.zip`. That's the optional
+The release has one more file, `JunimotoneTestSave 1.20.0.zip`. That's the optional
 [Test Save add-on](#test-save-optional-add-on) for trying things out on a throwaway farm; the mod doesn't
 need it, and none of the downloads above includes it.
 
@@ -249,6 +258,7 @@ saves. The keys and every setting are the same.
   the corner either way. While a feature is off, you play normally.
 - **F5** starts and stops a [mine descent](#mine-descent), and **F10** the [farm chores](#farm-chores).
   **F6** opens the menu on the [People page](#where-everyone-is) (press it again to close).
+- **F2** goes [foraging](#foraging), or stops that.
 - **F3** takes you [home](#home-in-time), or stops that.
 - [Find items](#finding-and-fetching-items) has no key of its own to begin with; the Controls page can give it one.
 - On a Mac laptop's keyboard the top row is brightness, volume and so on, so hold **fn** while you press
@@ -276,22 +286,23 @@ Start button. Click anywhere else on a line to go to its page. Changes apply str
 
 | Page | What's on it |
 |---|---|
-| Overview | Fishing, Combat and Home in time with their switches; Mine descent and Farm chores with a Start button. |
+| Overview | Fishing, Combat and Home in time with their switches; Mine descent, Farm chores and Foraging with a Start button. |
 | Fishing | Auto-fishing (the switch). Mode: **Auto** (default) or **Custom**. Custom shows its settings: Face the best water, Perfect casts, Hook the fish, Reel it in, what comes after the fish, and Keep fishing. |
 | Combat | Combat assist (the switch). Mode: **Auto** (default) or **Custom**. Custom shows its settings: Block, Attack, Hit shots away, Aim my swings, Aim the slingshot. Slingshot aim: range and lock angle. |
 | Mining | Start/stop button and everything in [Mine descent](#mine-descent): whether to go down or clear each floor first, the floor to stop at, what to collect, how to treat monsters, and the eating and leaving rules. |
 | Farming | Start/stop button, Mark a field, Clear an area, Forget fields, and everything in [Farm chores](#farm-chores): the whole farm or one place, the crops, what happens in marked fields, animals, machines and chests, and the eating and stopping rules. |
 | Festivals | A switch for each contest the [festival helper](#festival-helper) plays, a button that starts or stops it, and whether its bar is shown. |
+| Foraging | Start/stop button, whether to go everywhere or stay in the place you're in, berries, digging, and what's out today, to tick or untick. See [Foraging](#foraging). |
 | Home in time | A button to go home now, and the settings for [Home in time](#home-in-time): the switch, how much time to spare, whether to use up a warp totem, and whether to go to bed. |
 | Find items | In game only. What your quests, special orders and bundles still need, and a box to look up anything else. See [Finding and fetching items](#finding-and-fetching-items). |
 | People | In game only. Everyone, with their portrait beside the list, and a Go button on each line that walks you to that person. See [Where everyone is](#where-everyone-is). |
-| Controls | The eight keys (the one for Find items isn't set to begin with). Click a key, then press the new one: any key, mouse side button or controller button. Esc or another click leaves it as it was, and a key the mod already uses is refused, with what it's for. Combinations like `LeftShift + F` can be typed into `config.json`. |
+| Controls | The nine keys (the one for Find items isn't set to begin with). Click a key, then press the new one: any key, mouse side button or controller button. Esc or another click leaves it as it was, and a key the mod already uses is refused, with what it's for. Combinations like `LeftShift + F` can be typed into `config.json`. |
 | Test save | Only with the optional add-on. See [Test save](#test-save-optional-add-on). |
 
 In a test save the add-on's tools get a page each (Fishing tests, Combat tests, Farming tests, Festival
 tests) instead of the one Test save page.
 
-**How it was tested.** `Lab/scripts/menu-suite.sh` runs the menu in the real game: 70 cases, 5,458 things
+**How it was tested.** `Lab/scripts/menu-suite.sh` runs the menu in the real game: 70 cases, 5,919 things
 measured or compared.
 
 | | Cases | What's checked |
@@ -875,7 +886,8 @@ does with a chest is take out what you said yes to, and with a machine or a tree
 - When there's nothing left to do anywhere on the farm.
 
 Only one of the things that walk for you runs at a time: F10 during a mine descent stops the descent,
-F5 during the chores stops the chores, and either stops a [walk to someone](#walking-to-someone).
+F5 during the chores stops the chores, and either stops a [walk to someone](#walking-to-someone) or a round of
+[foraging](#foraging).
 
 | Setting (Farming page) | Default | |
 |---|---|---|
@@ -930,8 +942,8 @@ without a screen, builds a patch of ground from a little map, hands over tools a
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
 that, not against the mod's own count. 231 cases, 799 checks. Up to 1.13.0 they were run on the Mac
-build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.18.0 on
-the Mac build again, and all 796 pass:
+build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.20.0 on
+the Mac build again, and all 799 pass:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -1219,6 +1231,103 @@ the farmer is.
 **Not tested by the lab:** how it looks and feels on your computer. That's for the
 [checklist](#in-game-test-checklist).
 
+## Foraging
+
+<img src="assets/icon-foraging.png" width="56" align="right" alt="">
+
+*New in 1.20.0.* Press **F2** (or F7 > Foraging > Start foraging), and the farmer goes round the valley and gathers
+what's growing wild today. A line at the top of the screen says where it is and how much is left there: "Foraging in
+Cindersap Forest: 6 to go". When there's nothing more to be had it stops and says what it brought ("Foraged 23: 9
+Leeks, 6 Daffodils, ...") and what it left, and why ("Left behind: 3 (out of reach)").
+
+**What it gathers**
+
+- **What lies about** out of doors: flowers, roots, mushrooms, berries, nuts, shells, coral.
+- **Spring onions** in the forest.
+- **Salmonberries and blackberries**, shaken off the bushes and picked up from the ground (spring 15 to 18, fall 8 to 11).
+- **What's buried:** the spots with something wriggling in them, if you carry a hoe. Digging costs energy, so it stops at the
+  "Stop below energy" of the Farming page, and goes on with the rest.
+
+**How it goes about it.** It looks at every place there's a way to on foot and works out the round that gets the most in the
+time there is: places near each other one after the other, and the shortest way past everything in each. The time is
+what's left of the day less the way [home](#home-in-time), so it's done before that has to take you there; late
+in the evening it does what there's still time for, and says that the rest had to stay. Some places have parts with no way
+between them (the backwoods, when the farm's north side is overgrown): it goes out and round to the other one.
+
+- **A full backpack** doesn't stop it straight away: it goes on with what still stacks on what you have.
+- **The Secret Woods** have slimes in them. It goes in if the way there is clear and you carry a weapon, fights what comes at
+  it and eats by the rules of the Mining page, and walks out again before it stops. If it goes badly it leaves.
+- **Your movement keys** take over while you hold them, and it carries on a second later.
+
+**Stopping.** F2 again, Esc, or opening a menu. It also stops if you're hurt outside a fight, if a cutscene starts, if the game asks
+you something, and when it's time to go home. F5 or F10 stop it too, and start nothing on that press.
+
+| Setting (Foraging page) | Default | |
+|---|---|---|
+| Every place there's a way to | on | Off: only the place you're in. |
+| Shake berry bushes | on | |
+| Dig up what's buried | on | |
+| What to pick up | all of it | What's out today, with where. Untick a thing and it's left where it is, today and any other day. |
+
+**What it doesn't do**
+
+- Take what a quest has put somewhere, anything indoors, or crops. Truffles, eggs and the farm cave are the
+  [farm chores](#farm-chores)' work.
+- Chop trees or stumps, or break the log in front of the Secret Woods.
+- Go to the desert, the island or the mines.
+- Sell or store what it finds.
+
+**In co-op as a farmhand** your game isn't told what lies about in places you're not in. So it goes to each place in turn and
+looks.
+
+### How it was tested
+
+**The rules by themselves** (`Tests/ForageRoundTests.cs`, run on Linux, macOS and Windows before every release): 12 unit tests of
+the round. On made-up valleys the order of the places is compared with every other order there is, and none does better;
+and the way past the things inside a place is close to the shortest.
+
+**In the real game** (`Lab/scripts/forage-suite.sh`): for the small cases the lab puts a thing or two somewhere. For the rounds
+it has the game itself grow what several days bring, all over the valley. Then it works out with the game's own test for
+bumping into things which of those can be walked up to, presses the key, and leaves the rest to the mod. Afterwards it
+looks for what's still there.
+
+| | Cases | What's checked |
+|---|---|---|
+| Kinds | 13 | A flower, spring onions, salmonberries and blackberries off bushes of every size, buried things and seeds, shells, with an iridium hoe, with a forager's gold stars. |
+| Left alone | 8 | A quest's item, truffles and eggs, crops, what's indoors, and everything switched off or unticked on the page. |
+| Hindrances | 13 | No hoe, too tired, a full backpack with and without something that stacks, walled in, open at a corner only, someone else gets there first, too late in the day, a festival. Each time it says why. |
+| Rounds | 6 | Other places, the nearest first; over the mended bridge; the far corner by the railway; starting indoors; the bar at the top keeps off the toolbar. |
+| Secret Woods | 7 | With slimes in every season, without a weapon, with the log still there, and in danger with nothing to eat: out of there, alive. |
+| Whole days | 12 | A day on twelve farms with dice of their own, in every season: nothing that can be walked up to is left, and nothing that fell. |
+| Against the clock | 6 | With the clock running, started anywhere from six in the morning to half past eleven at night: it ends by itself in time for the way home, with everything, or saying there was no time for the rest. |
+| Stopping | 13 | Esc, a menu, a cutscene, being hurt, every helper's key, an errand, the way home, with the hoe in the air, the player's own movement keys (it carries on afterwards). |
+| The real thing | 3 | Real presses of F2, a real click on Start, and with a controller. |
+| Co-op | 5 | As a farmhand: whole rounds from three places, with the host's game telling what was left; a farm with 25 things buried in it; only the place they're in. |
+
+86 cases, 676 checks, all passing on the Mac build of the game, and so do twelve more farms with other dice (108 checks).
+
+**Does it hold up the game?** Together with the walk it takes about a fifth of a millisecond a tick, of the 16 there are.
+The first time it's used in a session there are a few longer ticks, while .NET gets the code ready: up to 48 ms for
+choosing the round and 72 ms for the walk, measured with eight games running at once. After that a round has now and
+then a single tick of 15 to 50 ms, which is one to three frames.
+
+**What the tests found.** All fixed before release:
+
+- The backwoods are in two parts when the farm's north side is overgrown, and it gave up on what was in the other one. It now goes
+  out and round. As a farmhand it then walked past those things on its way somewhere else, and forgot them.
+- Something that could only be picked up across a corner counted as out of reach.
+- Berries were looked for while they were still in the air, so now and then one was left beside its bush.
+- In co-op, what a farmhand digs up is sometimes flung right past them and lands eight tiles off. That's now fetched too.
+- A road that couldn't be got to from one side of a place was taken to be shut from everywhere, for the rest of the day.
+- Choosing the next place held up the game for four frames. It's now spread out.
+- So did the walk, at every single flower, because it asked the game about the whole map again each time; and finding a way
+  round something could stop the game for half a second. Both are gone. [Walk to someone](#walking-to-someone), fetching
+  items and the farm chores' walks between buildings go the same way, so they're rid of that half second too.
+- A round late in the evening ran on until the way home had to step in.
+
+**Not tested by the lab:** how it looks and feels on your computer. That's for the
+[checklist](#in-game-test-checklist).
+
 ## Home in time
 
 <img src="assets/icon-home.png" width="56" align="right" alt="">
@@ -1461,7 +1570,7 @@ not part of the regular download or the installer; without it, Junimotone has no
 nothing below applies. Test tools only work in a test save, so your real farms and co-op saves are never
 changed.
 
-**To add it:** download `JunimotoneTestSave 1.19.1.zip` from the same
+**To add it:** download `JunimotoneTestSave 1.20.0.zip` from the same
 [release](https://github.com/EnchiladaBoy/Junimotone/releases/latest) and unzip it into the game's `Mods`
 folder, next to `Junimotone` (it needs the same version of Junimotone; SMAPI says so if they differ).
 **To remove it:** delete `Mods/JunimotoneTestSave`; a test farm you made stays in your saves as an
@@ -1660,6 +1769,8 @@ game's normal networked actions. So:
   everything else are the same as for a host.
 - [Home in time](#home-in-time) takes a farmhand to their own cabin. The clock never stops in co-op, so it closes
   a menu that's been left open for ten seconds once it's on the way, and a cutscene costs time there that it doesn't alone.
+- [Foraging](#foraging) as a farmhand: your game isn't told what's lying about in places you're not in, so it goes to each
+  one and looks.
 - [Fetching items](#finding-and-fetching-items) opens a farmhand's own chests and the ones on the shared farm, never the ones in
   another player's cabin.
 - At a festival the helper plays for your own farmer only, with the same button presses the other
@@ -1905,6 +2016,17 @@ game's `NPC.TryLoadSchedule`) to the current time and gives the place and whethe
   already: the walk to a person (`WalkPilot`, which can now go to a tile), the mine descent and the fishing loop,
   which both stop at a number. Chests are opened and shops are bought from through the game's own menus.
 
+**Foraging** (`Foraging/ForagePilot.cs`)
+
+- `Foraging/Wilds.cs` says what counts: things the game itself put on the ground, spring onions, bushes in bloom with
+  berries on them, and buried spots, out of doors.
+- `Core/ForageRound.cs`, with unit tests, chooses the round. Which places, and in what order: every order of up to
+  twelve is weighed, for the most things in the time that's left after getting home from the last one. And inside a place: a round past
+  all of them that ends near the way out, made shorter until no swap helps. It's chosen again after every place.
+- Everything is measured on what stands on the ground today, by the same reading as the walk's and the way home's.
+  Reading the valley takes a moment, so it's done a few rows of tiles at a time while the farmer walks.
+- `Walking/WalkPilot.cs` does the walking; the picking is the action button, and the digging the hoe.
+
 **Home in time** (`Homing/HomePilot.cs`)
 
 - `Core/HomeField.cs` works backwards from the bed: Dijkstra over the tiles of every place at once, each
@@ -1987,6 +2109,10 @@ Lab/scripts/walk-suite.sh
 # Finding and fetching items in the real game: chests, forage, shops, fish, the mines, and handing over.
 # --only "Shops:" runs some of it, --join runs the co-op cases.
 Lab/scripts/item-suite.sh
+
+# Foraging in the real game: single things, and whole days on farms with dice of their own. --seeds 101-140
+# has other farms, --join runs the co-op cases.
+Lab/scripts/forage-suite.sh
 
 # The way home in the real game, with its clock running: from every place there is (--only "Everywhere:"), and what
 # can go wrong. --seeds 3-6 starts from other tiles, --join runs the co-op cases.
@@ -2224,6 +2350,12 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | L4 | Look up a fish that's biting now, with a rod in the backpack | It walks to the water, casts and fishes until it has one, then stops |
 | L5 | Look up Copper Ore, How many 10, with a pickaxe and a weapon | It goes into the mines, collects copper, and comes out again with ten |
 | L6 | During any of these press Esc | "Errand stopped", and how many it got |
+| FO1 | On a morning in spring, press F2 | "Foraging" at the top with the place and how many are left; the farmer walks from place to place and picks things up; it ends with what it got and what it left |
+| FO2 | During it: hold a movement key, let go, then press Esc | You walk where you like; a second after you let go it carries on; Esc stops it |
+| FO3 | Salmonberry days (spring 15 to 18), F2 | It shakes the bushes that have berries, and picks up what falls |
+| FO4 | F7 > Foraging: untick something that's out today, then start | It's left where it is |
+| FO5 | F2 at about ten in the evening | It gathers what there's time for, says the rest had to stay, and you're home in time |
+| FO6 | Co-op as a farmhand, F2 | It goes to each place, looks, and gathers what's there |
 | H1 | Be in town late in the evening (from about midnight) and wait | A message says how far home is, five seconds are counted down, and the farmer walks home and stops beside the bed, at about a quarter past one |
 | H2 | The same, and press F3 during the countdown; another night, Esc on the way | "Staying out. You won't be taken home tonight", and you're left alone; later one message says it's your last chance |
 | H3 | Press F3 at noon, somewhere far off | The farmer sets off home at once |
