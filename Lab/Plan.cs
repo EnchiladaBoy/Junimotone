@@ -295,6 +295,9 @@ internal sealed class Scenario
     /// <summary>Home: once home, the farmer turns up here, and the run goes on until they're home again.</summary>
     public string OutAgain { get; set; } = "";
 
+    /// <summary>Home: have the map of the way home made this many times over, from nothing, with an idle loop timed beside it, and end there.</summary>
+    public int Maps { get; set; }
+
     /// <summary>Home: how long to go on watching once it has been called off or can't be done, in ticks.</summary>
     public int Watch { get; set; } = 600;
 

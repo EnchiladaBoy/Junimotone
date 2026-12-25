@@ -1238,7 +1238,9 @@ When it's time:
 **When it sets off.** The time for the walk, plus 15% for people in the way; in the mines, twice the time
 to the ladder up (and never less than fifteen seconds), because of the monsters; plus the **time to spare**,
 which is half an hour on the clock unless you change it (10 minutes to 4 hours). So normally you're home
-before half past one.
+before half past one. *New in 1.19.0:* if you're on the move when the time comes, or being walked somewhere, it
+tells you about eight minutes of the clock sooner, because those five seconds may well lead away from home. And it goes on measuring during the
+countdown: if home gets further away than that, it sets off at once, and your time to spare stays whole.
 
 **Which way it takes.** The quickest one there is, counted in time and not in tiles. It measures the
 walk through every place between you and your bed, with what stands on the ground there today, and it knows
@@ -1286,16 +1288,23 @@ time still left on the clock.
 | Which way | 26 | By the backwoods from the mountain; the bus, the boat, the minecarts when they run and not when they don't; the magic circles; the volcano's floors, its shortcut and the crater; a landslide; the Night Market and the Desert Festival; the island's farmhouse once it's mended. |
 | The mines | 17 | Out of floors all the way down, the Skull Cavern and the quarry's mine, among monsters, in the middle of a descent, with nothing in hand. |
 | Whatever you're doing | 13 | Fishing (the fish is landed and kept), riding, sitting, swimming, worn out, full backpack, farm chores or a walk under way, a menu open, with a controller. |
-| Trouble on the way | 11 | A cutscene, a menu, a message, being hurt, your own keys, being carried off somewhere else, the road blocked, all of those at once, monsters across the farm, the house shut in. |
+| The five seconds | 7 | Standing still, being walked away from home and towards it, and moved further off: all of the time to spare is still there. Carried off to another place: it sets off at once. |
+| Trouble on the way | 13 | A cutscene, a menu, a message, being hurt, your own keys, being carried off somewhere else, the road blocked with and without another way round (which the lab asks the game itself), all of those at once, monsters across the farm, the house shut in. |
 | Your say | 11 | Esc and the key, during the notice and on the way (real key presses); the last chance; the key at noon; switched off; more and less time to spare; going out again; to bed as well. |
 | Too late, and other ways | 8 | The scepter when it's quicker and not when it isn't; the totem only when nothing else will do. |
+| Smoothness | 4 | The map of the way home made 25 times over from nothing, with an idle loop timed beside it to tell the mod's own work from a busy computer. |
 | Co-op | 12 | As a farmhand, with the host's game keeping the clock: to their own cabin from town, beach, mountain, forest, desert, island, a mine floor, the host's house; a menu left open; Esc. |
 
-390 cases, 1,851 checks, all passing on the Mac build of the game. None of the trips took longer than had been
-allowed for. Three in four took within 3% of the quickest time it had worked out, the slowest 6% more, and the ones
-that start in the baths up to a quarter less. The work of finding the way is spread out: the longest it held up the game in one tick was
-usually about 6 ms, and at the worst 20, a little over one frame. (One reading of 92 ms, with eight games
-running at once, didn't come back when the same trip was run four more times.)
+403 cases, 1,909 checks, all passing on the Mac build of the game. None of the 292 trips from everywhere took
+longer than had been allowed for. All but five took within 3% of the quickest time it had worked out or less, the slowest
+10% more, and the ones that start in the baths up to a quarter less. Where the lab gets in the way on purpose after
+setting off (a road blocked, a menu left open, monsters across the farm) a trip can take longer than that, and it
+comes out of the time to spare; with every road shut there's no getting home, and it says so.
+
+The work of finding the way is spread out: the longest it holds up the game in one tick is usually about 6 ms, of
+the 16.7 a frame lasts. With eight games running at once the lab's computer stops for a moment now and then,
+up to 88 ms, also in a loop that only reads the clock. So after a slow tick the map is made again: what's slow
+in the mod is slow every time, and nothing was.
 
 **The ground, checked against the game.** The shortest way over a wrong map is still wrong, so the lab also
 asks the game about every tile of 80 places: 78,445 of them can be stood on. The ones the mod
@@ -1312,6 +1321,9 @@ something to whoever steps on them.
   one isn't, the way is worked out afresh on walking in.
 - The witch's hut and swamp had no way home (the magic circles weren't on the map), and neither had some rooms
   behind doors in houses nobody had been in that day.
+- *(Fixed in 1.19.0.)* It stopped measuring during the five seconds of notice. Whoever was walking the other way
+  just then, by themselves or with one of the helpers, came home with up to about eight minutes less to spare than
+  they'd asked for.
 - Someone sitting never got up, because they were asked to on every tick. Esc in the first second was
   ignored.
 - Working out the map took up to 58 ms in one tick, which is three frames. It's now done a few rows of tiles at a time.

@@ -86,6 +86,9 @@ internal sealed partial class LabEntry : Mod
         else
             harmony.Patch(tick, prefix: new HarmonyMethod(typeof(LabEntry), nameof(BeforeFrame)));
 
+        if (AccessTools.Method(AccessTools.TypeByName("Junimotone.Homing.HomePilot"), "Grow") is { } grow)
+            harmony.Patch(grow, prefix: new HarmonyMethod(typeof(LabEntry), nameof(BeforeGrow)), postfix: new HarmonyMethod(typeof(LabEntry), nameof(AfterGrow)));
+
         if (plan.Out.Length > 0)
             File.WriteAllText(plan.Out, "");
         if (plan.Trace.Length > 0)

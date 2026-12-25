@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Newtonsoft.Json;
@@ -226,6 +227,26 @@ internal sealed partial class LabEntry
             player.Items[i] ??= ItemRegistry.Create("(O)388", 999);
         player.CurrentToolIndex = 0;
         homeOverAt = 0;
+        foreach (Action back in homeStrewn)
+            back();
+        homeStrewn.Clear();
+        if (scenario.Open)
+            OpenTheFarm();
+        if (scenario.State == "south")
+        {
+            // The farm's way in from the forest, walled off a few tiles in.
+            foreach (Warp warp in Game1.RequireLocation("Forest").warps.Where(warp => warp.TargetName == "Farm"))
+            {
+                for (int x = warp.TargetX - 4; x <= warp.TargetX + 4; x++)
+                {
+                    for (int y = warp.TargetY - 4; y <= warp.TargetY + 1; y++)
+                    {
+                        if (y < warp.TargetY - 1)
+                            Boulder(Game1.getFarm(), new Vector2(x, y));
+                    }
+                }
+            }
+        }
         if (scenario.State.StartsWith("ring"))
             RingTheHouse(scenario.State.EndsWith("island"));
 
@@ -453,7 +474,8 @@ internal sealed partial class LabEntry
             {
                 player.Position = new Vector2(other.X * 64f, other.Y * 64f);
                 List<Point> more = WalkedTo(place, player);
-                if (spots.Count < 30 && more.Count > spots.Count * 2)
+                // (Or in one that this farm's trees and stones happen to have closed off: nobody can be brought home from there.)
+                if ((spots.Count < 30 && more.Count > spots.Count * 2) || more.Count > spots.Count * 10)
                     spots = more;
             }
             var pick = new Random(scenario.Seed * 7919 + 11);
@@ -492,6 +514,9 @@ internal sealed partial class LabEntry
         homeDay = Game1.dayOfMonth;
         homeLowest = player.health;
         homeSlowest = 0f;
+        homeHeaviest = default;
+        homeMaps.Clear();
+        homeTwins = scenario.Maps > 0 ? new() : null;
         homeLast = player.Position;
         homeLastPlace = place;
         walkKeyUp = 0;
@@ -552,6 +577,7 @@ internal sealed partial class LabEntry
                 case "walks":
                 case "ring":
                 case "ring:island":
+                case "south":
                     break;
                 default:
                     throw new InvalidOperationException($"The lab doesn't know how to be '{state}'");
@@ -661,6 +687,113 @@ internal sealed partial class LabEntry
 
     /// <summary>The longest the mod took over the way home in one tick, in this case.</summary>
     private float homeSlowest;
+
+    /// <summary>The slowest call to work out the way home, as the lab clocks it: how long it lasted, how much of that this thread was really at work, and how often memory was tidied up in it.</summary>
+    private static (double Ms, double Busy, int Tidied) homeHeaviest;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Moment
+    {
+        public long Seconds, Nanoseconds;
+    }
+
+    [DllImport("libc", EntryPoint = "clock_gettime")]
+    private static extern int ReadClock(int clock, out Moment moment);
+
+    /// <summary>This thread's own time on the processor, in ms: it stands still while the computer is busy with something else. (-1 where the lab can't tell.)</summary>
+    private static double BusyMs() => OperatingSystem.IsLinux() && ReadClock(3, out Moment moment) == 0 ? moment.Seconds * 1000.0 + moment.Nanoseconds / 1e6 : -1;
+
+    private static void BeforeGrow(out (long Began, double Busy, int Tidied) __state) =>
+        __state = (System.Diagnostics.Stopwatch.GetTimestamp(), BusyMs(), GC.CollectionCount(0));
+
+    private static void AfterGrow((long Began, double Busy, int Tidied) __state)
+    {
+        double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - __state.Began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        if (ms > homeHeaviest.Ms)
+            homeHeaviest = (ms, BusyMs() - __state.Busy, GC.CollectionCount(0) - __state.Tidied);
+        if (homeTwins is null || ms < 0.05)
+            return;
+        // Just as long again of doing nothing but read the clock: when that's late too, it's the computer that was held up.
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+        double idle, enough = Math.Min(ms, 2);
+        do
+            idle = (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        while (idle < enough);
+        homeTwins.Add((ms, idle));
+    }
+
+    /// <summary>With <see cref="Scenario.Maps"/>: how long each tick's share of the map took, and the idle loop after it.</summary>
+    private static List<(double Mod, double Idle)>? homeTwins;
+
+    /// <summary>The slowest tick of each time the map was made.</summary>
+    private readonly List<float> homeMaps = new();
+
+    /// <summary>
+    /// Whether the map needn't be made again. A frame that took long may be the mod's doing or the computer's, which stops
+    /// for a moment now and then with this many games on it. What's slow in the mod is slow every time: so the map is made
+    /// afresh, and the best of up to four counts.
+    /// </summary>
+    private bool MapSettled()
+    {
+        object run = RunOf(HomePilotType, HomePilotNow);
+        object tally = AccessTools.Property(HomePilotType, "Report")!.GetValue(HomePilotNow)!;
+        homeMaps.Add(homeSlowest);
+        bool again = scenario.Maps > 0 ? homeMaps.Count < scenario.Maps : homeSlowest > 25f && homeMaps.Count < 4;
+        AccessTools.Field(tally.GetType(), "SlowestMs")!.SetValue(tally, 0f);
+        homeSlowest = again ? 0f : homeMaps.Min();
+        if (!again)
+            return true;
+        AccessTools.Field(run.GetType(), "Now")!.SetValue(run, null);
+        AccessTools.Field(run.GetType(), "Next")!.SetValue(run, null);
+        AccessTools.Field(run.GetType(), "Known")!.SetValue(run, false);
+        ((System.Collections.IDictionary)AccessTools.Field(run.GetType(), "Grounds")!.GetValue(run)!).Clear();
+        homeLearnUntil = Game1.ticks + 3000;
+        return false;
+    }
+
+    /// <summary>What the farm was strewn with, while a case has it cleared.</summary>
+    private readonly List<Action> homeStrewn = new();
+
+    /// <summary>Clear the whole farm for one case. The next one gets everything back.</summary>
+    private void OpenTheFarm()
+    {
+        Farm farm = Game1.getFarm();
+        foreach (KeyValuePair<Vector2, StardewValley.Object> pair in farm.objects.Pairs.ToList())
+            homeStrewn.Add(() => farm.objects.TryAdd(pair.Key, pair.Value));
+        foreach (KeyValuePair<Vector2, TerrainFeature> pair in farm.terrainFeatures.Pairs.ToList())
+            homeStrewn.Add(() => farm.terrainFeatures.TryAdd(pair.Key, pair.Value));
+        foreach (ResourceClump clump in farm.resourceClumps.ToList())
+            homeStrewn.Add(() => farm.resourceClumps.Add(clump));
+        foreach (LargeTerrainFeature large in farm.largeTerrainFeatures.ToList())
+            homeStrewn.Add(() => farm.largeTerrainFeatures.Add(large));
+        Layer ground = farm.map.RequireLayer("Back");
+        ClearGround(farm, 0, 0, ground.LayerWidth, ground.LayerHeight);
+    }
+
+    /// <summary>Whether there's a way from here to the house by the farm's south side (or, with that one blocked, to town), by the game's own collision test and not the mod's.</summary>
+    private static bool OtherWay(GameLocation place, Farmer player, string blocked)
+    {
+        string other = blocked == "Farm" ? "Town" : "Farm";
+        HashSet<Point> here = WalkedTo(place, player).ToHashSet();
+        List<Warp> out_ = place.warps.Where(warp => !warp.npcOnly.Value && warp.TargetName == other && new[] { (0, 1), (0, -1), (1, 0), (-1, 0) }.Any(by => here.Contains(new Point(warp.X + by.Item1, warp.Y + by.Item2)))).ToList();
+        if (other != "Farm" || out_.Count == 0)
+            return out_.Count > 0;
+        Farm farm = Game1.getFarm();
+        Point door = farm.GetMainFarmHouseEntry();
+        Vector2 stood = player.Position;
+        try
+        {
+            return out_.Any(warp =>
+            {
+                player.Position = new Vector2(warp.TargetX * 64f, warp.TargetY * 64f);
+                return WalkedTo(farm, player).Contains(new Point(door.X, door.Y + 1));
+            });
+        }
+        finally
+        {
+            player.Position = stood;
+        }
+    }
 
     /// <summary>Ticks until 2am by the game's own clock. (A farmhand's game is only told when ten minutes have gone by: the lab counts from there.)</summary>
     private float TicksUntilTwo()
@@ -795,6 +928,13 @@ internal sealed partial class LabEntry
                         EndHomeCase("it never worked out the way home");
                     return;
                 }
+                if (!MapSettled())
+                    return;
+                if (scenario.Maps > 0)
+                {
+                    EndHomeCase("maps made");
+                    return;
+                }
                 int spare = (int)AccessTools.Property(AccessTools.Property(Config.GetType(), "Home")!.GetValue(Config)!.GetType(), "SpareMinutes")!.GetValue(AccessTools.Property(Config.GetType(), "Home")!.GetValue(Config))!;
                 homeLog.Add($"{tick,5} it knows: {trip}");
                 SetClock(trip.By == "Nothing" ? 5000f : trip.Allowed + spare * TicksInTen / 10f + 300f + scenario.Ahead);
@@ -880,7 +1020,7 @@ internal sealed partial class LabEntry
         int zero = when[0][0] switch { '+' => homeGoTick, 'n' => homeNoticeTick, _ => scenarioStart };
         if (zero == 0)
             return;
-        int at = zero + int.Parse(when[0].TrimStart('+', 'n')), length = parts[0] == "steer" ? int.Parse(arg) : 1;
+        int at = zero + int.Parse(when[0].TrimStart('+', 'n')), length = parts[0] is "steer" ? int.Parse(arg) : parts[0] is "slide" ? 300 : 1;
         if (Game1.ticks < at || Game1.ticks >= at + length)
             return;
         GameLocation place = Game1.currentLocation;
@@ -910,6 +1050,11 @@ internal sealed partial class LabEntry
                 break;
             case "steer":
                 SetWalkSteering();
+                break;
+            case "slide":
+                // Moved to the right at a run, without the farmer or a key having anything to do with it, until it's time to go.
+                if (HomeStage == "Notice")
+                    player.Position += new Vector2(5.28f, 0f);
                 break;
             case "carry":
                 (GameLocation to, Point tile) = Where(arg, null);
@@ -1000,6 +1145,7 @@ internal sealed partial class LabEntry
                     for (int y = stand.Y - 3; y <= stand.Y + 3; y++)
                         Boulder(place, new Vector2(x, y));
                 }
+                homeNotes.Add($"by the game's own test the other way is {(OtherWay(place, player, (string)AccessTools.Property(going.GetType(), "To")!.GetValue(going)!) ? "open" : "shut")}");
                 break;
             }
             case "shot":
@@ -1082,9 +1228,14 @@ internal sealed partial class LabEntry
             ["mapPlaces"] = Told<int>("MapPlaces"),
             ["mapTicks"] = Told<int>("MapTicks"),
             ["slowestMs"] = Math.Round(homeSlowest, 1),
+            ["maps"] = homeMaps.Select(ms => Math.Round(ms, 1)).ToList(),
+            ["modFrames"] = homeTwins?.Select(twin => Math.Round(twin.Mod, 2)).OrderByDescending(ms => ms).ToList(),
+            ["idleFrames"] = homeTwins?.Select(twin => Math.Round(twin.Idle, 2)).OrderByDescending(ms => ms).ToList(),
+            ["slowest"] = $"the lab clocked {homeHeaviest.Ms:0.0} ms, {homeHeaviest.Busy:0.0} of them at work, memory tidied {homeHeaviest.Tidied} times",
             // What the lab sees.
             ["took"] = homeGoTick == 0 ? -1 : Game1.ticks - homeGoTick,
             ["noticed"] = homeNoticeTick != 0,
+            ["noticeTicks"] = homeNoticeTick != 0 && homeGoTick >= homeNoticeTick ? homeGoTick - homeNoticeTick : -1,
             ["leftAtNotice"] = Math.Round(homeLeftAtNotice),
             ["leftAtStart"] = Math.Round(homeLeft),
             ["left"] = Math.Round(left),

@@ -151,7 +151,7 @@ internal sealed class HomePilot
         public readonly Dictionary<string, int> Visits = new();
         public Trip Trip;
         public bool Known;
-        public int LookedAt = int.MinValue / 2, Noticed, NextTry, MenuSince, NoWaysHere;
+        public int LookedAt = int.MinValue / 2, Noticed, NoticeLeft, NextTry, MenuSince, NoWaysHere;
         public int BusyAt = int.MinValue / 2;   // the last tick a menu or a cutscene had the game
         public bool BoatInstead;   // the house on the island is out of reach: home is the one on the farm
         public string NoWayIn = "", WarnedIn = "";
@@ -406,9 +406,14 @@ internal sealed class HomePilot
                 }
                 if (!Free(place) || Paused)
                     break;
-                Grow(run, player, tick, Hurry);
+                // (Whatever the farmer is doing goes on meanwhile, and may lead further away: so it keeps looking.)
+                Look(run, player, place, tick, Hurry);
                 FishingLoop.NoNewCast();
-                if (++run.Noticed >= HomeRules.Notice)
+                run.Noticed++;
+                run.NoticeLeft = run.Known && run.Trip.Way != By.Nothing
+                    ? HomeRules.NoticeLeft(run.Noticed, TicksLeft(run), run.Trip.Allowed, Spare(run))
+                    : Math.Max(0, HomeRules.Notice - run.Noticed);
+                if (run.NoticeLeft == 0)
                     Begin(run, byKey: false);
                 break;
 
@@ -442,6 +447,10 @@ internal sealed class HomePilot
     /// <summary>Whether the game is being played, and not a cutscene, a festival or a minigame.</summary>
     private static bool Free(GameLocation place) => !Game1.eventUp && !Game1.isFestival() && Game1.currentMinigame is null && Game1.locationRequest is null && !Game1.fadeToBlack && !Game1.freezeControls && Game1.displayFarmer;
 
+    /// <summary>Whether the farmer is going somewhere, by the player's keys or for one of the mod's other helpers.</summary>
+    private static bool OnTheMove(Farmer player) =>
+        player.isMoving() || WalkPilot.ActiveHere || FarmPilot.ActiveHere || ErrandPilot.ActiveHere || MinePilot.ActiveHere;
+
     /*********
     ** Before it's time
     *********/
@@ -463,11 +472,12 @@ internal sealed class HomePilot
             }
             return;
         }
-        switch (HomeRules.Judge(left, run.Trip.Allowed, Spare(run)))
+        switch (HomeRules.Judge(left, run.Trip.Allowed, Spare(run), OnTheMove(player)))
         {
             case HomeCall.Go:
                 run.Stage = Stage.Notice;
                 run.Noticed = 0;
+                run.NoticeLeft = HomeRules.Notice;
                 run.Tally = new Tally();
                 Say(run, $"It's {Clock(Game1.timeOfDay)}, and home is about {Minutes(run.Trip.Allowed)} away. Time to go", "newRecipe");
                 break;
@@ -1094,7 +1104,7 @@ internal sealed class HomePilot
         string text;
         if (run.Stage == Stage.Notice)
         {
-            int seconds = Math.Max(1, (HomeRules.Notice - run.Noticed + 59) / 60);
+            int seconds = Math.Max(1, (run.NoticeLeft + 59) / 60);
             text = $"Time to go home  ·  setting off in {seconds}{(Key() is { Length: > 0 } key ? $"  ·  {key} stays out" : "")}";
         }
         else if (run.Stage == Stage.Going)

@@ -52,6 +52,55 @@ public class HomeRulesTests
         }
     }
 
+    /// <summary>The notice, tick by tick, with home getting further away (or not) all the while. How long it lasted, and the minutes to spare once home.</summary>
+    private static (int Notice, float Spare) Told(float trip, int spare, bool moving, float awayPerTick)
+    {
+        float left = 60000;
+        while (HomeRules.Judge(left, trip, spare, moving) == HomeCall.Wait)
+            left--;
+        Assert.Equal(HomeCall.Go, HomeRules.Judge(left, trip, spare, moving));
+        int given = 0;
+        do
+        {
+            left--;
+            trip += awayPerTick;
+        }
+        while (HomeRules.NoticeLeft(++given, left, trip, spare) > 0);
+        return (given, (left - trip) * 10f / HomeRules.TenMinutes);
+    }
+
+    [Fact]
+    public void WalkingAwayDuringTheNoticeTakesNothingFromTheTimeToSpare()
+    {
+        foreach (int spare in new[] { 10, 30, 240 })
+        {
+            for (float trip = 0; trip < 9000; trip += 379)
+            {
+                // Straight away from home at full speed, the 15% on top of it: told so much earlier that it's still five seconds.
+                (int notice, float kept) = Told(trip, spare, moving: true, awayPerTick: 1.15f);
+                Assert.InRange(notice, HomeRules.Notice - 2, HomeRules.Notice);
+                Assert.True(kept >= spare - 0.1f, $"{kept} minutes of {spare}");
+                // Homeward, or not anywhere: five seconds as well.
+                Assert.Equal(HomeRules.Notice, Told(trip + 300, spare, moving: true, awayPerTick: -1.15f).Notice);
+                Assert.InRange(Told(trip, spare, moving: false, awayPerTick: 0f).Notice, HomeRules.Notice - 2, HomeRules.Notice);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheNoticeIsCutShortWhenHomeGetsFurtherAwayThanReckonedWith()
+    {
+        // Stood still when told, and then off the wrong way.
+        (int notice, float kept) = Told(1000, 30, moving: false, awayPerTick: 1.15f);
+        Assert.InRange(notice, 130, 145);
+        Assert.True(kept >= 29.9f, $"{kept} minutes");
+        // Suddenly somewhere much further off: at once.
+        Assert.Equal(0, HomeRules.NoticeLeft(10, 3000, 5000, 30));
+        // And never longer than its five seconds, however much time there is.
+        Assert.Equal(HomeRules.Notice - 10, HomeRules.NoticeLeft(10, 50000, 500, 30));
+        Assert.Equal(0, HomeRules.NoticeLeft(HomeRules.Notice, 50000, 500, 30));
+    }
+
     [Fact]
     public void PastTimeThereIsNoNotice()
     {

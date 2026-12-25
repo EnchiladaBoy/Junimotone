@@ -66,9 +66,9 @@ def estimate(r):
 
 
 def smooth(r):
-    # A frame is 16.7 ms: at the worst, one is dropped.
+    # A frame is 16.7 ms: at the worst, one is dropped. (Slow while the map was made: it's made again, and the best of four counts.)
     if r['slowestMs'] > 25:
-        return f"{r['slowestMs']} ms in one tick"
+        return f"{r['slowestMs']} ms in one tick ({r['slowest']}); map after map: {r['maps']}"
 
 
 def told_first(r):
@@ -206,6 +206,37 @@ def doing():
     case('Doing', "a full backpack", ok, From='any:Beach', Seed=7, State='bags', Give='(T)Pickaxe')
 
 
+# ---------------------------------------------------------------- does it show while playing
+def smooth_maps():
+    """The map of the way home, made 25 times over from nothing, with an idle loop of the same length after every tick's share of it."""
+    def beside_idle(r):
+        mod, idle = (sum(ms > 25 for ms in r[k]) for k in ('modFrames', 'idleFrames'))
+        if len(r['maps']) != 25 or len(r['modFrames']) < 1000:
+            return f"only {len(r['maps'])} maps and {len(r['modFrames'])} frames"
+        if mod > idle + 2:
+            return f"{mod} of {len(r['modFrames'])} frames over 25 ms, and {idle} of the idle loop's: {r['modFrames'][:8]} beside {r['idleFrames'][:8]}"
+    def usual(r):
+        middle = sorted(r['maps'])[12]
+        return f"the slowest tick of a map is usually {middle} ms: {r['maps']}" if middle > 16.7 else None
+    for spot in ('any:Town', 'any:Farm', 'mine:45', 'any:IslandWest'):
+        case('Smooth', f"25 maps from {spot.split(':')[1] if spot[0] == 'a' else 'the mines'}", [('no more slow frames than an idle loop has', beside_idle), ('the slowest tick of a map fits in a frame', usual), ('no errors', no_errors)], From=spot, Seed=2, Maps=25)
+
+
+# ---------------------------------------------------------------- the five seconds between being told and setting off
+def notice():
+    """Whatever goes on in them, the time to spare is still there at the end (and nothing is hidden by setting the clock early)."""
+    # (Going from one place to the next adds its fade.)
+    full = ('the notice was the whole five seconds', is_('noticeTicks', lambda n: 295 <= n <= 400, 'ticks of notice'))
+    walk = ('the walk was on', lambda r: None if 'walk on' in r['notes'] else str(r['notes']))
+    case('Notice', "standing still", ALL_THE_WAY + [full], From='Farm:64,18', Ahead=0)
+    case('Notice', "a walk to someone leads away, close to home", ALL_THE_WAY + [full, walk], From='Farm:64,18', Busy='walk:Lewis', Ahead=420)
+    case('Notice', "a walk to someone leads away, on the road", ALL_THE_WAY + [full, walk], From='BusStop:20,24', Busy='walk:Lewis', Ahead=420)
+    case('Notice', "a walk to someone leads away, further off", ALL_THE_WAY + [full, walk], From='Town:20,55', Busy='walk:Linus', Ahead=420)
+    case('Notice', "a walk to someone leads homeward", ALL_THE_WAY + [full, walk], From='Beach:40,8', Busy='walk:Lewis', Ahead=420)
+    case('Notice', "moved further off without the farmer walking", ALL_THE_WAY, From='BusStop:14,24', Act='slide@n0', Ahead=0)
+    case('Notice', "carried to the next place", [('home beside the bed', home(13)), ('it set off as soon as it was there', is_('noticeTicks', lambda n: n < 200, 'ticks of notice'))], From='Farm:64,18', Act='carry@n60:BusStop<Town', Ahead=0)
+
+
 # ---------------------------------------------------------------- what gets in the way
 def trouble():
     ok = [('home beside the bed, in time, with the half hour to spare', home()), ('no errors', no_errors)]
@@ -215,7 +246,18 @@ def trouble():
     case('Trouble', "hurt on the way", ok, From='any:Town', Seed=2, Act='hurt@+100,hurt@+200,hurt@+300')
     case('Trouble', "the player's own keys for two seconds", ok, From='any:Town', Seed=4, Act='steer@+200:120')
     case('Trouble', "suddenly somewhere else", ok, From='any:Town', Seed=4, Act='carry@+200:Mountain<Town')
-    case('Trouble', "the way it was taking is blocked", ok, From='any:Forest', Seed=2, Act='block@+60')
+    # A new farm is strewn differently every time, and now and then its south side is shut off from the house. The lab asks the game itself.
+    other = lambda way: ('by the game\'s own test the other way is ' + way, lambda r: None if any(n.endswith('the other way is ' + way) for n in r['notes']) else str(r['notes']))
+    no_way = [('it says there is no way', said("There's no way home")), ('no errors', no_errors)]
+    # (Blocked only after setting off, so the longer way round can't have been reckoned with: that's what the time to spare is for.)
+    late = [('home beside the bed, in time, with most of the half hour left', home(20)), ('no errors', no_errors)]
+    def as_it_is(r):
+        for check in late if any(n.endswith('the other way is open') for n in r['notes']) else no_way + [other('shut')]:
+            if check[1](r):
+                return f"{check[0]}: {check[1](r)}"
+    case('Trouble', "the way it was taking is blocked", late + [other('open')], From='any:Forest', Seed=2, Act='block@+60', Open=True)
+    case('Trouble', "the same on a farm as wild as it comes", [('home by the other way if the game has one, and word of it if not', as_it_is)], From='any:Forest', Seed=2, Act='block@+60')
+    case('Trouble', "the same with the farm's south side walled off", no_way + [other('shut')], From='any:Forest', Seed=2, Act='block@+60', State='south', Ticks=16000)
     case('Trouble', "all of it at once", ok, From='any:Mountain', Seed=8, Act='hurt@+60,event@+120:200,menu@+500:200,message@+900,steer@+1200:60,hurt@+1500')
     case('Trouble', "monsters all the way across the farm", ok, From='any:BusStop', Seed=2, Give='(O)196*3,(W)4', Act='monsters@+60')
     case('Trouble', "no way into the house: it says so in good time", [
@@ -270,7 +312,7 @@ def together():
     case('Co-op', "Esc on the way", [('it stays out', is_('stage', 'Out'))], farmhand=True, From='any:Town', Seed=3, Act='esc@+100')
 
 
-GROUPS = dict(everywhere=everywhere, ways=ways, mines=mines, doing=doing, trouble=trouble, say=say, late=late, together=together)
+GROUPS = dict(everywhere=everywhere, ways=ways, mines=mines, doing=doing, smooth=smooth_maps, notice=notice, trouble=trouble, say=say, late=late, together=together)
 
 
 # ---------------------------------------------------------------- plan, check, list
