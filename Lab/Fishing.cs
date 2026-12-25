@@ -68,6 +68,8 @@ internal sealed partial class LabEntry
         player.Position = new Vector2(spot.X * 64f, spot.Y * 64f);
         // Turned away from the water on purpose: facing it is the mod's job.
         player.faceDirection(scenario.FaceAway ? (facing + 2) % 4 : facing);
+        if (Hungry)
+            PackForMeals(player);
         HoldWeapon(player, scenario.Rod);
         if (player.CurrentTool is not FishingRod)
             throw new InvalidOperationException($"'{scenario.Rod}' isn't a fishing rod");
@@ -91,6 +93,7 @@ internal sealed partial class LabEntry
         Game1.random = new Random(scenario.Seed * 104729 + 17);
         scenarioStart = fishLastBusy = Game1.ticks;
         phase = Phase.Running;
+        BeginMeals(player);
 
         // The one thing the lab does: the first cast, as a tap of the tool button.
         player.BeginUsingTool();
@@ -101,7 +104,10 @@ internal sealed partial class LabEntry
         Farmer player = Game1.player;
         Game1.gameTimeInterval = 0; // the clock stands still, so a long session never reaches bedtime
         Game1.timeOfDay = 1200;
-        player.Stamina = player.MaxStamina;
+        if (Hungry)
+            WatchMeals(player);
+        else
+            player.Stamina = player.MaxStamina;
 
         if (Game1.activeClickableMenu is BobberBar bar)
         {
@@ -195,6 +201,8 @@ internal sealed partial class LabEntry
             ["message"] = fishMessage,
             ["timeline"] = string.Join(" ", fishTimeline),
         };
+        if (Hungry)
+            ReportMeals(player, result);
         if (plan.Out.Length > 0)
             File.AppendAllText(plan.Out, JsonConvert.SerializeObject(result) + "\n");
         Monitor.Log($"Lab [{scenarioIndex + 1}/{plan.Scenarios.Count}] {scenario.Name}: {fishBars} bites, {fishLanded} landed ({fishPerfect} perfect, {fishTreasure} with the chest), {fishLost} lost, in {ticks} ticks{(note is null ? "" : "; " + note)}{(fishMessage is null ? "" : "; the game stopped it with a message: " + fishMessage)}.", LogLevel.Info);
@@ -220,5 +228,123 @@ internal sealed partial class LabEntry
         fishBar = null;
         phase = Phase.Between;
         waitUntil = Game1.ticks + 60;
+    }
+
+    /*********
+    ** With energy that runs out, and food
+    *********/
+    /// <summary>The farmer gets tired in this one.</summary>
+    private bool Hungry => scenario.Energy > 0;
+
+    private readonly List<string> meals = new(), mealTold = new();
+    private readonly List<int> castFacings = new();
+    private Dictionary<string, int> mealPack = new();
+    private Item? mealFirst;
+    private bool mealOn, mealActed, mealCasting;
+    private int mealCasts, mealCastsAtAct, mealLandedBefore;
+    private float mealLowest;
+
+    /// <summary>Nothing in the backpack but the rod, a few tools and what the case lists.</summary>
+    private void PackForMeals(Farmer player)
+    {
+        player.MaxItems = 36;
+        while (player.Items.Count < 36)
+            player.Items.Add(null);
+        for (int i = 0; i < player.Items.Count; i++)
+            player.Items[i] = null;
+        string[] tools = { "(T)Axe", "(T)Pickaxe", scenario.Rod };
+        for (int i = 0; i < tools.Length; i++)
+            player.Items[i] = ItemRegistry.Create(tools[i]);
+        int slot = scenario.Spread ? 27 : tools.Length;
+        foreach (string entry in scenario.Pack.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] parts = entry.Split('*');
+            player.Items[slot++] = ItemRegistry.Create(parts[0], parts.Length > 1 ? int.Parse(parts[1]) : 1);
+        }
+    }
+
+    private void BeginMeals(Farmer player)
+    {
+        if (!Hungry)
+            return;
+        meals.Clear();
+        mealTold.Clear();
+        castFacings.Clear();
+        mealPack = PackCounts(player);
+        mealFirst = player.Items[0];
+        mealOn = mealActed = mealCasting = false;
+        mealCasts = mealCastsAtAct = 0;
+        mealLandedBefore = -1;
+        Game1.hudMessages.Clear();
+        player.Stamina = mealLowest = scenario.Energy;
+        if (scenario.EffectOf.Length > 0)
+        {
+            foreach (Buff buff in ItemRegistry.Create(scenario.EffectOf).GetFoodOrDrinkBuffs())
+                player.applyBuff(buff);
+        }
+    }
+
+    private void WatchMeals(Farmer player)
+    {
+        mealLowest = Math.Min(mealLowest, player.Stamina);
+        foreach (HUDMessage message in Game1.hudMessages)
+        {
+            if (message.message is { } text && !mealTold.Contains(text))
+                mealTold.Add(text);
+        }
+        bool casting = player.CurrentTool is FishingRod { isTimingCast: true };
+        if (casting && !mealCasting)
+        {
+            mealCasts++;
+            castFacings.Add(player.FacingDirection);
+        }
+        mealCasting = casting;
+        if (player.isEating)
+            fishLastBusy = Game1.ticks;
+        if (player.isEating && !mealOn)
+        {
+            meals.Add($"{player.itemToEat?.QualifiedItemId}@{player.Stamina:0}");
+            if (mealLandedBefore < 0)
+                mealLandedBefore = fishLanded;
+            if (!mealActed && scenario.Act.Length > 0)
+            {
+                mealActed = true;
+                mealCastsAtAct = mealCasts;
+                switch (scenario.Act)
+                {
+                    case "walk":
+                        player.Position += new Vector2(16f, 0f);
+                        break;
+                    case "menu":
+                        Game1.activeClickableMenu = new GameMenu();
+                        break;
+                    case "home":
+                        break;
+                    default:
+                        throw new InvalidOperationException($"The lab doesn't know how to '{scenario.Act}' at a meal");
+                }
+            }
+        }
+        mealOn = player.isEating;
+        if (mealActed && scenario.Act == "home")
+            AccessTools.Method(AccessTools.TypeByName("Junimotone.Fishing.FishingLoop"), "WindUp")!.Invoke(null, null);
+    }
+
+    private void ReportMeals(Farmer player, Dictionary<string, object?> result)
+    {
+        Dictionary<string, int> now = PackCounts(player);
+        result["meals"] = meals.ToList();
+        result["landedAfter"] = mealLandedBefore < 0 ? 0 : fishLanded - mealLandedBefore;
+        result["casts"] = mealCasts;
+        result["castsAfterAct"] = mealActed ? mealCasts - mealCastsAtAct : 0;
+        result["facings"] = castFacings.Distinct().ToList();
+        result["lowest"] = Math.Round(mealLowest, 1);
+        result["energy"] = Math.Round(player.Stamina, 1);
+        result["exhausted"] = player.exhausted.Value;
+        result["told"] = mealTold.ToList();
+        result["rodInHand"] = player.CurrentTool is FishingRod;
+        result["rowSame"] = ReferenceEquals(player.Items[0], mealFirst);
+        result["gone"] = mealPack.Select(pair => (pair.Key, Less: pair.Value - now.GetValueOrDefault(pair.Key))).Where(pair => pair.Less > 0).ToDictionary(pair => pair.Key, pair => pair.Less);
+        result["buffs"] = player.buffs.AppliedBuffs.Values.Select(buff => $"{buff.id}: {buff.displayName}").ToList();
     }
 }

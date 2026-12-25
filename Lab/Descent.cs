@@ -219,11 +219,16 @@ internal sealed partial class LabEntry
         settleUntil = 0;
         barrelTiles.Clear();
         barrelTicks.Clear();
+        rocksPlaced = null;
+        rocksStanding.Clear();
+        descentTold.Clear();
         crabFloorTicks = -1;
         if (Game1.currentLocation is MineShaft startFloor)
         {
             if (scenario.Crabs > 0 && !Joined)
                 MineProps.SwapMonstersForCrabs(startFloor, player, scenario.Crabs, scenario.CrabsWait, new Random(scenario.Seed * 7919 + 3));
+            if (scenario.Rocks.Length > 0)
+                rocksPlaced = MineProps.PlaceRocks(startFloor, player, scenario.Rocks, new Random(scenario.Seed * 7919 + 5));
             if (scenario.Barrels > 0)
                 barrelTiles.AddRange(MineProps.PlaceBarrels(startFloor, player, scenario.Barrels, new Random(scenario.Seed * 7919 + 4)));
         }
@@ -253,9 +258,27 @@ internal sealed partial class LabEntry
             FinishDescent("didn't start");
     }
 
+    /// <summary>The rocks the lab stood on the first floor, and how many of each kind were still there when the farmer was last on it.</summary>
+    private Dictionary<Vector2, string>? rocksPlaced;
+    private readonly Dictionary<string, int> rocksStanding = new();
+
+    /// <summary>Everything the player was told on the way, each once.</summary>
+    private readonly List<string> descentTold = new();
+
     private void RunDescent()
     {
         Farmer player = Game1.player;
+        foreach (HUDMessage message in Game1.hudMessages)
+        {
+            if (message.message is { } text && !descentTold.Contains(text))
+                descentTold.Add(text);
+        }
+        if (rocksPlaced is not null && Game1.currentLocation is MineShaft rocky && rocky.mineLevel == scenario.MineLevel)
+        {
+            rocksStanding.Clear();
+            foreach ((Vector2 tile, string id) in rocksPlaced)
+                rocksStanding[id] = rocksStanding.GetValueOrDefault(id) + (rocky.objects.TryGetValue(tile, out StardewValley.Object? rock) && rock.ItemId == id ? 1 : 0);
+        }
         if (settleUntil != 0)
         {
             if (Game1.ticks >= settleUntil || ReferenceEquals(player.Items[0], firstItemAtStart))
@@ -474,6 +497,8 @@ internal sealed partial class LabEntry
             ["leftBehind"] = Get<int>("LeftBehind"),
             ["outOfReach"] = Get<int>("OutOfReach"),
             ["told"] = Game1.hudMessages.Select(message => message.message).Where(text => text is not null && text.Contains("ine")).ToList(),
+            ["toldAll"] = descentTold.ToList(),
+            ["rocksStanding"] = new Dictionary<string, int>(rocksStanding),
             ["chestsOpened"] = Get<int>("ChestsOpened"),
             ["cartsEmptied"] = Get<int>("CartsEmptied"),
             ["chestsLeft"] = Get<int>("ChestsLeft"),

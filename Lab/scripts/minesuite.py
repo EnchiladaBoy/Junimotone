@@ -151,6 +151,50 @@ case('a full backpack on floor 100: the stardrop takes no room', 100, PackFull=T
     ('it stops at floor 100', done_at(100)),
     ('the stardrop is eaten', value('fullEnergyGained', 34)),
 ])
+# --- No empty slot: what still stacks is collected all the same. (The lab stands the rocks; the floor's own nodes are taken away.)
+GOLD, COPPER, IRON, IRIDIUM, AMETHYST = '(O)384', '(O)378', '(O)380', '(O)386', '(O)66'
+FULL_SAID = ('it says so, once', lambda r: None if sum('backpack is full: from here on' in t for t in r['toldAll']) == 1 else r['toldAll'])
+
+
+def standing(**want):
+    """How many of the rocks the lab stood there are left (n764=0: none of the gold)."""
+    return lambda r: None if {k[1:]: v for k, v in want.items()}.items() <= r['rocksStanding'].items() else f"still standing: {r['rocksStanding']}"
+
+
+def went_on(r):
+    return None if not r['pilotSaid'].startswith('Left the mine') and r['floors'] >= 1 else f"{r['pilotSaid']}, floors {r['floors']}"
+
+
+for mode in ('GoDown', 'ClearIt'):
+    how = 'going down' if mode == 'GoDown' else 'clearing each floor'
+    case(f'full, with a few gold ore: gold nodes are mined, {how}', 85, PackFull=True, Pack=f'{FOOD},{GOLD}*5', Rocks='764*4,290*3', Ticks=7200, Config={'Mining.StopAtFloor': '86', 'Mining.EachFloor': mode, 'Mining.DetourTiles': '60'}, checks=[
+        ('it does not leave for the full backpack', went_on),
+        ('all four gold nodes are mined', standing(n764=0)),
+        ('and the ore is in the backpack (4 or more)', got(GOLD, 4)),
+        FULL_SAID,
+    ])
+case('full, with a few gold ore: iron, which has no room, is left', 85, PackFull=True, Pack=f'{FOOD},{GOLD}*5', Rocks='764*2,290*4', Ticks=7200, Config={'Mining.StopAtFloor': '86', 'Mining.EachFloor': 'ClearIt', 'Mining.KnowLadderRock': 'true'}, checks=[
+    ('the gold is mined', standing(n764=0)),
+    ('iron nodes still stand', lambda r: None if r['rocksStanding'].get('290', 0) >= 2 else r['rocksStanding']),
+])
+case('full, a few of two kinds', 85, PackFull=True, Pack=f'{FOOD},{GOLD}*5,{IRON}*1', Rocks='764*2,290*2', Ticks=7200, Config={'Mining.StopAtFloor': '86', 'Mining.EachFloor': 'ClearIt'}, checks=[
+    ('both are mined', standing(n764=0, n290=0)), ('gold', got(GOLD, 2)), ('iron', got(IRON, 2)),
+])
+case('full, with an amethyst: gems too', 20, PackFull=True, Pack=f'{FOOD},{AMETHYST}*1', Rocks='8*3', Ticks=7200, Config={'Mining.StopAtFloor': '21', 'Mining.EachFloor': 'ClearIt', 'Mining.OpenChests': 'false'}, checks=[
+    ('it does not leave', went_on), ('all three are mined', standing(n8=0)), ('and in the backpack', got(AMETHYST, 3)),
+])
+case('full, with iridium ore, in the Skull Cavern', 145, PackFull=True, Pack=f'{FOOD},{IRIDIUM}*2', Rocks='765*3', Ticks=7200, Config={'Mining.StopAtFloor': '26', 'Mining.EachFloor': 'ClearIt', 'Mining.JumpDownHoles': 'false'}, checks=[
+    ('it does not leave', went_on), ('all three are mined', standing(n765=0)), ('and in the backpack', got(IRIDIUM, 3)),
+])
+case('full, and nothing stacks: it leaves', 85, PackFull=True, Rocks='764*3', Ticks=9000, checks=[
+    ('it leaves for that', ended('Left the mine: the backpack is full')), ('no gold is mined for nothing', lambda r: None if r['gained'].get(GOLD, 0) == 0 else r['gained']),
+])
+case('full, and the gold ore is a whole stack: it leaves', 85, PackFull=True, Pack=f'{FOOD},{GOLD}*999', Rocks='764*3', Ticks=9000, checks=[('it leaves for that', ended('Left the mine: the backpack is full'))])
+case('full, with only copper, far below where copper is: it leaves', 95, PackFull=True, Pack=f'{FOOD},{COPPER}*5', Rocks='764*3', Ticks=9000, checks=[('it leaves for that', ended('Left the mine: the backpack is full'))])
+case('full, with gold ore, but ore is not to be collected: it leaves', 85, PackFull=True, Pack=f'{FOOD},{GOLD}*5', Rocks='764*3', Ticks=9000, Config={'Mining.MineOre': 'false'}, checks=[('it leaves for that', ended('Left the mine: the backpack is full'))])
+case('full, and nothing stacks, but it is to keep going', 85, PackFull=True, Rocks='764*4', Ticks=7200, Config={'Mining.LeaveWhenFull': 'false', 'Mining.StopAtFloor': '86'}, checks=[
+    ('it goes on down', went_on), ('most of the gold still stands', lambda r: None if r['rocksStanding'].get('764', 0) >= 2 else r['rocksStanding']),
+])
 case('the treasure room on Skull Cavern floor 100', 220, Config={'Mining.StopAtFloor': '100'}, checks=[
     ('it stops at floor 100', done_at(100)),
     ('the chest was opened', taken(220)),
@@ -175,6 +219,9 @@ case('as a farmhand: a chest', 10, join=True, Config=STAY, checks=[
 case('as a farmhand: a coal cart', 12, join=True, Config=STAY, checks=[
     ('it stops at floor 12', done_at(12)),
     ('the coal is picked up', got(COAL, 6)),
+])
+case('as a farmhand: full, with a few gold ore', 85, join=True, PackFull=True, Pack=f'{FOOD},{GOLD}*5', Ticks=7200, Config={'Mining.StopAtFloor': '90', 'Mining.EachFloor': 'ClearIt'}, checks=[
+    ('it does not leave for the full backpack', went_on), FULL_SAID,
 ])
 case('as a farmhand: the Skull Key', 120, join=True, checks=[
     ('it stops at the bottom', done_at(120)),

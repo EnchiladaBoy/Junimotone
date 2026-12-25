@@ -17,6 +17,9 @@ public enum LoopStep
 
     /// <summary>Start the next cast.</summary>
     Cast,
+
+    /// <summary>Eat something before the next cast.</summary>
+    Eat,
 }
 
 /// <summary>Why the fishing loop ended.</summary>
@@ -79,10 +82,13 @@ public readonly record struct LoopInput
 
     /// <summary>There's enough energy for another cast without becoming exhausted.</summary>
     public bool EnoughEnergy { get; init; }
+
+    /// <summary>Energy is low, and there's something to eat.</summary>
+    public bool Hungry { get; init; }
 }
 
 /// <summary>
-/// Keeps the player fishing after their own first cast: put the catch away, take the treasure, cast again.
+/// Keeps the player fishing after their own first cast: put the catch away, take the treasure, eat if need be, cast again.
 /// This is only the decision of what to do each tick; the caller reads the game and carries the steps out.
 /// It ends as soon as the player takes over or it can't go on, and only the player's next cast restarts it.
 /// </summary>
@@ -204,6 +210,8 @@ public sealed class CastLoop
         if (++idle < RecastTicks)
             return LoopStep.Wait;
         idle = 0;
+        if (game.Hungry)
+            return LoopStep.Eat;
         if (!game.EnoughEnergy)
             return End(LoopEnd.Tired, out end);
         return LoopStep.Cast;

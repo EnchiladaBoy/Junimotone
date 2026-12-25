@@ -434,9 +434,9 @@ internal sealed class FarmScanner
                 continue;
             bool takes;
             if (debris.item is not null)
-                takes = player.couldInventoryAcceptThisItem(debris.item);
+                takes = player.HasRoomFor(debris.item);
             else if (debris.debrisType.Value is Debris.DebrisType.OBJECT or Debris.DebrisType.RESOURCE or Debris.DebrisType.ARCHAEOLOGY && !string.IsNullOrEmpty(debris.itemId.Value))
-                takes = player.couldInventoryAcceptThisItem(debris.itemId.Value, 1);
+                takes = player.HasRoomFor(debris.itemId.Value, 1);
             else
                 continue;
             if (!takes)

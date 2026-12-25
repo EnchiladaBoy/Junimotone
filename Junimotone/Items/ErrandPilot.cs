@@ -672,7 +672,7 @@ internal sealed partial class ErrandPilot
             return;
         }
         Source source = usable[plan[0].Index];
-        if (want.Icon is Item one && !player.couldInventoryAcceptThisItem(Example(want, source) ?? one))
+        if (want.Icon is Item one && !player.HasRoomFor(Example(want, source) ?? one))
         {
             Finish(run, $"Errand stopped: there's no room in the backpack for {want.Title}{SoFar(run, player)}", ErrandEnd.Short);
             return;

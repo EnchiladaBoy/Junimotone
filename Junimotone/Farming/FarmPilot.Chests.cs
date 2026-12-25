@@ -597,7 +597,7 @@ internal sealed partial class FarmPilot
             FetchItem? want = item is null ? null : errand.Items.Find(want => want.Left > 0 && want.Id == item.QualifiedItemId);
             if (want is null)
                 continue;
-            if (!player.couldInventoryAcceptThisItem(item))
+            if (!player.HasRoomFor(item))
             {
                 Note(run, $"no room in the backpack for all the {want.Name}");
                 want.Left = 0;

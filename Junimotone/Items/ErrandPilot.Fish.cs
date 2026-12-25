@@ -143,7 +143,7 @@ internal sealed partial class ErrandPilot
             run.Phase = Phase.Choose;
             return;
         }
-        if (tick < run.NextClick || !MineActions.CanAct(player))
+        if (tick < run.NextClick || FishingLoop.Eating || !MineActions.CanAct(player))
             return;
         if (Waters.Rod(player, source) is not FishingRod rod)
         {
@@ -152,6 +152,8 @@ internal sealed partial class ErrandPilot
             return;
         }
         if (!MineActions.Hold(player, rod, ref run.RowsTurned))
+            return;
+        if (FishingLoop.EatFirst(player, rod))
             return;
         if (player.Stamina <= FishingLoop.CastCost(rod, player) + 1f)
         {

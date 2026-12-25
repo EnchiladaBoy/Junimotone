@@ -58,7 +58,7 @@ internal sealed class Thing
     /// <summary>How many swings it takes.</summary>
     public int Hits = 1;
 
-    /// <summary>One of the kinds the player asked to have collected.</summary>
+    /// <summary>One of the kinds the player asked to have collected, and there's room in the backpack for what it gives.</summary>
     public bool Wanted;
 
     /// <summary>For rocks: the day's ladder roll for this tile (see <see cref="LadderOdds"/>).</summary>
@@ -157,6 +157,8 @@ internal sealed class MineScanner
         }
 
         // What stands on the tiles.
+        full = player.isInventoryFull();
+        fits.Clear();
         int power = pickaxe is null ? 0 : Math.Max(1, pickaxe.UpgradeLevel + 1) + pickaxe.additionalPower.Value;
         bool armed = MineActions.FindWeapon(player) >= 0;
         foreach (KeyValuePair<Vector2, StardewValley.Object> pair in mine.objects.Pairs)
@@ -249,7 +251,7 @@ internal sealed class MineScanner
                             break;
                         case CoalCart:
                             // (It spills the coal on the ground.)
-                            Loot.Add(new Loot(new Point(x, y), Chest: false, player.couldInventoryAcceptThisItem("(O)382", 1)));
+                            Loot.Add(new Loot(new Point(x, y), Chest: false, player.HasRoomFor("(O)382", 1)));
                             break;
                     }
                 }
@@ -300,9 +302,9 @@ internal sealed class MineScanner
                 continue;
             bool takes;
             if (debris.item is not null)
-                takes = player.couldInventoryAcceptThisItem(debris.item);
+                takes = player.HasRoomFor(debris.item);
             else if (debris.debrisType.Value is Debris.DebrisType.OBJECT or Debris.DebrisType.RESOURCE or Debris.DebrisType.ARCHAEOLOGY && !string.IsNullOrEmpty(debris.itemId.Value))
-                takes = player.couldInventoryAcceptThisItem(debris.itemId.Value, 1);
+                takes = player.HasRoomFor(debris.itemId.Value, 1);
             else
                 continue;
             if (!takes)
@@ -356,7 +358,7 @@ internal sealed class MineScanner
     {
         foreach (Item? item in chest.Items)
         {
-            if (item is not null and not SpecialItem && item.QualifiedItemId != "(O)434" && !player.couldInventoryAcceptThisItem(item))
+            if (item is not null and not SpecialItem && item.QualifiedItemId != "(O)434" && !player.HasRoomFor(item))
                 return false;
         }
         return true;
@@ -373,7 +375,7 @@ internal sealed class MineScanner
     public static bool CanCrack(RockCrab crab) => !crab.isStickBug.Value && !crab.shellGone.Value && crab.shellHealth.Value > 0;
 
     /// <summary>What an object is to the descent, or null if it's just in the way.</summary>
-    private static Thing? Classify(StardewValley.Object obj, Point tile, Farmer player, MiningSettings settings, MineOrder? order, int power, bool armed)
+    private Thing? Classify(StardewValley.Object obj, Point tile, Farmer player, MiningSettings settings, MineOrder? order, int power, bool armed)
     {
         if (obj.IsBreakableStone())
         {
@@ -384,20 +386,21 @@ internal sealed class MineScanner
                 Kind = ThingKind.Rock,
                 Object = obj,
                 Hits = power > 0 ? (health + power - 1) / power : 1,
-                Wanted = order?.WantsRock(obj.ItemId) ?? IsWantedRock(obj.ItemId, settings),
+                Wanted = order is not null ? order.WantsRock(obj.ItemId) && player.HasRoomFor(order.Sample) : IsWantedRock(obj.ItemId, settings) && FitsFrom(obj.ItemId, player),
             };
         }
         if (obj is BreakableContainer)
         {
             // The game keeps a barrel's health to itself: three hits at most. A weapon lands several in one swing.
-            return new Thing { Tile = tile, Kind = ThingKind.Barrel, Object = obj, Hits = armed ? 1 : 3, Wanted = order is null && settings.MineBarrels };
+            // (With no empty slot it's left: there's no telling what's in it.)
+            return new Thing { Tile = tile, Kind = ThingKind.Barrel, Object = obj, Hits = armed ? 1 : 3, Wanted = order is null && settings.MineBarrels && !full };
         }
         if (obj.IsWeeds())
             return new Thing { Tile = tile, Kind = ThingKind.Weed, Object = obj, Hits = 1 };
         if (obj.IsSpawnedObject && !obj.questItem.Value)
         {
             // Only worth walking to if the backpack can take it; otherwise it's a wall.
-            if (!player.couldInventoryAcceptThisItem(obj))
+            if (!player.HasRoomFor(obj))
                 return null;
             return new Thing { Tile = tile, Kind = ThingKind.Forage, Object = obj, Hits = 1, Wanted = order is null ? settings.PickUpItems : obj.QualifiedItemId == order.Item };
         }
@@ -405,25 +408,36 @@ internal sealed class MineScanner
     }
 
     /// <summary>Whether a rock is one of the kinds the player asked for: ore, gems or geodes.</summary>
-    public static bool IsWantedRock(string itemId, MiningSettings settings) => RockClass(itemId) switch
+    public static bool IsWantedRock(string itemId, MiningSettings settings) => IsWanted(MineRocks.Holds(itemId), settings);
+
+    public static bool IsWanted(RockHolds what, MiningSettings settings) => what switch
     {
-        'o' => settings.MineOre,
-        'g' => settings.MineGems,
-        'e' => settings.MineGeodes,
+        RockHolds.Ore => settings.MineOre,
+        RockHolds.Gem => settings.MineGems,
+        RockHolds.Geode => settings.MineGeodes,
         _ => false,
     };
 
-    /// <summary>'o' for an ore or coal node, 'g' for a gem node, 'e' for a geode node, ' ' for plain rock.</summary>
-    public static char RockClass(string itemId) => itemId switch
+    /// <summary>No empty slot in the backpack, as of this scan.</summary>
+    private bool full;
+
+    /// <summary>What of the rocks' contents still goes on a stack, for this scan.</summary>
+    private readonly Dictionary<string, bool> fits = new();
+
+    /// <summary>Whether the backpack has room for what comes out of a rock.</summary>
+    private bool FitsFrom(string rock, Farmer player)
     {
-        // Copper, iron, gold, iridium, radioactive (and the hard-mode copper and iron), coal.
-        "751" or "290" or "764" or "765" or "95" or "849" or "850" or "BasicCoalNode0" or "BasicCoalNode1" or "VolcanoCoalNode0" or "VolcanoCoalNode1" or "VolcanoGoldNode" => 'o',
-        // Diamond, ruby, jade, amethyst, topaz, emerald, aquamarine, the mixed gem node and the mystic stone.
-        "2" or "4" or "6" or "8" or "10" or "12" or "14" or "44" or "46" => 'g',
-        // Geode, frozen geode, magma geode, omni geode.
-        "75" or "76" or "77" or "819" => 'e',
-        _ => ' ',
-    };
+        if (!full)
+            return true;
+        foreach (string item in MineRocks.Gives(rock))
+        {
+            if (!fits.TryGetValue(item, out bool room))
+                fits[item] = room = player.HasRoomFor(item);
+            if (room)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>The roll the game will make for a rock on this tile today (<c>MineShaft.checkStoneForItems</c>).</summary>
     private double RollFor(MineShaft mine, Point tile)

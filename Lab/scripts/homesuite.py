@@ -258,6 +258,7 @@ def trouble():
     case('Trouble', "a cutscene on the way", ok, From='any:Town', Seed=1, Act='event@+200:300')
     case('Trouble', "a menu opened on the way", ok, From='any:Town', Seed=1, Act='menu@+200:300')
     case('Trouble', "one of the game's messages", ok, From='any:Town', Seed=2, Act='message@+200')
+    case('Trouble', "one of the game's messages, just as it sets off", ok, From='any:Town', Seed=2, Act='message@+0')
     case('Trouble', "hurt on the way", ok, From='any:Town', Seed=2, Act='hurt@+100,hurt@+200,hurt@+300')
     case('Trouble', "the player's own keys for two seconds", ok, From='any:Town', Seed=4, Act='steer@+200:120')
     case('Trouble', "suddenly somewhere else", ok, From='any:Town', Seed=4, Act='carry@+200:Mountain<Town')

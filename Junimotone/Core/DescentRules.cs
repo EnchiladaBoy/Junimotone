@@ -66,7 +66,7 @@ public sealed class DescentLimits
     /// <summary>Leave once the clock reaches this (the game's 24-hour number, 2400 = midnight; 0 = never).</summary>
     public int LeaveByTime = 2400;
 
-    /// <summary>Leave when the backpack has no empty slot.</summary>
+    /// <summary>Leave when nothing more of what's collected goes in the backpack.</summary>
     public bool LeaveWhenFull = true;
 
     /// <summary>Leave after this many seconds on a floor with no way down in sight.</summary>
@@ -79,7 +79,7 @@ public sealed class DescentLimits
 /// <param name="Energy">Energy now.</param>
 /// <param name="Time">The game clock (600 to 2600).</param>
 /// <param name="Floor">The floor the player is on.</param>
-/// <param name="PackFull">The backpack has no empty slot.</param>
+/// <param name="PackFull">The backpack has no empty slot, and no stack that what's collected here would go on.</param>
 /// <param name="FoodForHealth">There's food allowed to be eaten that restores health.</param>
 /// <param name="FoodForEnergy">There's food allowed to be eaten that restores energy.</param>
 /// <param name="SecondsWithoutWayDown">How long this floor has had no ladder and nothing to do about it.</param>

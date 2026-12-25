@@ -150,7 +150,7 @@ internal sealed partial class ErrandPilot
         // (As many as are on the pointer have to go in as well.)
         Item with = ware.getOne();
         with.Stack = Math.Min(with.maximumStackSize(), (shop.heldItem?.Stack ?? 0) + 1);
-        if (!player.couldInventoryAcceptThisItem(with))
+        if (!player.HasRoomFor(with))
         {
             run.Why = "there's no room in the backpack for more";
             run.Misses = Tries;

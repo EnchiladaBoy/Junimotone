@@ -187,7 +187,8 @@ internal static class Pages
             "Auto does everything: you make one cast and it goes on by itself.\n\nCustom lets you pick what it does and what you do yourself.", On);
         if (c.FishingMode == FishingMode.Auto)
         {
-            page.Note("Make one cast. It turns you to the best water, casts at the best power, hooks the fish, reels it in, takes the treasure and casts again.\n\nLanding the fish comes first, then the chest, then a Perfect catch. Hard fish only get their chest when it's safe, so some are skipped.\n\nIt stops when you walk away after a catch, reel in, open a menu or put the rod away, when your pack is full, or when another cast would exhaust you.");
+            page.Note("Make one cast. It turns you to the best water, casts at the best power, hooks the fish, reels it in, takes the treasure and casts again.\n\nLanding the fish comes first, then the chest, then a Perfect catch. Hard fish only get their chest when it's safe, so some are skipped.\n\nIt stops when you walk away after a catch, reel in, open a menu or put the rod away, when your pack is full, or when you're too tired and there's nothing to eat.");
+            Energy();
             return;
         }
 
@@ -204,7 +205,19 @@ internal static class Pages
             () => c.TreasureInUse.ToString(), v => { c.Treasure = Enum.Parse<TreasureMode>(v); Assist.Changed(); },
             "What reeling goes for once the fish is safe.\n\nTreasure first: every chest it safely can, even if the catch stops being Perfect.\n\nPerfect first: a chest only when the fish can stay in the bar all the while.\n\nJust the fish: chests are left.", () => On() && c.AutoReel, sub: true);
         page.Checkbox("Keep fishing", () => c.KeepFishing, v => { c.KeepFishing = v; Assist.Changed(); },
-            "After your first cast it carries on: it puts the catch away, takes the treasure and casts again.\n\nIt stops when you walk away after a catch, reel in, open a menu or put the rod away, when your pack is full, or when another cast would exhaust you.", On);
+            "After your first cast it carries on: it puts the catch away, takes the treasure and casts again.\n\nIt stops when you walk away after a catch, reel in, open a menu or put the rod away, when your pack is full, or when you're too tired and there's nothing to eat.", On);
+        Energy();
+
+        // Only what keeps the casts coming eats: with each cast the player's own, so is the food.
+        void Energy()
+        {
+            bool Eats() => On() && c.KeepsFishing;
+            page.Header("Energy");
+            page.Checkbox("Eat when energy is low", () => c.FishingEatFood, v => { c.FishingEatFood = v; Assist.Changed(); },
+                "Every cast costs energy. Between casts it eats from your backpack when that runs low, the cheapest food that helps first, and takes the rod in hand again.\n\nNever fish, seaweed or algae: your catch stays yours.", Eats);
+            page.Slider("Below energy", 5, 150, 5, () => c.FishingEatEnergy, v => { c.FishingEatEnergy = v; Assist.Changed(); }, v => v.ToString(), "It eats when your energy is under this. 30 to begin with.", () => Eats() && c.FishingEatFood, sub: true);
+            page.Slider("Dearest food", 0, 2000, 25, () => c.FishingFoodPriceCap, v => { c.FishingFoodPriceCap = v; Assist.Changed(); }, v => $"{v}g", "Food that sells for more than this is never eaten. 300g to begin with.", () => Eats() && c.FishingEatFood, sub: true);
+        }
     }
 
     private static void Combat(PageBuilder page)
@@ -296,7 +309,7 @@ internal static class Pages
         page.Slider("Leave by", 12, 26, 1, () => m.LeaveByTime <= 0 ? 26 : Math.Clamp(m.LeaveByTime / 100, 12, 25), v => { m.LeaveByTime = v >= 26 ? 0 : v * 100; Changed(); }, ClockLabel,
             "It leaves when the clock gets to this, so that 2am doesn't find you in the mines. Midnight to begin with.");
         page.Choice("Full backpack", new[] { ("true", "Leave"), ("false", "Keep going") }, () => m.LeaveWhenFull ? "true" : "false", v => { m.LeaveWhenFull = v == "true"; Changed(); },
-            "What it does when the backpack has no empty slot left. Keep going: it carries on down, and picks up only what still stacks.");
+            "With no empty slot left it goes on collecting what still stacks: with a few gold ore in your backpack, gold nodes are still mined.\n\nThis is for when nothing it mines around here would stack either. Leave: it goes home. Keep going: it carries on down.");
     }
 
     private static string ClockLabel(int hour) => hour switch

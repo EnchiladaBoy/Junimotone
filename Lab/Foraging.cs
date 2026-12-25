@@ -534,6 +534,9 @@ internal sealed partial class LabEntry
             {
                 if (debris.Chunks.Count == 0 || (debris.item is null && string.IsNullOrEmpty(debris.itemId.Value)))
                     continue;
+                // (An acorn, a maple seed or a pine cone: a squirrel has run up a tree. No bush and no hole gives those.)
+                if ((debris.item?.QualifiedItemId ?? debris.itemId.Value) is "(O)309" or "(O)310" or "(O)311" or "309" or "310" or "311")
+                    continue;
                 Vector2 at = debris.Chunks[0].position.Value + new Vector2(32f, 32f);
                 if (tiles.Any(tile => Math.Abs(tile.X * 64f + 32f - at.X) <= pull && Math.Abs(tile.Y * 64f + 32f - at.Y) <= pull))
                     still.Add($"{name}:{at.X / 64f:0.0},{at.Y / 64f:0.0} {debris.item?.QualifiedItemId ?? debris.itemId.Value}"

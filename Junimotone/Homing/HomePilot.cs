@@ -1001,12 +1001,14 @@ internal sealed class HomePilot
 
     /// <summary>
     /// A menu in the way. Alone, the clock stands still behind it, so it can stay as long as the player
-    /// likes. With others the clock goes on: one that has been left open is closed, as Esc would.
+    /// likes. With others the clock goes on: one that has been left open is closed, as Esc would. A plain message
+    /// ("You found an artifact!") is clicked away either way, as it is once the walk is under way.
     /// </summary>
     private static void CloseMenu(Run run, int tick)
     {
         IClickableMenu? menu = Game1.activeClickableMenu;
-        if (menu is null || menu is BobberBar or ReadyCheckDialog || !Game1.IsMultiplayer)
+        bool message = menu is DialogueBox { isQuestion: false };
+        if (menu is null || menu is BobberBar or ReadyCheckDialog || (!Game1.IsMultiplayer && !message))
         {
             run.MenuSince = 0;
             return;
@@ -1016,8 +1018,8 @@ internal sealed class HomePilot
         if (tick - run.MenuSince < MenuPatience || Game1.eventUp)
             return;
         run.MenuSince = tick - MenuPatience + 60;
-        if (menu is DialogueBox { isQuestion: false } box)
-            box.receiveLeftClick(0, 0);
+        if (message)
+            menu.receiveLeftClick(0, 0);
         else if (menu is DialogueBox || !menu.readyToClose())
             menu.receiveKeyPress(Game1.options.menuButton[0].key);
         else

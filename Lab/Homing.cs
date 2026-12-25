@@ -188,6 +188,13 @@ internal sealed partial class LabEntry
                     Game1.getLocationFromName(changed)?.MakeMapModifications();
             }
             Game1.getLocationFromName("Forest")?.resourceClumps.Clear();
+            // (And whoever is in the secret woods came by the one gap in the forest's trees that leads to them, which overnight
+            // weeds and twigs can close: they cut their way through.)
+            if (Game1.getLocationFromName("Forest") is { } forest)
+            {
+                foreach (Vector2 litter in forest.objects.Keys.Where(tile => tile.X is >= 3 and < 24 && tile.Y is >= 4 and < 17).ToList())
+                    forest.objects.Remove(litter);
+            }
             Utility.ForEachVillager(npc =>
             {
                 if (!Game1.player.friendshipData.ContainsKey(npc.Name))
@@ -937,6 +944,15 @@ internal sealed partial class LabEntry
                 }
                 int spare = (int)AccessTools.Property(AccessTools.Property(Config.GetType(), "Home")!.GetValue(Config)!.GetType(), "SpareMinutes")!.GetValue(AccessTools.Property(Config.GetType(), "Home")!.GetValue(Config))!;
                 homeLog.Add($"{tick,5} it knows: {trip}");
+                if (trip.By == "Nothing" && scenario.Verbose)
+                {
+                    // Draw it as the mod sees it: this place, and the ones its ways lead to.
+                    foreach (string near in Game1.currentLocation.warps.Select(warp => warp.TargetName).Prepend(Game1.currentLocation.NameOrUniqueName).Distinct().Take(4).ToList())
+                    {
+                        homeLog.Add($"no way home from here; {near}:");
+                        HomeAct(player, $"ground@{Game1.ticks - scenarioStart}:{near}", tick);
+                    }
+                }
                 SetClock(trip.By == "Nothing" ? 5000f : trip.Allowed + spare * TicksInTen / 10f + 300f + scenario.Ahead);
                 homeStep = HomeStep.Going;
                 homeGoTick = homeNoticeTick = 0;

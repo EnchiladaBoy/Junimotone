@@ -341,12 +341,16 @@ mod does the rest, cast after cast, so a spot can be fished unattended:
    future it simulates, so on a fish that's hard for your rod some chests are skipped.
 5. **Keep fishing.** The catch is held up for a moment and put away, treasure is taken out of the chest
    one item at a time, and about half a second later the next cast starts.
+6. **Eat.** *New in 1.20.0.* When your energy is under 30, it eats something from your backpack between two casts, and takes
+   the rod in hand again: the cheapest food that's worth at least a cast, and never anything that sells for more than 300g.
+   Your catch stays yours: it never eats fish, seaweed or algae. Nor does it eat something with an effect of its own while a
+   meal's effect (a Dish O' The Sea's, say) is still on.
 
 **To stop it,** do any of these: walk away in the half second after a catch (holding a direction key as
 the catch is put away is enough), click to reel the line in while it's waiting for a bite, open a menu
 between casts, put the rod away, or press F8. Your next cast starts it again.
 
-**It stops by itself** when another cast would leave you exhausted, when something from the catch doesn't
+**It stops by itself** when another cast would leave you exhausted and there's nothing to eat, when something from the catch doesn't
 fit in your pack (the item is left in the menu for you), or when the game needs you for something else,
 such as a message box. It tells you why in the corner of the screen. It does not stop for the time of
 day, so left alone it fishes until you pass out at 2 am.
@@ -364,6 +368,7 @@ in the game's options. (Multiplayer never pauses.)
 | Hook the fish | Step 3. Off: you click when the fish bites. |
 | Reel it in | Step 4. Off: you play the minigame. |
 | Keep fishing | Step 5. Off: it stops after each catch, and you put the catch away, take the treasure and cast again yourself. On, its own casts always go at the best power, whatever Perfect casts is set to. |
+| Eat when energy is low | Step 6, in both modes, as long as it's keeping the casts coming. Under it: the energy to eat at (30) and the dearest food it may eat (300g). |
 | After the fish | **Treasure, then Perfect** (what Auto does), **Perfect, then treasure** (only go for a chest when the fish can stay in the bar the whole time; once the Perfect is already lost it goes for chests anyway), or **Ignore treasure**. |
 
 A note on the **Treasure Hunter** bobber: while the bar is over the chest, the fish can't get away, but
@@ -371,7 +376,7 @@ the Perfect is still lost if the fish is outside the bar when the chest finishes
 not with keeping a Perfect.
 
 `config.json` holds the same settings by name (`AutoFishing`, `FishingMode` as `"Auto"` or `"Custom"`,
-`AimCast`, `PerfectCast`, `AutoHook`, `AutoReel`, `KeepFishing`, `Treasure` as `"Always"`, `"KeepPerfect"` or `"Off"`, `CombatAssist`,
+`AimCast`, `PerfectCast`, `AutoHook`, `AutoReel`, `KeepFishing`, `FishingEatFood`, `FishingEatEnergy`, `FishingFoodPriceCap`, `Treasure` as `"Always"`, `"KeepPerfect"` or `"Off"`, `CombatAssist`,
 `CombatMode` as `"Auto"` or `"Custom"`, `AutoBlock`, `AutoAttack`, `SwatShots`, `MeleeAimbot`, `SlingshotAimbot`,
 `SlingshotRange`, `SlingshotLockAngle`, `MenuKey`, `FishingToggleKey`, `CombatToggleKey`, `MineKey`,
 `PeopleKey`, `PeopleOrder` as `"Name"` or `"Place"`, a `Mining` section (`StopAtFloor`, `KnowLadderRock`,
@@ -399,7 +404,7 @@ Each moment it does the first of these that applies:
    A rock crab sitting in its shell is the exception to "weapon out": no weapon can hurt it, so the
    pickaxe goes to it first (see below).
 3. **Collect.** Ore, coal, gems, geodes, barrels and crates, and things lying on the ground, when they add
-   no more than the set number of steps to the trip. Skipped when the backpack is full. Barrels, crates
+   no more than the set number of steps to the trip. With a full backpack, only what still stacks (below). Barrels, crates
    and weeds are broken with the weapon if you carry one, and with the pickaxe if you don't.
    Reward chests and coal carts are gone for wherever they are on the floor (below).
 4. **Go down.** A ladder or a hole if there is one. Otherwise it breaks the rock that will uncover a
@@ -431,6 +436,12 @@ shut, so nothing is lost, and the closing message says so: "1 chest left shut: n
 Stopping at a set floor, or going up because the backpack is full, waits until the chest on that floor is
 seen to. If floor 120's chest is still there, you can start a descent on floor 120 just for that. To leave chests and carts to yourself, switch off "Chests
 and coal carts" on the Mining page.
+
+**A full backpack.** *New in 1.20.0.* With no empty slot left it goes on with everything that still goes on a stack: with
+five gold ore in your backpack, gold nodes are mined and the ore picked up, and nodes with nothing you have some of are left. It tells
+you once when it comes to that. Barrels and crates are left too, because there's no telling what's in them. Only when nothing it mines on this floor or the next five
+would stack does the *Full backpack* setting decide: leave (the default) or keep going down. Up to 1.19.1 it left the moment
+the last slot was taken, or, told to keep going, stopped collecting.
 
 **Large boulders** (the ones four tiles big) hold nothing but stone, so it walks round them. But now and then
 one shuts a passage: on floor 28, about one visit in seventy, the way to the coal cart. Up to 1.14.0 they
@@ -470,7 +481,7 @@ the descent uses whatever weapon it fights with, and the same goes for weeds.
 | Leave when health is under, with nothing left to eat | 30% |
 | Leave when energy is under, with nothing left to eat | 15 |
 | Leave by | Midnight |
-| Full backpack | Leave (or: keep going down and stop collecting) |
+| Full backpack, and nothing it mines around here stacks on what's in it | Leave (or: keep going down) |
 | No way down for a minute (things to collect don't count) | Leave |
 
 Three more rules have no setting:
@@ -555,6 +566,11 @@ floor, a cart and a chest shut in by boulders, and the setting switched off. The
 the air when the descent looked for it, and it rolls. It now waits for the spill and follows it. A later
 run, repeated, missed a cart altogether, which is how the boulders came to light: now that it
 breaks through, the cart was within reach on 240 visits to that floor out of 240.
+
+**A full backpack** (same suite): 12 cases, 28 checks. The lab fills every slot, stands nodes near the farmer and looks at which of them
+are gone when it leaves the floor. Gold, iron, amethyst and iridium with a few of the same in the backpack: all mined. Nodes with no stack to go on: left
+standing. It leaves when nothing stacks, when the stack is a whole one (999), when all it has is copper on floor 95, and when ore isn't to be collected. Before
+this change every one of them with something to mine failed: it left at once, with all the gold still there.
 
 **1.6.1** fixes three things in the descent.
 
@@ -1206,13 +1222,13 @@ the farmer is.
 | Picking | 10 | Forage in the forest, a ripe crop, wheat with and without a scythe, cherries, berries, a finished keg; no more than are wanted; someone else gets there first. |
 | Quests, orders and bundles | 15 | Robin's axe and Lewis's shorts from where they lie, then to them. Something to bring, from a chest to the person, in hand on arrival. Things the game wants gathered aren't taken out of a chest. A quest given up on the way. The drop box, and the note in the Community Center. |
 | Shops | 31 | Yes, no and Esc to the question: exactly the number and the price it said, or nothing at all. Money for only some, none, or gone by the time it's there. Not open yet, shut on Wednesdays, shut before or while it's on the way, nobody at the counter, something lying in front of it. Pierre, JojaMart, Robin, Clint, Marnie, Gus, Willy, the clinic, the ice cream stand and the travelling cart. |
-| Fishing | 27 | Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing page's switches are as they were afterwards. |
+| Fishing | 31 | Tired with something to eat: it eats and goes on, also when there isn't enough energy for even the first cast; Esc and the way-home key in the middle of a meal. Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing page's switches are as they were afterwards. |
 | Mines | 29 | Copper, iron, gold, stone, coal, quartz, amethysts, geodes, and what slimes, bats and shadow people drop: by the elevator to the right floors, and out again. Too far down, no pickaxe, no weapon, too late in the day, worn out, a full backpack. Starting on a floor that has it, and on one that hasn't. Then Clint's ore to Clint. |
 | Stopping | 9 | Esc, a menu, a cutscene, being hurt, the other helpers' keys, the way-home key, the player's own movement keys (it carries on afterwards) and a chest closed by the player. Esc while fishing and in the mine is also tried as a real key press. |
 | The page itself | 4 | The list, the search, and the whole of it with the lab's real keyboard and pointer: typed, clicked, fetched. |
-| Co-op | 6 | As a farmhand: from chests on the farm and in their own cabin, seeds from Pierre by his schedule, something brought to him, copper, a sardine. |
+| Co-op | 7 | As a farmhand: from chests on the farm and in their own cabin, seeds from Pierre by his schedule, something brought to him, copper, a sardine, and two more on a meal. |
 
-148 cases, 492 checks, all passing on the Mac build of the game.
+153 cases, 512 checks, all passing on the Mac build of the game.
 
 **What the tests found.** All fixed before release:
 
@@ -1400,13 +1416,13 @@ time still left on the clock.
 | The mines | 17 | Out of floors all the way down, the Skull Cavern and the quarry's mine, among monsters, in the middle of a descent, with nothing in hand. |
 | Whatever you're doing | 13 | Fishing (the fish is landed and kept), riding, sitting, swimming, worn out, full backpack, farm chores or a walk under way, a menu open, with a controller. |
 | The five seconds | 8 | Standing still, being walked away from home and towards it, and moved further off: all of the time to spare is still there. Carried off to another place: it sets off at once. The bar at the top keeps off the toolbar. |
-| Trouble on the way | 13 | A cutscene, a menu, a message, being hurt, your own keys, being carried off somewhere else, the road blocked with and without another way round (which the lab asks the game itself), all of those at once, monsters across the farm, the house shut in. |
+| Trouble on the way | 14 | A cutscene, a menu, a message on the way and one just before setting off, being hurt, your own keys, being carried off somewhere else, the road blocked with and without another way round (which the lab asks the game itself), all of those at once, monsters across the farm, the house shut in. |
 | Your say | 11 | Esc and the key, during the notice and on the way (real key presses); the last chance; the key at noon; switched off; more and less time to spare; going out again; to bed as well. |
 | Too late, and other ways | 8 | The scepter when it's quicker and not when it isn't; the totem only when nothing else will do. |
 | Smoothness | 4 | The map of the way home made 25 times over from nothing, with an idle loop timed beside it to tell the mod's own work from a busy computer. |
 | Co-op | 12 | As a farmhand, with the host's game keeping the clock: to their own cabin from town, beach, mountain, forest, desert, island, a mine floor, the host's house; a menu left open; Esc. |
 
-404 cases, 1,915 checks, all passing on the Mac build of the game. None of the 292 trips from everywhere took
+405 cases, 1,917 checks, all passing on the Mac build of the game. None of the 292 trips from everywhere took
 longer than had been allowed for. All but five took within 3% of the quickest time it had worked out or less, the slowest
 10% more, and the ones that start in the baths up to a quarter less. Where the lab gets in the way on purpose after
 setting off (a road blocked, a menu left open, monsters across the farm) a trip can take longer than that, and it
@@ -1781,6 +1797,14 @@ game's normal networked actions. So:
 
 ## How well fishing does
 
+**Eating between casts** (`Lab/scripts/rod-suite.sh`): 20 cases, 107 checks. The farmer stands at the test pond with little energy and
+a backpack the lab has packed, makes one cast, and the rest is the mod's. It eats when it should and fishes on; with the food on
+the third row of the backpack the toolbar is back on its row afterwards; the cheapest food first, small ones one after the other, a drink. It
+leaves alone fish and seaweed, coffee (which gives less than a cast takes), food dearer than allowed, and food whose effect would end a
+fishing meal's. It stops when there's nothing left, and casts no more after you walk off or open a menu in the middle of a meal, or when it's time to
+go home. In every case the rod is in hand again at the end and the farmer is never worn out.
+
+
 The minigame physics put a hard ceiling on Perfect catches for the hardest fish. The bar can only
 speed up slowly (even more slowly while the fish is inside it), and the hardest fish dart faster than
 any input can follow. To measure that ceiling, the simulator includes an "oracle": a search that is
@@ -2097,6 +2121,7 @@ Lab/scripts/lanes.sh "farm-suite.sh --part 1/3 farm" "farm-suite.sh --part 2/3 f
 
 # The mine's reward chests and coal carts in the real game. --join runs the co-op cases.
 Lab/scripts/mine-suite.sh
+Lab/scripts/rod-suite.sh
 
 # The mod's menu in the real game, worked with the lab's real pointer and keys and as a controller would, and
 # measured on screens of many sizes.
@@ -2272,8 +2297,9 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | R12 | Custom mode with Face the best water off: face away from the water and cast | The cast goes the way you're facing, as in the normal game |
 | R13 | Auto mode, test save with a chest in every catch: one cast, hands off | After each catch the chest opens, its items go into your pack one at a time, the menu closes and the next cast starts |
 | R14 | Auto mode, fishing by itself: hold a direction key as a catch is put away. Next time, click while it waits for a bite | Either way it stops and doesn't cast again until you do |
-| R15 | Auto mode with a full pack, or with very little energy | It stops with a message in the corner ("your pack is full", with the item left in the menu, or "not enough energy") |
+| R15 | Auto mode with a full pack, or with very little energy and nothing to eat | It stops with a message in the corner ("your pack is full", with the item left in the menu, or "not enough energy") |
 | R16 | Custom mode with Keep fishing off | Nothing happens after a catch until you click, as in the normal game |
+| R17 | Auto mode, some salad (or other food) in the backpack and energy just over 30: one cast, hands off | Once your energy is under 30 the farmer eats between two casts, takes the rod up again and goes on |
 | C1 | Test meadow with the Galaxy Sword, Green Slimes; stand among them | It swings at slimes in reach, and when one leaps onto you either the swing catches it as it lands or you block ("parry" sound). You are never moved |
 | C2 | Combat tests: Monster = Putrid Ghost, 1 then 3 | No hits from their charges: you block on contact or hit them first. Their spit is knocked away or the ghost is hit before it spits |
 | C3 | Same with Squid Kid, Skeleton, Skeleton Mage, Shadow Sniper | Fireballs and bones that are about to hit you are swung at and destroyed. No swings at empty air when a Squid Kid lunges and stops short |
@@ -2302,6 +2328,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | D13 | The same in the Skull Cavern, on a floor with a hole in sight | It clears the floor first and jumps afterwards |
 | D14 | F5 on floor 9 of a save that hasn't opened floor 10's chest | It goes down to 10, walks to the chest, opens it, clicks away the item you're shown and goes on down; the closing message says "1 chest opened" |
 | D15 | F5 on a floor with a cart of coal (12, 18, 28 and 38 have one) | It walks to the cart, empties it, picks up the coal and goes on |
+| D16 | F5 with no empty slot in the backpack but a few of an ore the floor has | "Your backpack is full: from here on it collects what still stacks", and nodes of that ore are still mined |
 | G1 | Test save: Farming tests > Go to the farm, Farm kit, Plant a test field, then F10 | "Farming started" in the corner; it picks the parsnips, blueberries and wheat, plants parsnips in the empty soil and where the parsnips and wheat were, and waters everything; "Farming done: ..." with the counts |
 | G2 | F7 > Farming > Mark a field, then drag over open ground (on a trackpad: press, slide, let go) | The menu closes and a bar at the top says how; the rectangle follows the pointer in yellow, and when you let go it stays, tinted green (red on ground that can't be dug and on buildings), with a gold outline because it's the chosen one |
 | G2a | Still marking: click one corner, let go, move, click the opposite corner | The rectangle follows the pointer between the clicks, with nothing held; the second click marks the field. Esc between the clicks takes the corner back |

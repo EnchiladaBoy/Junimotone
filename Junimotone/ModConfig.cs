@@ -61,6 +61,15 @@ internal sealed class ModConfig
     /// </summary>
     public bool KeepFishing { get; set; } = true;
 
+    /// <summary>While it keeps fishing by itself: eat food from the backpack when energy runs low. Never what comes out of the water.</summary>
+    public bool FishingEatFood { get; set; } = true;
+
+    /// <summary>Eat when energy is under this.</summary>
+    public int FishingEatEnergy { get; set; } = 30;
+
+    /// <summary>Never eat food that sells for more than this.</summary>
+    public int FishingFoodPriceCap { get; set; } = 300;
+
     /// <summary>
     /// Set while the festival helper is fishing a contest for you: every part of the fishing help is on then,
     /// whatever the Fishing tab says (as blocking and attacking are during a mine descent).
@@ -275,6 +284,8 @@ internal sealed class ModConfig
             changed = true;
         }
 
+        changed |= Clamp(FishingEatEnergy, 5, 150, v => FishingEatEnergy = v);
+        changed |= Clamp(FishingFoodPriceCap, 0, 2000, v => FishingFoodPriceCap = v);
         changed |= Clamp(SlingshotRange, 3, 20, v => SlingshotRange = v);
         changed |= Clamp(SlingshotLockAngle, 15, 180, v => SlingshotLockAngle = v);
         if (!Enum.IsDefined(PeopleOrder))
@@ -428,7 +439,7 @@ internal sealed class MiningSettings
     /// <summary>Leave once the clock reaches this (2400 = midnight; 0 = never).</summary>
     public int LeaveByTime { get; set; } = 2400;
 
-    /// <summary>Leave when the backpack has no empty slot (otherwise keep going down without collecting).</summary>
+    /// <summary>Leave when the backpack has no empty slot and nothing that's mined around here stacks on what's in it (otherwise keep going down).</summary>
     public bool LeaveWhenFull { get; set; } = true;
 
     public MiningSettings Copy() => (MiningSettings)MemberwiseClone();

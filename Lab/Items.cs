@@ -796,7 +796,9 @@ internal sealed partial class LabEntry
         {
             // (An empty line takes a moment to come in, and a fish that's just been hooked is landed first.)
             bool fish = Game1.activeClickableMenu is BobberBar || (player.CurrentTool is StardewValley.Tools.FishingRod rod && (rod.hit || rod.isReeling || rod.pullingOutOfWater || rod.fishCaught));
-            if (Game1.ticks >= itemSettleUntil && (!player.UsingTool || Game1.ticks >= itemSettleUntil + (fish ? 1800 : 160)))
+            // (Nor in the middle of a mouthful, or of a doorway.)
+            bool between = Game1.locationRequest is not null || Game1.fadeToBlack || Game1.globalFade;
+            if (Game1.ticks >= itemSettleUntil && ((!player.UsingTool && !player.isEating && !between) || Game1.ticks >= itemSettleUntil + (fish ? 1800 : 160)))
                 FinishItem(null);
             return;
         }
@@ -881,6 +883,7 @@ internal sealed partial class LabEntry
                         "shop" => Game1.activeClickableMenu is ShopMenu,
                         "mine" => Game1.currentLocation is MineShaft,
                         "fishing" => player.CurrentTool is StardewValley.Tools.FishingRod { isFishing: true },
+                        "eating" => player.isEating,
                         _ => throw new InvalidOperationException($"The lab doesn't know the moment '{when[0]}'"),
                     };
                     if (!now)

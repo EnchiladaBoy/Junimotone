@@ -926,7 +926,7 @@ internal sealed partial class ForagePilot
         float best = float.PositiveInfinity, pull = player.GetAppliedMagneticRadius();
         foreach (Debris debris in place.debris)
         {
-            if (run.LayBefore.Contains(debris) || debris.Chunks.Count == 0 || ItemIn(debris) is not Item item || !player.couldInventoryAcceptThisItem(item))
+            if (run.LayBefore.Contains(debris) || debris.Chunks.Count == 0 || ItemIn(debris) is not Item item || !player.HasRoomFor(item))
                 continue;
             Vector2 at = debris.Chunks[0].position.Value + new Vector2(32f, 32f), off = at - stand;
             // (In co-op it's sometimes flung right past whoever it was being drawn to. What another player threw down is theirs.)

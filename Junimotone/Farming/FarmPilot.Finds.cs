@@ -69,7 +69,7 @@ internal sealed partial class FarmPilot
             default:
                 if (!Open(Job.Collect))
                     return Job.None;
-                if (find.Yields is not null && !player.couldInventoryAcceptThisItem(find.Yields))
+                if (find.Yields is not null && !player.HasRoomFor(find.Yields))
                 {
                     Note(run, "the backpack is full: some things weren't collected");
                     return Job.None;
@@ -138,7 +138,7 @@ internal sealed partial class FarmPilot
         foreach (Item? item in player.Items)
         {
             if (item is MilkPail or Shears && item is Tool tool && animal.CanGetProduceWithTool(tool))
-                return player.couldInventoryAcceptThisItem("(O)" + produce, animal.hasEatenAnimalCracker.Value ? 2 : 1) ? tool : null;
+                return player.HasRoomFor("(O)" + produce, animal.hasEatenAnimalCracker.Value ? 2 : 1) ? tool : null;
         }
         return null;
     }

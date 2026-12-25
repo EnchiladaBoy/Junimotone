@@ -91,7 +91,7 @@ internal sealed partial class ForagePilot
             if (player.freeSpotsInInventory() == 0)
                 return NoRoom;
         }
-        else if (!player.couldInventoryAcceptThisItem(wild.Gives))
+        else if (!player.HasRoomFor(wild.Gives))
             return NoRoom;
         return wild.Place is Woods && MineActions.FindWeapon(player) < 0 ? NoWeapon : null;
     }

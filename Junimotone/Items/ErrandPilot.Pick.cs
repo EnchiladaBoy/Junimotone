@@ -52,7 +52,7 @@ internal sealed partial class ErrandPilot
             return;
         }
         var tile = new Point(pickup.Tile.X + run.PickupTile, pickup.Tile.Y);
-        if (!player.couldInventoryAcceptThisItem(pickup.Gives))
+        if (!player.HasRoomFor(pickup.Gives))
         {
             Finish(run, $"Errand stopped: there's no room in the backpack for {run.Want.Title}{SoFar(run, player)}", ErrandEnd.Short);
             return;
@@ -212,7 +212,7 @@ internal sealed partial class ErrandPilot
                 Item? item = inside[slot];
                 if (item is null || item.QualifiedItemId != id || item.Quality != quality || !want.Counts(item))
                     continue;
-                if (!player.couldInventoryAcceptThisItem(item))
+                if (!player.HasRoomFor(item))
                 {
                     run.Misses = Tries;
                     run.Why = "there's no room in the backpack for more";

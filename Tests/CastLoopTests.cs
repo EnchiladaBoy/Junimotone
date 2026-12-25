@@ -75,6 +75,41 @@ public class CastLoopTests
     }
 
     [Fact]
+    public void Hungry_EatsBetweenTwoCasts_AndThenCasts()
+    {
+        CastLoop loop = AfterTheMinigame();
+        Assert.Equal(LoopStep.PutCatchAway, Until(loop, HoldingCatch).Step);
+        Assert.Equal((LoopStep.Eat, LoopEnd.None, CastLoop.RecastTicks), Until(loop, AtRest with { Hungry = true }));
+
+        // (The caller doesn't ask while the farmer eats.) Still hungry: another bite. Not any more: the next cast.
+        Assert.Equal((LoopStep.Eat, LoopEnd.None, CastLoop.RecastTicks), Until(loop, AtRest with { Hungry = true }));
+        Assert.Equal((LoopStep.Cast, LoopEnd.None, CastLoop.RecastTicks), Until(loop, AtRest));
+        Assert.True(loop.Active);
+    }
+
+    [Fact]
+    public void TooTiredForAnotherCast_EatsIfThereIsSomething_AndStopsIfThereIsNot()
+    {
+        LoopInput wornOut = AtRest with { EnoughEnergy = false };
+        CastLoop loop = AfterTheMinigame();
+        Assert.Equal(LoopStep.Eat, Until(loop, wornOut with { Hungry = true }).Step);
+        Assert.True(loop.Active);
+        Assert.Equal((LoopStep.Wait, LoopEnd.Tired, CastLoop.RecastTicks), Until(loop, wornOut));
+        Assert.False(loop.Active);
+    }
+
+    [Fact]
+    public void Hungry_NeverEatsWithTheLineOut_NorAfterThePlayerWalkedOff()
+    {
+        var loop = new CastLoop();
+        loop.CastStarted(byLoop: false);
+        Quiet(loop, LineOut with { Hungry = true }, 500);
+        Quiet(loop, Minigame with { Hungry = true }, 100);
+        Assert.Equal((LoopStep.Wait, LoopEnd.TakenOver, 1), Until(loop, AtRest with { Hungry = true, Moved = true }));
+        Assert.False(loop.Active);
+    }
+
+    [Fact]
     public void Treasure_IsTakenOneItemAtATime_ThenTheMenuIsClosed_ThenItCasts()
     {
         CastLoop loop = AfterTheMinigame();

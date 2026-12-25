@@ -1248,7 +1248,7 @@ internal sealed partial class FarmPilot
             }
             if (plot.Ripe && settings.Harvest && !(plot.Flower && settings.LeaveFlowers))
             {
-                if (plot.Yields.Length > 0 && !player.couldInventoryAcceptThisItem(plot.Yields, 1))
+                if (plot.Yields.Length > 0 && !player.HasRoomFor(plot.Yields, 1))
                     Note(run, "the backpack is full: some crops were left");
                 else if (plot.ByScythe)
                 {

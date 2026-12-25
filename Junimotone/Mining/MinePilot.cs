@@ -223,6 +223,9 @@ internal sealed class MinePilot
         /// <summary>This descent clears each floor before going down (the setting, read every tick).</summary>
         public bool Clearing;
 
+        /// <summary>The player has been told that the backpack has no empty slot.</summary>
+        public bool FullSaid;
+
         /// <summary>Clearing: the things still to visit on this floor, in the order planned.</summary>
         public readonly List<Point> SweepOrder = new();
 
@@ -495,6 +498,7 @@ internal sealed class MinePilot
         run.TurnsAtStart = MineActions.Turns;
         run.Hands.Reset();
         run.Clearing = SettingsFor(run, mine).EachFloor == EachFloor.ClearIt;
+        run.FullSaid = false;
         ResetSweep(run);
         run.SwingStarted = 0;
         run.WeaponSwung = false;
@@ -507,8 +511,17 @@ internal sealed class MinePilot
     /// <summary>The settings a descent goes by: the player's, or what an order makes of them.</summary>
     private MiningSettings SettingsFor(Run run, MineShaft mine) => run.Order is MineOrder order ? order.Settings(getConfig().Mining, mine.mineLevel) : getConfig().Mining;
 
-    /// <summary>No room for more: no empty slot, or for an order no room for what it's after.</summary>
-    private static bool PackFull(Run run, Farmer player) => run.Order is MineOrder order ? !player.couldInventoryAcceptThisItem(order.Sample) : player.isInventoryFull();
+    /// <summary>
+    /// No room for anything it's out for: for an order, for the one thing. Otherwise there's no empty slot, and no
+    /// stack that what it mines around here would go on: ten gold ore in a full backpack is room for a lot more of it.
+    /// </summary>
+    private static bool PackFull(Run run, MineShaft mine, Farmer player, MiningSettings settings)
+    {
+        if (run.Order is MineOrder order)
+            return !player.HasRoomFor(order.Sample);
+        return player.isInventoryFull()
+            && !MineRocks.RoomForSome(mine.mineLevel, mine.GetAdditionalDifficulty() > 0, what => MineScanner.IsWanted(what, settings), item => player.HasRoomFor(item));
+    }
 
     /// <summary>Stop this screen's descent, if one is running.</summary>
     public void Stop(string message)
@@ -757,7 +770,7 @@ internal sealed class MinePilot
             Energy: player.Stamina,
             Time: Game1.timeOfDay,
             Floor: ShownFloor(mine),
-            PackFull: PackFull(run, player),
+            PackFull: PackFull(run, mine, player, settings),
             FoodForHealth: mayEat && DescentRules.PickFood(run.Foods, forHealth: true, forEnergy: false, settings.FoodPriceCap) >= 0,
             FoodForEnergy: mayEat && DescentRules.PickFood(run.Foods, forHealth: false, forEnergy: true, settings.FoodPriceCap) >= 0,
             SecondsWithoutWayDown: Math.Max(0, tick - run.HopeTick) / 60,
@@ -842,6 +855,11 @@ internal sealed class MinePilot
             run.MealDueSince = 0;
         else if (run.MealDueSince == 0)
             run.MealDueSince = tick;
+        if (!run.FullSaid && !run.Leaving && !run.LastFloor && run.Order is null && player.isInventoryFull())
+        {
+            run.FullSaid = true;
+            Say("Your backpack is full: from here on it collects what still stacks");
+        }
         if (busy)
         {
             Idle(run);
@@ -1530,7 +1548,6 @@ internal sealed class MinePilot
         Goal down = WayDown(run, mine, player, settings, tick, out Point downStand, out float downCost);
         run.DownKnown = down.Kind != GoalKind.None;
 
-        bool packFull = PackFull(run, player);
         bool measured = down.Kind != GoalKind.None;
         if (measured)
             run.Back.Build(scan.Grid, downStand.X, downStand.Y);
@@ -1538,7 +1555,7 @@ internal sealed class MinePilot
         // Clearing the floor: everything that's wanted, in one planned trip, and only then the way down.
         if (run.Clearing)
         {
-            Goal next = run.SweepOver ? default : NextToCollect(run, mine, player, settings, tick, packFull, measured);
+            Goal next = run.SweepOver ? default : NextToCollect(run, mine, settings, tick, measured);
             // (A chest or a cart is opened when the trip comes near it, or once the trip is over.)
             if (loot.Kind != GoalKind.None && (next.Kind == GoalKind.None || lootCost <= DropReach))
                 return loot;
@@ -1551,10 +1568,9 @@ internal sealed class MinePilot
         float bestCost = lootCost;
         foreach (Thing thing in scan.Things)
         {
-            // (A crab to crack needs no room in the backpack, and is never too far out of the way: it's
-            // wanted only when every monster has to go.)
+            // (A crab to crack is never too far out of the way: it's wanted only when every monster has to go.)
             bool crab = thing.Kind == ThingKind.Crab;
-            if (!thing.Wanted || (packFull && thing.Kind != ThingKind.Forage && !crab))
+            if (!thing.Wanted)
                 continue;
             // (Given up on for now.)
             if (scan.Grid.IsClosed(thing.Tile.X, thing.Tile.Y))
@@ -1602,10 +1618,9 @@ internal sealed class MinePilot
     }
 
     /// <summary>Whether a thing on the floor is one to collect: asked for, room for it, within reach, not given up on.</summary>
-    private static bool Collectable(Run run, Thing thing, bool packFull)
+    private static bool Collectable(Run run, Thing thing)
     {
-        // (A crab to crack needs no room in the backpack.)
-        if (!thing.Wanted || (packFull && thing.Kind != ThingKind.Forage && thing.Kind != ThingKind.Crab))
+        if (!thing.Wanted)
             return false;
         Point tile = thing.Tile;
         return !run.Scanner.Grid.IsClosed(tile.X, tile.Y) && !run.SweepSkip.Contains(tile) && run.Route.CanReach(tile.X, tile.Y);
@@ -1616,7 +1631,7 @@ internal sealed class MinePilot
     /// trip planned through everything that's wanted (<see cref="SweepPlan"/>), ending at the way down
     /// if there is one yet. Nothing (the default goal) once the floor is clear.
     /// </summary>
-    private Goal NextToCollect(Run run, MineShaft mine, Farmer player, MiningSettings settings, int tick, bool packFull, bool wayDownKnown)
+    private Goal NextToCollect(Run run, MineShaft mine, MiningSettings settings, int tick, bool wayDownKnown)
     {
         MineScanner scan = run.Scanner;
         MineRoute route = run.Route;
@@ -1634,7 +1649,7 @@ internal sealed class MinePilot
         bool fresh = false;
         foreach (Thing thing in scan.Things)
         {
-            if (!Collectable(run, thing, packFull))
+            if (!Collectable(run, thing))
                 continue;
             sweepThings.Add(thing);
             sweepTiles.Add(thing.Tile);
@@ -1712,18 +1727,17 @@ internal sealed class MinePilot
     }
 
     /// <summary>Count what's being left on a floor, the moment the way down is used.</summary>
-    private static void CountLeftBehind(Run run, Farmer player)
+    private static void CountLeftBehind(Run run)
     {
         if (run.LeftCounted)
             return;
         run.LeftCounted = true;
-        bool packFull = PackFull(run, player);
         int left = 0, out_ = 0;
         foreach (Thing thing in run.Scanner.Things)
         {
-            if (!thing.Wanted || thing.Kind == ThingKind.Crab || (packFull && thing.Kind != ThingKind.Forage))
+            if (!thing.Wanted || thing.Kind == ThingKind.Crab)
                 continue;
-            if (Collectable(run, thing, packFull))
+            if (Collectable(run, thing))
                 left++;
             else
                 out_++;
@@ -1837,7 +1851,7 @@ internal sealed class MinePilot
             if (!MineActions.CanAct(player))
                 return;
             if (goal.Kind != GoalKind.LadderUp)
-                CountLeftBehind(run, player);
+                CountLeftBehind(run);
             if (MineActions.Check(player, goal.Tile))
             {
                 run.AskedTick = goal.Kind != GoalKind.Ladder ? tick : 0;

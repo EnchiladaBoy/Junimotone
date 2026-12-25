@@ -328,6 +328,11 @@ case('Fishing', 'no rod', From='Town<BusStop', Want='(O)131*1', checks=[('it say
 case('Fishing', 'a training rod and a hard fish', From='Town<BusStop', Pack='(T)TrainingRod', Set=['rain'], Want='(O)143*1', checks=[('it says so', refused('too hard for a training rod'))])
 case('Fishing', 'it stops biting', **SEA, Ticks=30000, Want='(O)131*50', Act='time@fishing:1910', checks=[('it says so', lambda r: None if r['how'] == 'Short' and 'stopped biting' in r['ended'] else f"{r['how']}: {r['ended']}"), rod_away])
 case('Fishing', 'too tired', **SEA, Ticks=30000, Set=['energy 24'], Want='(O)131*50', checks=[('it says so', lambda r: None if r['how'] == 'Short' and 'too tired to fish' in r['ended'] else f"{r['how']}: {r['ended']}"), ('and has not worn the farmer out', lambda r: None if r['energy'] > 0 else r['energy']), rod_away])
+SALAD = 'give (O)196*5'
+case('Fishing', 'tired, with something to eat', **SEA, Ticks=40000, Set=['energy 35', SALAD], Want='(O)131*5', checks=[('it is done', done), ('5', at_least('(O)131', 5)), ('it has eaten', lambda r: None if r['pack'].get('(O)196', 0) < 5 else r['pack']), rod_away])
+case('Fishing', 'too tired for even one cast, with something to eat', **SEA, Ticks=40000, Set=['energy 4', SALAD], Want='(O)131*2', checks=[('it is done', done), ('2', at_least('(O)131', 2)), ('it has eaten', lambda r: None if r['pack'].get('(O)196', 0) < 5 else r['pack']), rod_away])
+case('Fishing', 'Esc in the middle of a meal', **SEA, Ticks=30000, Set=['energy 24', SALAD], Want='(O)131*50', Act='esc@eating', checks=[('it stops', ended('ByPlayer', 'Errand stopped')), rod_away])
+case('Fishing', 'the way-home key in the middle of a meal', **SEA, Ticks=30000, Set=['energy 24', SALAD], Want='(O)131*50', Act='key@eating:F3', checks=[('it stops for that', ended('ByPlayer', "it's time to go home"))])
 case('Fishing', 'the backpack fills up', **SEA, Ticks=60000, Set=['give (O)131*997', 'full'], Want='(O)131*1100', checks=[('it says so', ended('Short', 'no room in the backpack')), rod_away])
 case('Fishing', 'Esc with the line out', **SEA, Ticks=30000, Want='(O)131*50', Act='esc@fishing', checks=[('it stops', ended('ByPlayer', 'Errand stopped')), rod_away])
 case('Fishing', 'the real Esc key in the middle of it', **SEA, Ticks=30000, Want='(O)131*50', Act='shot@380:items-fishing;key@420:Escape', checks=[('it stops', ended('ByPlayer', 'Errand stopped')), ('and does not cast again', lambda r: None if not r['errandFishing'] and r['ticks'] < 700 else r['ticks'])])
@@ -397,6 +402,7 @@ case('Farmhand', 'out of a chest in their own cabin', **FARM, **FARMHAND, Set=['
 case('Farmhand', 'seeds from Pierre, who is where his schedule says', **TOWN, **FARMHAND, Set=['money 500'], Want='(O)472*5', checks=[('it asks', asked("Buy 5 x Parsnip Seeds at Pierre's General Store for 100g?")), ('it is done', done), ('5', has('(O)472', 5)), ('100g', spent(100))])
 case('Farmhand', 'something to bring to Pierre', **TOWN, **FARMHAND, Set=['give (O)190*1', 'deliver Pierre (O)190*1'], Want='quest', checks=[('it is done', done), ('beside him, or across his counter', lambda r: None if 1 <= r['person'] <= 2 else f"{r['person']} tiles from him"), ('with it in hand', in_hand('(O)190', 1))])
 case('Farmhand', 'copper out of the mines', **MOUNT, **FARMHAND, Ticks=60000, Set=[FOOD], Want='(O)378*5', Pick='The mines', checks=[('it is done', done), ('5 or more', at_least('(O)378', 5)), ('and out again', ends_in('Mine'))])
+case('Farmhand', 'tired, with something to eat', **SEA, **FARMHAND, Ticks=60000, Set=['energy 24', SALAD], Want='(O)131*2', checks=[('it is done', done), ('2', at_least('(O)131', 2)), ('it has eaten', lambda r: None if r['pack'].get('(O)196', 0) < 5 else r['pack']), rod_away])
 case('Farmhand', 'a sardine', **SEA, **FARMHAND, Ticks=60000, Want='(O)131*1', checks=[('it is done', done), ('1', at_least('(O)131', 1)), rod_away])
 
 

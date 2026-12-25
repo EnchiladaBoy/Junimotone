@@ -349,6 +349,13 @@ internal sealed class Scenario
     /// <summary>Fishing: qualified item ID of the fish that bites (empty = whatever the test save is set to).</summary>
     public string Fish { get; set; } = "";
 
+    /// <summary>
+    /// Fishing: with <see cref="Energy"/> set, the farmer starts with that much, isn't topped up, and has <see cref="Pack"/> in the
+    /// backpack (on its third row with <see cref="Spread"/>). <see cref="Act"/> is then "walk", "menu" or "home" (nothing new is to be cast), at the first meal.
+    /// This one is a food whose effect is on from the start.
+    /// </summary>
+    public string EffectOf { get; set; } = "";
+
     /// <summary>Fishing: start with the player's back to the water, so the mod has to turn them.</summary>
     public bool FaceAway { get; set; }
 
@@ -379,6 +386,9 @@ internal sealed class Scenario
 
     /// <summary>Descent: fill every empty backpack slot, so nothing more fits.</summary>
     public bool PackFull { get; set; }
+
+    /// <summary>Descent: rocks to stand near the player, as "id*count" separated by commas, e.g. "764*3" for three gold nodes. (The floor's own nodes and gems are taken away then.)</summary>
+    public string Rocks { get; set; } = "";
 
     /// <summary>Descent: the time on the clock at the start.</summary>
     public int StartTime { get; set; } = 600;

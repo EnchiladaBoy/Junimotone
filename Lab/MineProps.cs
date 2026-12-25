@@ -63,6 +63,36 @@ internal static class MineProps
         return placed;
     }
 
+    /// <summary>
+    /// Clear the floor of nodes and gems, and stand the listed rocks ("id*count,id*count") on open tiles near the
+    /// player. Returns where each is, with its ID.
+    /// </summary>
+    public static Dictionary<Vector2, string> PlaceRocks(MineShaft mine, Farmer player, string list, Random random)
+    {
+        var own = new HashSet<string> { "751", "849", "290", "850", "764", "765", "95", "2", "4", "6", "8", "10", "12", "14", "44", "46" };
+        foreach (Vector2 tile in new List<Vector2>(mine.objects.Keys))
+        {
+            if (own.Contains(mine.objects[tile].ItemId))
+                mine.objects.Remove(tile);
+        }
+        var placed = new Dictionary<Vector2, string>();
+        List<Vector2> open = OpenTiles(mine, player, 2, 8, random);
+        foreach (string entry in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] parts = entry.Split('*');
+            for (int n = parts.Length > 1 ? int.Parse(parts[1]) : 1; n > 0; n--)
+            {
+                int at = open.FindIndex(tile => !mine.objects.ContainsKey(tile));
+                if (at < 0)
+                    throw new InvalidOperationException("The lab found no room for the rocks");
+                mine.objects.Add(open[at], new StardewValley.Object(parts[0], 1) { MinutesUntilReady = 3 });
+                placed[open[at]] = parts[0];
+                open.RemoveAt(at);
+            }
+        }
+        return placed;
+    }
+
     /// <summary>Stand barrels on open tiles near the player. Returns where.</summary>
     public static List<Vector2> PlaceBarrels(MineShaft mine, Farmer player, int count, Random random)
     {
