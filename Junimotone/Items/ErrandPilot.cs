@@ -616,6 +616,8 @@ internal sealed partial class ErrandPilot
         {
             if (box.isQuestion)
             {
+                if (WalkPilot.RidingHere)
+                    return;
                 if (run.Phase == Phase.Counter && AnswerShop(run, box))
                     return;
                 Finish(run, "Errand stopped: the game is asking you something", ErrandEnd.Interrupted);

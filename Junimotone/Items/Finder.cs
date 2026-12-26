@@ -432,6 +432,11 @@ internal sealed partial class Finder
         }
         ground = Patient && pool is not null ? Shared(name) : pool?.GetValueOrDefault(name) ?? new GroundScanner();
         ground.Read(place, player);
+        if (!ReferenceEquals(place, Game1.currentLocation))
+        {
+            foreach (Point open in PlaceMap.Cleared(place))
+                ground.Grid[open.X, open.Y] = 0f;
+        }
         foreach (Point door in PlaceMap.DoorsInside(place))
         {
             if (ground.Grid.Inside(door.X, door.Y))

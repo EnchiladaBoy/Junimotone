@@ -208,6 +208,7 @@ internal sealed partial class LabEntry
         AccessTools.Method(HomePilotType, "Reset")!.Invoke(HomePilotNow, null);
         Game1.hudMessages.Clear();
         Cost.Report();
+        Cost.SlowOnes();
         scenarioStart = Game1.ticks;
         phase = Phase.Running;
         if (scenario.Pick.Length > 0)
@@ -662,6 +663,7 @@ internal sealed partial class LabEntry
             ["greeted"] = Said("Greeted"),
             ["slowest"] = Math.Round((double)Said("SlowestMs")!, 1),
             ["slowestAt"] = Said("SlowestAt"),
+            ["slow"] = Cost.SlowOnes(),
             // And what the game does.
             ["finished"] = questOrder.ToList(),
             ["open"] = player.questLog.Where(quest => !quest.completed.Value).Select(quest => quest.questTitle).ToList(),

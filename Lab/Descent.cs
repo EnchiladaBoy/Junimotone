@@ -84,6 +84,15 @@ internal sealed partial class LabEntry
     /// <summary>The last run ended in the mines: the player is being walked out before the next floor is made.</summary>
     private bool leavingMinesFirst;
 
+    private static int? floorSeed;
+    private static bool floorsSeeded;
+
+    private static void BeforeFloorIsMade(MineShaft __instance)
+    {
+        if (floorSeed is int seed)
+            __instance.mineRandom = new Random(seed * 7907 + __instance.mineLevel);
+    }
+
     /// <summary>
     /// Whether the player is on the descent's starting floor. A run that follows one which ended in the
     /// mines goes by way of the mine entrance: thrown-away floors are not kept running by the game, and a
@@ -128,6 +137,18 @@ internal sealed partial class LabEntry
         }
         if (!Joined)
         {
+            // (And from the save's own number, the day's luck and a throw of the dice: all fixed, for the same floors in another run.)
+            floorSeed = scenario.SameFloors ? scenario.Seed : null;
+            if (scenario.SameFloors)
+            {
+                Game1.uniqueIDForThisGame = 424242;
+                Game1.player.team.sharedDailyLuck.Value = 0;
+                if (!floorsSeeded)
+                {
+                    floorsSeeded = true;
+                    new Harmony("JunimotoneLab.Floors").Patch(AccessTools.Method(typeof(MineShaft), "generateContents"), prefix: new HarmonyMethod(typeof(LabEntry), nameof(BeforeFloorIsMade)));
+                }
+            }
             // A different seed gets different floors: the game makes them from the day number.
             MineShaft.clearActiveMines();
             Game1.stats.DaysPlayed = (uint)(20 + scenario.Seed);
@@ -219,6 +240,10 @@ internal sealed partial class LabEntry
         settleUntil = 0;
         barrelTiles.Clear();
         barrelTicks.Clear();
+        lying.Clear();
+        cameBackFor = 0;
+        tilesWalked = 0;
+        lastStood = player.getStandingPosition() / 64f;
         rocksPlaced = null;
         rocksStanding.Clear();
         descentTold.Clear();
@@ -229,6 +254,10 @@ internal sealed partial class LabEntry
                 MineProps.SwapMonstersForCrabs(startFloor, player, scenario.Crabs, scenario.CrabsWait, new Random(scenario.Seed * 7919 + 3));
             if (scenario.Rocks.Length > 0)
                 rocksPlaced = MineProps.PlaceRocks(startFloor, player, scenario.Rocks, new Random(scenario.Seed * 7919 + 5));
+            if (scenario.NoMonsters && !Joined)
+                startFloor.characters.Clear();
+            if (scenario.LeaveFrom > 0)
+                ladders = MineProps.SetForLeaving(startFloor, player, scenario.LeaveFrom, scenario.LadderAway);
             if (scenario.Barrels > 0)
                 barrelTiles.AddRange(MineProps.PlaceBarrels(startFloor, player, scenario.Barrels, new Random(scenario.Seed * 7919 + 4)));
         }
@@ -253,6 +282,12 @@ internal sealed partial class LabEntry
         Recorder.Begin(scenario.Verbose ? plan.TraceHits : 0);
         Recorder.MissTraceBudget = scenario.Verbose ? 3 : 0;
         bool started = (bool)AccessTools.Method(PilotType, "Start")!.Invoke(Pilot, null)!;
+        if (started && scenario.LeaveFrom > 0)
+        {
+            MethodInfo leave = AccessTools.Method(PilotType, "Leave")!;
+            leave.Invoke(Pilot, leave.GetParameters().Select(parameter => parameter.DefaultValue).ToArray());
+        }
+        deepest = scenario.MineLevel;
         phase = Phase.Running;
         if (!started)
             FinishDescent("didn't start");
@@ -265,9 +300,61 @@ internal sealed partial class LabEntry
     /// <summary>Everything the player was told on the way, each once.</summary>
     private readonly List<string> descentTold = new();
 
+    /// <summary>How the farmer has gone about each thing lying on the floor: been near it, then gone off from it.</summary>
+    private readonly Dictionary<Debris, (bool Near, bool WentOff, float Away, Vector2 At)> lying = new();
+    private readonly List<Debris> pickedUp = new();
+    private int cameBackFor;
+
+    /// <summary>Leaving: how far the ladder up and the ladder down were at the start, and the deepest floor it went to.</summary>
+    private (int Up, int Down) ladders;
+    private int deepest;
+    private double tilesWalked;
+    private Vector2 lastStood;
+
+    /// <summary>Count the things walked past, gone off from and come back for, and the tiles walked.</summary>
+    private void WatchDrops(Farmer player, GameLocation? location)
+    {
+        if (location is MineShaft floor)
+            deepest = Math.Max(deepest, floor.mineLevel);
+        Vector2 at = player.getStandingPosition() / 64f;
+        float step = Vector2.Distance(at, lastStood);
+        if (step < 2f)   // (further is a new floor)
+            tilesWalked += step;
+        lastStood = at;
+        if (location is null)
+            return;
+        foreach (Debris debris in location.debris)
+        {
+            if (debris.Chunks.Count == 0 || (debris.item is null && string.IsNullOrEmpty(debris.itemId.Value)))
+                continue;
+            float away = Vector2.Distance(at, (debris.Chunks[0].position.Value + new Vector2(32f, 32f)) / 64f);
+            (bool near, bool wentOff, _, _) = lying.GetValueOrDefault(debris);
+            near |= away < 4f;
+            if (scenario.Verbose && near && !wentOff && away > 7f)
+                descentLog.Add($"t{Game1.ticks - scenarioStart} WENT OFF from {debris.item?.Name ?? debris.itemId.Value} at {debris.Chunks[0].position.Value / 64f}, farmer at {at}");
+            lying[debris] = (near, wentOff || (near && away > 7f), away, debris.Chunks[0].position.Value / 64f);
+        }
+        pickedUp.Clear();
+        foreach ((Debris debris, (_, bool wentOff, float away, Vector2 lay)) in lying)
+        {
+            if (location.debris.Contains(debris))
+                continue;
+            pickedUp.Add(debris);
+            if (wentOff && away < 3f)
+            {
+                cameBackFor++;
+                if (scenario.Verbose)
+                    descentLog.Add($"t{Game1.ticks - scenarioStart} CAME BACK for {debris.item?.Name ?? debris.itemId.Value} at {lay}, farmer at {at}");
+            }
+        }
+        foreach (Debris debris in pickedUp)
+            lying.Remove(debris);
+    }
+
     private void RunDescent()
     {
         Farmer player = Game1.player;
+        WatchDrops(player, Game1.currentLocation);
         foreach (HUDMessage message in Game1.hudMessages)
         {
             if (message.message is { } text && !descentTold.Contains(text))
@@ -495,6 +582,12 @@ internal sealed partial class LabEntry
             ["rowsRestored"] = ReferenceEquals(player.Items[0], firstItemAtStart),
             ["collected"] = Get<int>("Collected"),
             ["leftBehind"] = Get<int>("LeftBehind"),
+            ["cameBackFor"] = cameBackFor,
+            ["ladderUpAway"] = ladders.Up,
+            ["ladderDownAway"] = ladders.Down,
+            ["deepest"] = deepest,
+            ["place"] = Game1.currentLocation?.NameOrUniqueName,
+            ["tilesWalked"] = Math.Round(tilesWalked),
             ["outOfReach"] = Get<int>("OutOfReach"),
             ["told"] = Game1.hudMessages.Select(message => message.message).Where(text => text is not null && text.Contains("ine")).ToList(),
             ["toldAll"] = descentTold.ToList(),

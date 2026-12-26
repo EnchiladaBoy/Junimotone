@@ -24,6 +24,7 @@ KEPT = 'CfPKAUZ'           # chest, fence, path, sprinkler, scarecrow, fruit tre
 CASES = []
 PART = (0, 1)      # --part 2/4: the second of every four cases
 JOIN = False       # --join: as a farmhand (without the cases a farmhand's game can't set up)
+TIMES = 1          # --times 20: each case that many times over, in one game (for what goes wrong now and then: animals go where they like)
 PAD = False        # --pad: as someone on a controller (without the cases that are about a mouse)
 
 
@@ -1556,6 +1557,11 @@ barn('petted and milked', ['White Cow@2,1:ready', 'White Cow@6,2:ready:petted', 
     ('two milk', count_is('milk', lambda r: r['pack'].get('(O)184', 0) + r['pack'].get('(O)186', 0), 2)),
     ('it says so', lambda r: None if '3 petted' in r['ended'] and '2 milked or shorn' in r['ended'] else r['ended']),
 ])
+barn('standing right where the farmer is', ['White Cow@2,1:ready:petted:here', 'White Cow@6,2'], Tools='pail', checks=[
+    ('it finishes', done),
+    ('it is milked, though the game swings a tile past what is aimed at there', animals(carrying=0)),
+    ('one milk', count_is('milk', lambda r: r['pack'].get('(O)184', 0) + r['pack'].get('(O)186', 0), 1)),
+])
 barn('shorn', ['Sheep@2,1:ready', 'Sheep@6,2:ready'], Tools='shears,pail', checks=[
     ('it finishes', done),
     ('both are petted and shorn', animals(petted=2, carrying=0)),
@@ -1864,7 +1870,8 @@ def chosen(only):
     """The cases whose name has the text in it (several texts can be given, with | between them)."""
     wanted = [text.strip().lower() for text in only.split('|') if text.strip()]
     cases = [c for c in CASES if not wanted or any(text in label(c).lower() for text in wanted)]
-    return [c for c in cases if not (PAD and 'Mouse' in c['options']) and not (JOIN and 'Alone' in c['options'])][PART[0]::PART[1]]
+    cases = [c for c in cases if not (PAD and 'Mouse' in c['options']) and not (JOIN and 'Alone' in c['options'])][PART[0]::PART[1]]
+    return cases if TIMES == 1 else [dict(c, name=f"{c['name']}, time {n + 1}") for n in range(TIMES) for c in cases]
 
 
 def plan(name, speed, only, join=False):
@@ -1958,6 +1965,8 @@ if __name__ == '__main__':
             only = args.pop(0)
         elif opt == '--join':
             join = JOIN = True
+        elif opt == '--times':
+            TIMES = int(args.pop(0))
         elif opt == '--pad':
             PAD = True
         elif opt == '--part':

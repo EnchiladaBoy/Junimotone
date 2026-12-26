@@ -625,6 +625,8 @@ internal sealed partial class FarmPilot
             Idle(run);
             if (box.isQuestion)
             {
+                if (Walking.WalkPilot.RidingHere)
+                    return;
                 Finish(run, "Farming stopped: the game is asking you something", done: false);
                 return;
             }

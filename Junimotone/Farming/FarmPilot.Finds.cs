@@ -1,4 +1,5 @@
 using System;
+using Junimotone.Combat;
 using Junimotone.Core;
 using Junimotone.Mining;
 using Microsoft.Xna.Framework;
@@ -270,9 +271,9 @@ internal sealed partial class FarmPilot
         {
             run.Hands.Used(tool!);
             Rectangle udder = ((FarmAnimal)nearest).GetHarvestBoundingBox();
-            // (As near the animal's middle as a click from here reaches.)
-            var aim = new Vector2(Math.Clamp(udder.Center.X, at.X * 64 - 64, at.X * 64 + 127), Math.Clamp(udder.Center.Y, at.Y * 64 - 64, at.Y * 64 + 127));
-            MineActions.Swing(player, touch, aim);
+            // (As near the animal's middle as a click from here reaches. It may be standing right where the farmer is.)
+            Vec aim = ToolAim.At(MonsterTracker.ToBox(udder), at.X, at.Y, new Vec(player.StandingPixel.X, player.StandingPixel.Y));
+            MineActions.Swing(player, touch, new Vector2(aim.X, aim.Y));
         }
         else
             MineActions.Check(player, touch);

@@ -14,8 +14,8 @@ namespace Junimotone.Walking;
 
 /// <summary>
 /// Fills a <see cref="PlaceGraph"/> from the game: every place's warps (the map edges, cave mouths and
-/// stairs that are walked into) and every door (the ones the maps have, and farm buildings' own), each
-/// resolved with the game's own lookup of where a door leads.
+/// stairs that are walked into), every door (the ones the maps have, and farm buildings' own), each
+/// resolved with the game's own lookup of where a door leads, and the minecarts once they run.
 /// <para>
 /// The game keeps a table of routes for villagers (<c>WarpPathfindingCache</c>), but it leaves out the
 /// farm, the backwoods and cellars, which villagers never cross and the player usually starts from.
@@ -27,11 +27,13 @@ internal static class PlaceMap
     public static PlaceGraph Build(Farmer player)
     {
         var graph = new PlaceGraph();
+        HashSet<string> stations = Stations();
         Utility.ForEachLocation(location =>
         {
             try
             {
                 Read(graph, location, player);
+                AddCarts(graph, location, stations);
             }
             catch (Exception)
             {
@@ -188,15 +190,21 @@ internal static class PlaceMap
                 }
             }
         }
-        if (stations.Contains(from))
+        AddCarts(graph, location, stations);
+    }
+
+    /// <summary>The minecart in a place, to every stop it goes to right now.</summary>
+    private static void AddCarts(PlaceGraph graph, GameLocation location, HashSet<string> stations)
+    {
+        string from = location.NameOrUniqueName;
+        if (!stations.Contains(from))
+            return;
+        foreach (Point cart in Carts(location))
         {
-            foreach (Point cart in Carts(location))
+            foreach (MinecartDestinationData stop in Stops(location, cart))
             {
-                foreach (MinecartDestinationData stop in Stops(location, cart))
-                {
-                    if (Name(stop.TargetLocation, now: true) is string to && to != from)
-                        graph.Add(new Way(from, to, WayKind.Cart, cart.X, cart.Y, stop.TargetTile.X, stop.TargetTile.Y));
-                }
+                if (Name(stop.TargetLocation, now: true) is string to && to != from)
+                    graph.Add(new Way(from, to, WayKind.Cart, cart.X, cart.Y, stop.TargetTile.X, stop.TargetTile.Y));
             }
         }
     }
@@ -264,7 +272,44 @@ internal static class PlaceMap
             yield return new Point(54, 35);
         if (location.Name == "WitchSwamp" && Has("henchmanGone"))
             yield return new Point(20, 29);
+        if (location is Mountain && Utility.doesMasterPlayerHaveMailReceivedButNotMailForTomorrow("ccCraftsRoom"))
+        {
+            foreach (Point plank in Bridge())
+                yield return plank;
+        }
     }
+
+    private static List<Point>? bridge;
+
+    /// <summary>The tiles that can be walked on of the bridge to the quarry, once it's mended: the game only lays it when someone comes to the mountains.</summary>
+    private static List<Point> Bridge()
+    {
+        if (bridge is not null)
+            return bridge;
+        bridge = new List<Point>();
+        try
+        {
+            using LocalizedContentManager content = Game1.content.CreateTemporary();
+            xTile.Map mended = content.Load<xTile.Map>("Maps\\Mountain-BridgeFixed");
+            xTile.Layers.Layer back = mended.RequireLayer("Back"), walls = mended.RequireLayer("Buildings");
+            for (int x = 0; x < back.LayerWidth; x++)
+            {
+                for (int y = 0; y < back.LayerHeight; y++)
+                {
+                    if (back.Tiles[x, y] is { } ground && walls.Tiles[x, y] is null && !ground.TileIndexProperties.ContainsKey("Water") && !ground.TileIndexProperties.ContainsKey("Passable"))
+                        bridge.Add(new Point(BridgeAt.X + x, BridgeAt.Y + y));
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Without it the quarry counts as cut off until the farmer has been to the mountains.
+        }
+        return bridge;
+    }
+
+    /// <summary>Where on the mountain's map the game puts the mended bridge.</summary>
+    private static readonly Point BridgeAt = new(92, 24);
 
     /// <summary>
     /// Whether a door inside a house would open for the farmer: a bedroom's does for someone who knows
@@ -380,7 +425,7 @@ internal static class PlaceMap
         return places;
     }
 
-    /// <summary>The tiles of a place's minecart that can be pressed: the map says so, or (at the bus stop and the quarry) it's a tile the game knows.</summary>
+    /// <summary>The tiles of a place's minecart that can be pressed: the map says so, or (at the bus stop, the quarry and in town) it's a tile the game knows.</summary>
     private static IEnumerable<Point> Carts(GameLocation location)
     {
         xTile.Layers.Layer layer = location.map.RequireLayer("Buildings");
@@ -397,7 +442,7 @@ internal static class PlaceMap
     }
 
     private static bool IsCart(GameLocation location, int x, int y) =>
-        location is BusStop or Mountain && location.getTileIndexAt(x, y, "Buildings", "outdoors") is 958 or 1080 or 1081;
+        location is BusStop or Mountain or Town && location.getTileIndexAt(x, y, "Buildings", location is Town ? "Landscape" : "outdoors") is 958 or 1080 or 1081;
 
     /// <summary>Where a minecart goes from here right now: the network running, the stop open, and free.</summary>
     private static List<MinecartDestinationData> Stops(GameLocation location, Point cart)

@@ -12,15 +12,23 @@ road from the bus stop comes in) or by what the game knows of the villager ("hom
 schedule has them at that time), so no case depends on a tile number picked by hand. The checks read what
 the lab wrote down afterwards: where the farmer is, how far from the villager, the places walked through.
 """
-import json, os, sys
+import json, os, re, sys
 
 S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 CASES = []
 PART = (0, 1)      # --part 2/4: the second of every four cases
 
 
+def no_hitch(r):
+    """No tick of the walk's own took longer than two frames (compiling what runs for the first time left out)."""
+    ms = [(float(m[1]) - float(m[2]), text) for text in r['slow'] if (m := re.match(r'WalkPilot.*?: ([\d.]+) ms, ([-\d.]+) of them compiling', text))]
+    worst = max(ms, default=(0, ''))
+    return None if worst[0] < 33 else worst[1]
+
+
 def case(group, name, checks, farmhand=False, host=None, **options):
     """host: for a farmhand's case, what the host's copy of the game does with its farm ("clear" or "box": see LabHost)."""
+    checks = checks + [('no hitch', no_hitch)]
     CASES.append(dict(group=group, name=name, checks=checks, farmhand=farmhand, host=host or 'clear', options=options))
 
 
@@ -163,6 +171,21 @@ case('Getting there', 'into a room behind a door inside the house', From='Town<B
     ('it opened the doors inside on the way', count('inside doors opened', 'insideDoors', lambda n: n >= 1)),
     ('in the shop', ends_in('SeedShop')),
 ])
+# --- Minecarts
+by_cart, on_foot = ('one minecart taken', count('minecarts taken', 'carts', 1)), ('no minecart taken', count('minecarts taken', 'carts', 0))
+SMITH = dict(Target='Clint', Put='sched', StartTime=1000)
+case('Minecarts', 'the farm to the smith', From='Farm', Rails=True, **SMITH, checks=[('it ends beside them', reached), by_cart, ('from the bus stop to the far side of town', through('Farm', 'BusStop', 'Town', 'Blacksmith'))])
+case('Minecarts', 'the same with the minecarts not running', From='Farm', **SMITH, checks=[('it ends beside them', reached), on_foot, ('on foot', through('Farm', 'BusStop', 'Town', 'Blacksmith'))])
+case('Minecarts', 'the mines to the smith', From='Mine@18,10', Rails=True, **SMITH, checks=[('it ends beside them', reached), by_cart, ('straight to town', through('Mine', 'Town', 'Blacksmith'))])
+case('Minecarts', 'the same with the minecarts not running, down the mountain', From='Mine@18,10', Date='spring 10', **SMITH, checks=[('it ends beside them', reached), on_foot, ('on foot', through('Mine', 'Mountain', 'Town', 'Blacksmith'))])
+case('Minecarts', 'the same in the first days, with the landslide across the road', From='Mine@18,10', Date='spring 3', **SMITH, checks=[('it says so, and stays put', said("Can't walk to Clint: the way is blocked in")), ('in the mines', ends_in('Mine'))])
+case('Minecarts', 'the smith to the farm', From='Town@94,83', Rails=True, Target='Robin', Put='Farm', checks=[('it ends beside them', reached), by_cart, ('by the bus stop', through('Town', 'BusStop', 'Farm'))])
+case('Minecarts', 'the farm to the quarry', From='Farm', Rails=True, Target='Linus', Put='Mountain@112,20', checks=[('it ends beside them', reached), by_cart, ('straight there', through('Farm', 'BusStop', 'Mountain'))])
+case('Minecarts', 'not where it would be the long way round', From='Town<BusStop', Rails=True, Target='Lewis', Put='Town<Mountain', checks=[('it ends beside them', reached), on_foot, ('without leaving town', through('Town'))])
+case('Minecarts', 'nor to the shop just up the road', From='BusStop<Farm', Rails=True, Target='Pierre', Put='sched', StartTime=1000, checks=[('it ends beside them', reached), on_foot, ('on foot', through('BusStop', 'Town', 'SeedShop'))])
+case('Minecarts', 'someone who moves on while the farmer is on their way to the cart', From='Farm', Rails=True, Target='Clint', Put='Town@94,83', Act='move@500:Town<BusStop', checks=[('it ends beside them', reached)])
+case('Minecarts', 'Esc while the cart asks where to', From='Mine@18,10', Rails=True, **SMITH, Act='esc@cart', checks=[('it stops', said('Walking stopped')), ('in the mines', ends_in('Mine'))])
+
 case('Getting there', 'from the farm\'s side of the backwoods to the mountain, straight on', From='Backwoods<Farm', Target='Linus', Put='Mountain<Backwoods', checks=[
     ('reached them', reached), ('through the backwoods, not back round by the town', through('Backwoods', 'Mountain'))])
 case('Getting there', 'into the forest from the top of town', From='Town<Mountain', Target='Leah', Put='Forest<Farm', checks=[
@@ -276,6 +299,10 @@ case('Co-op', 'to the player hosting the farm', farmhand=True, From='here', Targ
     ('it is a farmhand', lambda r: None if r['farmhand'] else 'this ran on the host'),
     ('it ends beside them', reached),
     ('in the farmhouse', ends_in('FarmHouse')),
+])
+case('Co-op', 'to the smith, with the minecarts running', farmhand=True, host='carts', From='here', Target='Clint', StartTime=700, Ticks=14000, checks=[
+    # (It's seven in the morning there, and the smith opens at nine: as far as his door.)
+    ('it is a farmhand', lambda r: None if r['farmhand'] else 'this ran on the host'), by_cart, ('to his door', said("Couldn't get to Clint: It's locked")), ('in town', ends_in('Town')),
 ])
 case('Co-op', 'a cabin walled in by what the farm is strewn with', farmhand=True, host='box', From='here', Target='Linus', StartTime=700, checks=[
     ('it is a farmhand', lambda r: None if r['farmhand'] else 'this ran on the host'),

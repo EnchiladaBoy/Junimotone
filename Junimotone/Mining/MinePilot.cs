@@ -77,6 +77,9 @@ internal sealed class MinePilot
     /// <summary>A monster this close (pixels, centre to centre) is dealt with before a meal.</summary>
     private const float ThreatRange = 4f * 64f;
 
+    /// <summary>A monster this many steps away (tiles) is one that's near, whichever side of a wall it's on.</summary>
+    private const float NearWalk = 6f;
+
     private const int FoeTimeout = 240;
 
     /// <summary>Getting this much nearer (pixels) to the monster being fought counts as the fight getting somewhere.</summary>
@@ -106,11 +109,17 @@ internal sealed class MinePilot
     /// <summary>After a descent ends, keep trying this long to turn the toolbar back, if the game wouldn't let it be turned at once (ticks).</summary>
     private const int RestoreWait = 180;
 
-    /// <summary>Clearing a floor: how many of its things go into one planned trip (the nearest; the rest follow in the next).</summary>
-    private const int SweepStops = 20;
+    /// <summary>How many of a floor's things go into one planned trip (the nearest; the rest follow in the next).</summary>
+    private const int TripStops = 20;
 
-    /// <summary>Clearing a floor: something on the ground this near (tiles of walking) is fetched before the trip goes on.</summary>
-    private const float DropReach = 6f;
+    /// <summary>Something on the ground this near (tiles of walking) is picked up before anything else.</summary>
+    private const float AtHand = 3f;
+
+    /// <summary>What's dropped within this of the farmer comes to them by itself (pixels; the game pulls from two tiles).</summary>
+    private const float OwnReach = 160f;
+
+    /// <summary>What going down a ladder costs on the way out, in tiles walked: the screen going dark and light again.</summary>
+    private const float FloorChange = 8f;
 
     /// <summary>Clearing a floor: this long spent collecting with nothing collected means it isn't getting anywhere (ticks).</summary>
     private const int SweepStallTicks = 3600;
@@ -142,6 +151,19 @@ internal sealed class MinePilot
         /// <summary>For the trace.</summary>
         public string Why;
     }
+
+    /// <summary>Something to get on a floor, as a stop on a trip.</summary>
+    /// <param name="Stand">Where that's got from: the thing's own tile, or beside a chest.</param>
+    /// <param name="Pixel">Where an item lies.</param>
+    /// <param name="Thing">What's to be cleared, or null for an item, a chest or a cart.</param>
+    /// <param name="Extra">How far out of the way it is, in tiles.</param>
+    private readonly record struct Find(GoalKind Kind, Point Tile, Point Stand, Vector2 Pixel, Thing? Thing, float Extra)
+    {
+        /// <summary>Whether it's the same stop as one noted earlier. (Items roll, and those lying together are picked up together.)</summary>
+        public bool Is(in Find other) => Kind == other.Kind && (Kind == GoalKind.Drop ? Together(Pixel, other.Pixel) : Tile == other.Tile);
+    }
+
+    private static bool Together(Vector2 one, Vector2 other) => Vector2.DistanceSquared(one, other) < 96f * 96f;
 
     /// <summary>What happened on a descent, for the closing message and for testing.</summary>
     public sealed class Tally
@@ -207,6 +229,9 @@ internal sealed class MinePilot
         /// <summary>Whether the last look for a way down on this floor found one.</summary>
         public bool DownKnown;
 
+        /// <summary>At the last look round, there was a ladder (or a hole to jump down) that can be got to.</summary>
+        public bool DownInReach;
+
         /// <summary>How many monsters were on the floor last tick.</summary>
         public int Enemies;
         public int RowsTurned;
@@ -226,11 +251,14 @@ internal sealed class MinePilot
         /// <summary>The player has been told that the backpack has no empty slot.</summary>
         public bool FullSaid;
 
-        /// <summary>Clearing: the things still to visit on this floor, in the order planned.</summary>
-        public readonly List<Point> SweepOrder = new();
+        /// <summary>What's still to be got on this floor, in the order planned.</summary>
+        public readonly List<Find> Trip = new();
 
-        /// <summary>Clearing: every thing that was known about when that order was planned.</summary>
-        public readonly HashSet<Point> SweepKnown = new();
+        /// <summary>Everything that was known about when that trip was planned.</summary>
+        public readonly List<Find> TripKnown = new();
+
+        /// <summary>The items that lay on the ground when the goal was picked.</summary>
+        public readonly List<Vector2> DropsAtPick = new();
 
         /// <summary>Clearing: things given up on, left for the rest of the floor.</summary>
         public readonly HashSet<Point> SweepSkip = new();
@@ -462,7 +490,19 @@ internal sealed class MinePilot
         scanner.Scan(mine, player, getConfig().Mining, null, Pickaxe(player), swingCost: 3f, Game1.ticks);
         Point at = player.TilePoint;
         route.Build(scanner.Grid, at.X, at.Y);
-        return scanner.LadderUp is Point up && route.BestSide(up.X, up.Y, false, out int x, out int y) ? route.CostTo(x, y) : float.PositiveInfinity;
+        if (scanner.LadderUp is not Point up)
+            return float.PositiveInfinity;
+        int x, y;
+        if (!route.BestSide(up.X, up.Y, false, out x, out y))
+        {
+            // (Large boulders are broken when there's no other way.)
+            if (!scanner.OpenBoulders())
+                return float.PositiveInfinity;
+            route.Build(scanner.Grid, at.X, at.Y);
+            if (!route.BestSide(up.X, up.Y, false, out x, out y))
+                return float.PositiveInfinity;
+        }
+        return route.CostTo(x, y);
     }
 
     private void Begin(Run run, MineShaft mine, MineOrder? order)
@@ -490,7 +530,7 @@ internal sealed class MinePilot
         run.MessageSince = 0;
         run.YieldUntil = 0;
         run.HopeTick = Game1.ticks;
-        run.DownKnown = false;
+        run.DownKnown = run.DownInReach = false;
         // (Started again before the toolbar was back: the count carries on from the row it began on.)
         if (run.RestoreUntil == 0)
             run.RowsTurned = 0;
@@ -835,6 +875,8 @@ internal sealed class MinePilot
             case Verdict.Leave:
                 run.Leaving = true;
                 run.Why = reason;
+                if (reason == LeaveReason.NoWayDown)
+                    Log?.Invoke($"no way down: {Picture(run, player.TilePoint)}");
                 run.Goal = default;
                 run.Path.Clear();
                 Say($"Leaving the mine: {Reason(reason)}");
@@ -906,8 +948,10 @@ internal sealed class MinePilot
         }
 
         // Work toward the way down (or out).
-        if (!GoalStillGood(run, mine, player, tick))
+        if (!GoalStillGood(run, mine, player, tick) || (settings.PickUpItems && Dropped(run, player)))
         {
+            run.DropsAtPick.Clear();
+            run.DropsAtPick.AddRange(run.Scanner.Drops);
             run.Goal = PickGoal(run, mine, player, settings, tick);
             run.Path.Clear();
             run.ArrivedTick = 0;
@@ -953,8 +997,9 @@ internal sealed class MinePilot
         run.Scanner.Scan(mine, player, settings, run.Order, Pickaxe(player), swingCost, tick);
         Point at = player.TilePoint;
         run.Route.Build(run.Scanner.Grid, at.X, at.Y);
-        if (settings.OpenChests && LootShutOff(run) && run.Scanner.OpenBoulders())
+        if ((WayShutOff(run, mine) || (settings.OpenChests && LootShutOff(run))) && run.Scanner.OpenBoulders())
             run.Route.Build(run.Scanner.Grid, at.X, at.Y);
+        run.DownInReach = InReach(run, run.Scanner.Ladders) || (CanFall(player, settings) && InReach(run, run.Scanner.Holes));
         run.LastScan = tick;
         run.Dirty = false;
         if (!PathStillGood(run))
@@ -975,6 +1020,43 @@ internal sealed class MinePilot
             Look(run, mine, player, settings, tick);
         return NearestLoot(run, settings, tick, out _).Kind != GoalKind.None
             || (run.LootedAt != 0 && settings.PickUpItems && NearestDrop(run, tick, "from what was opened", out float away).Kind != GoalKind.None && away <= SpillReach);
+    }
+
+    private static bool InReach(Run run, List<Point> ways) => ways.Exists(way => run.Route.BestSide(way.X, way.Y, false, out _, out _));
+
+    /// <summary>
+    /// Whether the way on (out, when leaving; otherwise down) can't be got to with the large boulders where they are: in a
+    /// corridor no wider than one, everything behind it is out of reach.
+    /// </summary>
+    private static bool WayShutOff(Run run, MineShaft mine)
+    {
+        MineScanner scan = run.Scanner;
+        if (run.Leaving)
+            return scan.LadderUp is Point up && !run.Route.BestSide(up.X, up.Y, false, out _, out _);
+        if (scan.Ladders.Count > 0 || scan.Holes.Count > 0)
+            return !InReach(run, scan.Ladders) && !InReach(run, scan.Holes);
+        // (No way down yet: then it's the rocks, one of which will uncover it.)
+        return !mine.mustKillAllMonstersToAdvance() && !scan.Things.Exists(thing => thing.Kind == ThingKind.Rock && run.Route.CanReach(thing.Tile.X, thing.Tile.Y));
+    }
+
+    /// <summary>For the trace: the floor as the descent sees it from where the farmer stands.</summary>
+    private static string Picture(Run run, Point at)
+    {
+        MineScanner scan = run.Scanner;
+        var text = new System.Text.StringBuilder();
+        for (int y = 0; y < scan.Grid.Height; y++)
+        {
+            text.Append('\n');
+            for (int x = 0; x < scan.Grid.Width; x++)
+            {
+                var tile = new Point(x, y);
+                bool reach = run.Route.CanReach(x, y);
+                text.Append(tile == at ? '@' : tile == scan.LadderUp ? 'U' : scan.Ladders.Contains(tile) ? 'D' : scan.Holes.Contains(tile) ? 'H'
+                    : scan.ThingAt.TryGetValue(tile, out Thing? thing) ? (reach ? char.ToLowerInvariant(thing.Kind.ToString()[0]) : thing.Kind.ToString()[0])
+                    : scan.Grid.IsClosed(x, y) ? '#' : reach ? '.' : ' ');
+            }
+        }
+        return text.ToString();
     }
 
     /// <summary>Whether there's a chest or a cart to open that can't be got to with the large boulders where they are.</summary>
@@ -1148,7 +1230,7 @@ internal sealed class MinePilot
         run.SkipDrops.Clear();
         ResetSweep(run);
         run.HopeTick = tick;
-        run.DownKnown = false;
+        run.DownKnown = run.DownInReach = false;
         run.Enemies = mine.EnemyCount;
         run.SwingStarted = 0;
         run.WeaponSwung = false;
@@ -1160,8 +1242,9 @@ internal sealed class MinePilot
     /// <summary>Forget what was planned for clearing the last floor.</summary>
     private static void ResetSweep(Run run)
     {
-        run.SweepOrder.Clear();
-        run.SweepKnown.Clear();
+        run.Trip.Clear();
+        run.TripKnown.Clear();
+        run.DropsAtPick.Clear();
         run.SweepSkip.Clear();
         run.SweepIdle = 0;
         run.SweepOver = false;
@@ -1186,7 +1269,7 @@ internal sealed class MinePilot
             // (A mummy that's down counts: it's up again before a meal is over.)
             if (Vector2.DistanceSquared(monster.GetBoundingBox().Center.ToVector2(), me) > ThreatRange * ThreatRange)
                 continue;
-            if (monster.isGlider.Value || CanWalkTo(run, monster.TilePoint))
+            if (monster.isGlider.Value || CanWalkTo(run, monster.TilePoint, 2f * ThreatRange / Walk.Tile))
                 return true;
         }
         return false;
@@ -1234,7 +1317,7 @@ internal sealed class MinePilot
         if (run.Foe is { } current)
         {
             bool gone = current.Health <= 0 || current.currentLocation != mine || !mine.characters.Contains(current);
-            float distance = gone ? 0f : Vector2.Distance(current.GetBoundingBox().Center.ToVector2(), me);
+            float distance = gone ? 0f : Away(run, player, current, hunt);
             if (!gone && current.Health < run.FoeHealth)
             {
                 // It's being hurt: the fight is going somewhere.
@@ -1291,8 +1374,10 @@ internal sealed class MinePilot
                     continue;
                 run.SkipFoe.Remove(monster);
             }
-            float distance = Vector2.Distance(monster.GetBoundingBox().Center.ToVector2(), me);
-            if (!hunt && (distance > range || monster.DamageToFarmer <= 0))
+            if (!hunt && (monster.DamageToFarmer <= 0 || Vector2.Distance(monster.GetBoundingBox().Center.ToVector2(), me) > range))
+                continue;
+            float distance = Away(run, player, monster, hunt);
+            if (float.IsInfinity(distance) || (!hunt && distance > range))
                 continue;
             // One that has been gone after in vain (a bat over solid rock) isn't gone after again. It's fought if it comes.
             if (distance > range && !mine.mustKillAllMonstersToAdvance() && run.InVain.GetValueOrDefault(monster) >= VainTries)
@@ -1305,9 +1390,6 @@ internal sealed class MinePilot
                 continue;
             // A crab in its shell, a mummy that's down, a spiker: nothing a weapon can do.
             if (CombatAssist.CannotBeHurt(monster, weapon))
-                continue;
-            // One that can't be walked to and doesn't fly can't get at you either: leave it be.
-            if (!monster.isGlider.Value && !CanWalkTo(run, monster.TilePoint))
                 continue;
             if (distance < best)
             {
@@ -1334,6 +1416,36 @@ internal sealed class MinePilot
 
     /// <summary>Whether this weapon kills a mummy for good (only the Crusader enchantment does).</summary>
     private static bool CanFinishMummies(MeleeWeapon weapon) => weapon.hasEnchantmentOfType<CrusaderEnchantment>();
+
+    /// <summary>
+    /// How far off a monster is, in pixels, the way it matters: on foot. One behind a wall may be two tiles away and a walk
+    /// round the whole floor, for it as much as for the farmer. Infinite if it can't be got at.
+    /// </summary>
+    private static float Away(Run run, Farmer player, Monster monster, bool hunt)
+    {
+        Box me = MonsterTracker.ToBox(player.GetBoundingBox()), it = MonsterTracker.ToBox(monster.GetBoundingBox());
+        float straight = (it.Center - me.Center).Length;
+        bool flies = monster.isGlider.Value;
+        if (straight <= CloseRange && (flies || CanWalkTo(run, monster.TilePoint, NearWalk)))
+            return straight;
+        if (Walk.PathClear(me, it.Center, run.Solid, 0f))
+            return straight;
+        Point tile = monster.TilePoint;
+        if (!CanWalkTo(run, tile))
+        {
+            // (It can't be walked to. One that doesn't fly can't get at the farmer either; one that does comes by itself.)
+            return flies && hunt ? straight : float.PositiveInfinity;
+        }
+        float walk = WalkTo(run, tile) * Walk.Tile;
+        return flies && !hunt && walk > straight + NearWalk * Walk.Tile ? float.PositiveInfinity : Math.Max(straight, walk);
+    }
+
+    /// <summary>The walk to a tile, or to beside it, in tiles.</summary>
+    private static float WalkTo(Run run, Point tile) =>
+        run.Scanner.Grid.IsOpen(tile.X, tile.Y) && run.Route.CanReach(tile.X, tile.Y) ? run.Route.CostTo(tile.X, tile.Y)
+        : run.Route.BestSide(tile.X, tile.Y, straightOnly: false, out int x, out int y) ? run.Route.CostTo(x, y) : float.PositiveInfinity;
+
+    private static bool CanWalkTo(Run run, Point tile, float within) => CanWalkTo(run, tile) && WalkTo(run, tile) <= within;
 
     /// <summary>Whether a tile (or a tile beside it) can be walked to over open ground, with nothing to clear on the way.</summary>
     private static bool CanWalkTo(Run run, Point tile)
@@ -1444,8 +1556,8 @@ internal sealed class MinePilot
             case GoalKind.Thing:
                 if (run.Leaving || !scan.ThingAt.TryGetValue(goal.Tile, out Thing? thing))
                     return false;
-                // A ladder turning up ends the search for one; things worth having are still finished.
-                return thing.Wanted || (scan.Ladders.Count == 0 && scan.Holes.Count == 0);
+                // A ladder turning up ends the search for one (if it can be got to); things worth having are still finished.
+                return thing.Wanted || !run.DownInReach;
             case GoalKind.Loot:
                 return !run.Leaving && !run.LootSkip.Contains(goal.Tile) && scan.Loot.Exists(loot => loot.Tile == goal.Tile && loot.Fits);
             case GoalKind.Drop:
@@ -1471,6 +1583,23 @@ internal sealed class MinePilot
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Whether something has come to lie on the ground since the goal was picked (a monster fell, a rock on the way had
+    /// something in it) that doesn't come to the farmer by itself: it may be worth a step aside now, and not a walk back later.
+    /// </summary>
+    private static bool Dropped(Run run, Farmer player)
+    {
+        if (run.Leaving || run.LastFloor || run.Goal.Kind == GoalKind.None)
+            return false;
+        Vector2 me = player.StandingPixel.ToVector2();
+        foreach (Vector2 drop in run.Scanner.Drops)
+        {
+            if (Vector2.DistanceSquared(drop, me) > OwnReach * OwnReach && !run.DropsAtPick.Exists(known => Together(known, drop)))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>Pass over a goal that can't be done from here, for a while.</summary>
@@ -1519,31 +1648,29 @@ internal sealed class MinePilot
                 way = new Goal { Kind = GoalKind.LadderUp, Tile = up, Since = tick, Down = true, OpenWay = IsOpenWalk(run, ux, uy), Why = "leaving" };
                 wayCost = route.CostTo(ux, uy);
             }
-            if (run.Fleeing)
+            // A ladder down comes out right beside the next floor's ladder up: when it's that much nearer, it's the
+            // quicker way out. (Running for it, all that counts is to be off this floor.)
+            float change = run.Fleeing ? 2f : FloorChange;
+            foreach (Point ladder in scan.Ladders)
             {
-                // Running for it: a ladder down that's nearer is the quicker way off this floor, and it comes
-                // out right beside the next floor's ladder up.
-                foreach (Point ladder in scan.Ladders)
+                if (!route.BestSide(ladder.X, ladder.Y, false, out int lx, out int ly) || (run.Fleeing && route.ClearedOnTheWay(lx, ly) != 0))
+                    continue;
+                float cost = route.CostTo(lx, ly) + change;
+                if (cost < wayCost)
                 {
-                    if (!route.BestSide(ladder.X, ladder.Y, false, out int lx, out int ly) || route.ClearedOnTheWay(lx, ly) != 0)
-                        continue;
-                    float cost = route.CostTo(lx, ly);
-                    if (cost < wayCost - 2f)
-                    {
-                        way = new Goal { Kind = GoalKind.Ladder, Tile = ladder, Since = tick, Down = true, OpenWay = true, Why = "the nearest way off this floor" };
-                        wayCost = cost;
-                    }
+                    way = new Goal { Kind = GoalKind.Ladder, Tile = ladder, Since = tick, Down = true, OpenWay = IsOpenWalk(run, lx, ly), Why = "leaving, by the ladder down: it's the nearer one" };
+                    wayCost = cost;
                 }
             }
             return way;
         }
 
-        Goal loot = NearestLoot(run, settings, tick, out float lootCost);
         if (run.LastFloor)
         {
+            Goal loot = NearestLoot(run, settings, tick, out _);
             if (loot.Kind != GoalKind.None)
                 return loot;
-            Goal spilled = settings.PickUpItems ? NearestDrop(run, tick, "from what was opened", out float away) : default;
+            Goal spilled = settings.PickUpItems ? NearestDrop(run, tick, "from what was opened", out _) : default;
             return spilled.Kind != GoalKind.None ? spilled : default;
         }
 
@@ -1555,69 +1682,65 @@ internal sealed class MinePilot
         if (measured)
             run.Back.Build(scan.Grid, downStand.X, downStand.Y);
 
-        // Clearing the floor: everything that's wanted, in one planned trip, and only then the way down.
-        if (run.Clearing)
-        {
-            Goal next = run.SweepOver ? default : NextToCollect(run, mine, settings, tick, measured);
-            // (A chest or a cart is opened when the trip comes near it, or once the trip is over.)
-            if (loot.Kind != GoalKind.None && (next.Kind == GoalKind.None || lootCost <= DropReach))
-                return loot;
-            return next.Kind != GoalKind.None ? next : down;
-        }
+        // What to get on the way there, in one planned trip: everything that's wanted if the floor is to be cleared,
+        // otherwise what isn't far out of the way.
+        ListStops(run, settings, tick, measured, downCost);
+        Goal next = NextStop(run, mine, tick, measured);
+        return next.Kind != GoalKind.None ? next : down;
+    }
 
-        // Things worth having that aren't far out of the way, nearest first.
-        // (Starting from the nearest chest or cart: those are never too far.)
-        Goal best = loot;
-        float bestCost = lootCost;
-        foreach (Thing thing in scan.Things)
+    private readonly List<Find> stops = new();
+    private readonly List<int> stopOrder = new();
+
+    /// <summary>Fill <see cref="stops"/> with what's to be got on this floor.</summary>
+    /// <param name="measured">There's a way down, <paramref name="downCost"/> from here, and <see cref="Run.Back"/> has how far everything is from it.</param>
+    private void ListStops(Run run, MiningSettings settings, int tick, bool measured, float downCost)
+    {
+        MineScanner scan = run.Scanner;
+        MineRoute route = run.Route;
+        stops.Clear();
+
+        // (A chest or a cart is never too far.)
+        if (settings.OpenChests)
         {
-            // (A crab to crack is never too far out of the way: it's wanted only when every monster has to go.)
-            bool crab = thing.Kind == ThingKind.Crab;
-            if (!thing.Wanted)
-                continue;
-            // (Given up on for now.)
-            if (scan.Grid.IsClosed(thing.Tile.X, thing.Tile.Y))
-                continue;
-            float cost = route.CostTo(thing.Tile.X, thing.Tile.Y);
-            if (cost >= bestCost || float.IsInfinity(cost))
-                continue;
-            // What it adds to the trip: there, then on to the way down, less going straight down.
-            float extra = measured
-                ? cost + run.Back.CostTo(thing.Tile.X, thing.Tile.Y) - scan.Grid[thing.Tile.X, thing.Tile.Y] - downCost
-                : cost;
-            if (extra > settings.DetourTiles && !crab)
-                continue;
-            bestCost = cost;
-            best = new Goal
+            foreach (Loot loot in scan.Loot)
             {
-                Kind = GoalKind.Thing,
-                Tile = thing.Tile,
-                Since = tick,
-                // On a floor that opens when the last monster dies, the crab is the way down.
-                Down = crab && mine.mustKillAllMonstersToAdvance(),
-                Why = crab ? $"{thing.Name} in its shell ({thing.Hits} to crack it)" : $"{thing.Kind} {thing.Name}, {extra:0.#} out of the way",
-            };
-        }
-        if (settings.PickUpItems)
-        {
-            foreach (Vector2 drop in scan.Drops)
-            {
-                if (Skipped(run, drop, tick))
-                    continue;
-                int x = (int)(drop.X / 64f), y = (int)(drop.Y / 64f);
-                if (!(scan.Grid.IsOpen(x, y) && route.CanReach(x, y)) && !route.BestSide(x, y, false, out x, out y))
-                    continue;
-                float cost = route.CostTo(x, y);
-                if (cost >= bestCost)
-                    continue;
-                float extra = measured ? cost + run.Back.CostTo(x, y) - downCost : cost;
-                if (extra > settings.DetourTiles)
-                    continue;
-                bestCost = cost;
-                best = new Goal { Kind = GoalKind.Drop, Tile = new Point((int)(drop.X / 64f), (int)(drop.Y / 64f)), Pixel = drop, Since = tick, Why = $"{extra:0.#} out of the way" };
+                if (loot.Fits && !run.LootSkip.Contains(loot.Tile) && route.BestSide(loot.Tile.X, loot.Tile.Y, false, out int x, out int y))
+                    stops.Add(new Find(GoalKind.Loot, loot.Tile, new Point(x, y), default, null, 0f));
             }
         }
-        return best.Kind != GoalKind.None ? best : down;
+        if (run.Clearing && run.SweepOver)
+            return;
+
+        // What a stop adds to the way: there, then on to the way down, less going straight down.
+        float Extra(int x, int y)
+        {
+            float there = route.CostTo(x, y);
+            return measured ? there + run.Back.CostTo(x, y) - scan.Grid[x, y] - downCost : there;
+        }
+
+        foreach (Thing thing in scan.Things)
+        {
+            if (!Collectable(run, thing))
+                continue;
+            float extra = Extra(thing.Tile.X, thing.Tile.Y);
+            // (A crab to crack is never too far out of the way: it's wanted only when every monster has to go.)
+            if (run.Clearing || thing.Kind == ThingKind.Crab || extra <= settings.DetourTiles)
+                stops.Add(new Find(GoalKind.Thing, thing.Tile, thing.Tile, default, thing, extra));
+        }
+        if (!settings.PickUpItems)
+            return;
+        foreach (Vector2 drop in scan.Drops)
+        {
+            var tile = new Point((int)(drop.X / 64f), (int)(drop.Y / 64f));
+            int x = tile.X, y = tile.Y;
+            if (Skipped(run, drop, tick) || (!(scan.Grid.IsOpen(x, y) && route.CanReach(x, y)) && !route.BestSide(x, y, false, out x, out y)))
+                continue;
+            float extra = Extra(x, y);
+            var stop = new Find(GoalKind.Drop, tile, new Point(x, y), drop, null, extra);
+            if ((run.Clearing || extra <= settings.DetourTiles) && !stops.Exists(other => other.Is(stop)))
+                stops.Add(stop);
+        }
     }
 
     /// <summary>Whether a thing on the floor is one to collect: asked for, room for it, within reach, not given up on.</summary>
@@ -1630,102 +1753,91 @@ internal sealed class MinePilot
     }
 
     /// <summary>
-    /// Clearing a floor: what to collect next. Things lying close by first; otherwise the next stop of a
-    /// trip planned through everything that's wanted (<see cref="SweepPlan"/>), ending at the way down
-    /// if there is one yet. Nothing (the default goal) once the floor is clear.
+    /// What to get next: what lies at hand, otherwise the next stop of a trip planned through everything in
+    /// <see cref="stops"/> (<see cref="SweepPlan"/>), ending at the way down if there is one yet. Nothing (the
+    /// default goal) once there's nothing left to get.
     /// </summary>
-    private Goal NextToCollect(Run run, MineShaft mine, MiningSettings settings, int tick, bool wayDownKnown)
+    private Goal NextStop(Run run, MineShaft mine, int tick, bool wayDownKnown)
     {
-        MineScanner scan = run.Scanner;
         MineRoute route = run.Route;
-
-        // What's lying on the ground: the nearest of it.
-        float dropCost = float.PositiveInfinity;
-        Goal drop = settings.PickUpItems ? NearestDrop(run, tick, "clearing", out dropCost) : default;
-        // Close by, it's fetched now. Further off, it waits until the trip passes it or is over.
-        if (drop.Kind != GoalKind.None && dropCost <= DropReach)
-            return drop;
-
-        // What's standing on the floor.
-        sweepThings.Clear();
-        sweepTiles.Clear();
-        bool fresh = false;
-        foreach (Thing thing in scan.Things)
+        if (stops.Count == 0)
         {
-            if (!Collectable(run, thing))
+            run.Trip.Clear();
+            run.TripKnown.Clear();
+            return default;
+        }
+
+        // Right here on the ground: that needs no planning.
+        int next = -1;
+        float nearest = AtHand;
+        for (int i = 0; i < stops.Count; i++)
+        {
+            float there = route.CostTo(stops[i].Stand.X, stops[i].Stand.Y);
+            if (stops[i].Kind != GoalKind.Drop || there > nearest)
                 continue;
-            sweepThings.Add(thing);
-            sweepTiles.Add(thing.Tile);
-            fresh |= !run.SweepKnown.Contains(thing.Tile);
+            nearest = there;
+            next = i;
         }
-        if (sweepThings.Count == 0)
+        if (next < 0)
         {
-            run.SweepOrder.Clear();
-            return drop;
+            // The trip in hand stands until it's finished or something turns up that it didn't know about.
+            run.TripKnown.RemoveAll(known => !stops.Exists(stop => stop.Is(known)));
+            run.Trip.RemoveAll(planned => !stops.Exists(stop => stop.Is(planned)));
+            if (run.Trip.Count == 0 || stops.Exists(stop => !run.TripKnown.Exists(known => known.Is(stop))))
+                PlanTrip(run, wayDownKnown);
+            next = stops.FindIndex(stop => stop.Is(run.Trip[0]));
         }
 
-        // The trip in hand stands until it's finished or something turns up that it didn't know about.
-        while (!fresh && run.SweepOrder.Count > 0 && !sweepTiles.Contains(run.SweepOrder[0]))
-            run.SweepOrder.RemoveAt(0);
-        if (fresh || run.SweepOrder.Count == 0)
-            PlanSweep(run, wayDownKnown);
-        if (run.SweepOrder.Count == 0 || !scan.ThingAt.TryGetValue(run.SweepOrder[0], out Thing? next))
-            return drop;
-
-        bool crab = next.Kind == ThingKind.Crab;
+        Find to = stops[next];
+        bool crab = to.Thing?.Kind == ThingKind.Crab;
+        string what = to.Kind switch { GoalKind.Drop => "item on the ground", GoalKind.Loot => "chest or cart", _ => $"{to.Thing!.Kind} {to.Thing.Name}" };
         return new Goal
         {
-            Kind = GoalKind.Thing,
-            Tile = next.Tile,
+            Kind = to.Kind,
+            Tile = to.Tile,
+            Pixel = to.Pixel,
             Since = tick,
             // On a floor that opens when the last monster dies, the crab is the way down.
             Down = crab && mine.mustKillAllMonstersToAdvance(),
-            Why = crab ? $"{next.Name} in its shell ({next.Hits} to crack it)" : $"clearing: {next.Kind} {next.Name}, {run.SweepOrder.Count} to go on this trip, {sweepThings.Count} on the floor",
+            Why = crab ? $"{to.Thing!.Name} in its shell ({to.Thing.Hits} to crack it)"
+                : $"{(run.Clearing ? "clearing: " : "")}{what}, {route.CostTo(to.Stand.X, to.Stand.Y):0.#} away, {to.Extra:0.#} out of the way, {run.Trip.Count} on this trip, {stops.Count} on the floor",
         };
     }
 
-    private readonly List<Thing> sweepThings = new();
-    private readonly HashSet<Point> sweepTiles = new();
-    private readonly List<int> sweepOrder = new();
-
-    /// <summary>Plan the trip through the things in <see cref="sweepThings"/> (the nearest <see cref="SweepStops"/> of them).</summary>
-    private void PlanSweep(Run run, bool wayDownKnown)
+    /// <summary>Plan the trip through <see cref="stops"/> (the nearest <see cref="TripStops"/> of them).</summary>
+    private void PlanTrip(Run run, bool wayDownKnown)
     {
         long started = Log is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
         MineScanner scan = run.Scanner;
         MineRoute route = run.Route;
-        run.SweepKnown.Clear();
-        foreach (Thing thing in sweepThings)
-            run.SweepKnown.Add(thing.Tile);
+        run.TripKnown.Clear();
+        run.TripKnown.AddRange(stops);
 
-        sweepThings.Sort((a, b) => route.CostTo(a.Tile.X, a.Tile.Y).CompareTo(route.CostTo(b.Tile.X, b.Tile.Y)));
-        int count = Math.Min(sweepThings.Count, SweepStops);
+        stops.Sort((a, b) => route.CostTo(a.Stand.X, a.Stand.Y).CompareTo(route.CostTo(b.Stand.X, b.Stand.Y)));
+        int count = Math.Min(stops.Count, TripStops);
         var fromStart = new float[count];
         float[]? toEnd = wayDownKnown ? new float[count] : null;
         var between = new float[count, count];
         for (int i = 0; i < count; i++)
         {
-            Point tile = sweepThings[i].Tile;
-            fromStart[i] = route.CostTo(tile.X, tile.Y);
+            Point at = stops[i].Stand;
+            fromStart[i] = route.CostTo(at.X, at.Y);
             // (From the way down to the thing, less the work on the thing itself: that's done by then.)
             if (toEnd is not null)
-                toEnd[i] = run.Back.CostTo(tile.X, tile.Y) - scan.Grid[tile.X, tile.Y];
-            run.Hop.Build(scan.Grid, tile.X, tile.Y);
+                toEnd[i] = run.Back.CostTo(at.X, at.Y) - scan.Grid[at.X, at.Y];
+            run.Hop.Build(scan.Grid, at.X, at.Y);
             for (int j = 0; j < count; j++)
-            {
-                Point other = sweepThings[j].Tile;
-                between[i, j] = i == j ? 0f : run.Hop.CostTo(other.X, other.Y);
-            }
+                between[i, j] = i == j ? 0f : run.Hop.CostTo(stops[j].Stand.X, stops[j].Stand.Y);
         }
-        float length = SweepPlan.Order(fromStart, between, toEnd, sweepOrder);
+        float length = SweepPlan.Order(fromStart, between, toEnd, stopOrder);
 
-        run.SweepOrder.Clear();
-        foreach (int index in sweepOrder)
-            run.SweepOrder.Add(sweepThings[index].Tile);
+        run.Trip.Clear();
+        foreach (int index in stopOrder)
+            run.Trip.Add(stops[index]);
         if (Log is not null)
         {
             double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            Log($"clearing: planned a trip through {count} of {sweepThings.Count} things, {length:0} tiles of walking and work{(wayDownKnown ? ", ending at the way down" : "")} ({ms:0.0} ms)");
+            Log($"planned a trip through {count} of {stops.Count} things, {length:0} tiles of walking and work{(wayDownKnown ? ", ending at the way down" : "")} ({ms:0.0} ms)");
         }
     }
 
@@ -1764,8 +1876,7 @@ internal sealed class MinePilot
         cost = float.PositiveInfinity;
         Goal down = default;
 
-        bool canFall = settings.JumpDownHoles && player.health - WorstFall > player.maxHealth * settings.LeaveHealthPercent / 100;
-        if (canFall)
+        if (CanFall(player, settings))
         {
             foreach (Point hole in scan.Holes)
             {
@@ -1821,6 +1932,9 @@ internal sealed class MinePilot
         string why = !know || goal < 0 ? "nearest rock" : next == goal ? "ladder rock" : $"rock on the way to the ladder rock at {target.Tile}, {rockOptions[goal].RocksFirst} to go first";
         return new Goal { Kind = GoalKind.Thing, Tile = rockThings[next].Tile, Since = tick, Down = true, Why = why };
     }
+
+    private static bool CanFall(Farmer player, MiningSettings settings) =>
+        settings.JumpDownHoles && player.health - WorstFall > player.maxHealth * settings.LeaveHealthPercent / 100;
 
     /// <summary>Whether the walk to a tile is over open ground all the way.</summary>
     private static bool IsOpenWalk(Run run, int x, int y) =>

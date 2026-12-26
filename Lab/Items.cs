@@ -54,6 +54,9 @@ internal sealed partial class LabEntry
     private int itemStopTick, itemSettleUntil, itemMoneyBefore, itemAnswerAt, itemClickStep, itemClickNext;
     private string? itemNote;
     private float itemWalked;
+
+    /// <summary>The places it went through, in order.</summary>
+    private readonly List<string> itemPlaces = new();
     private Vector2 itemLast;
     private GameLocation? itemLastPlace;
     private string itemOffered = "";
@@ -122,6 +125,12 @@ internal sealed partial class LabEntry
         Game1.year = year;
         Game1.stats.DaysPlayed = (uint)((year - 1) * 112 + (int)Game1.season * 28 + day);
         Game1.netWorldState.Value.UpdateFromGame1();
+        // (The rocks on the mountain, as the game would have them on that day: they never come back by themselves.)
+        if (Game1.getLocationFromName("Mountain") is Mountain mountain)
+        {
+            ((Netcode.NetBool)AccessTools.Field(typeof(Mountain), "landslide").GetValue(mountain)!).Value = Game1.stats.DaysPlayed < 5;
+            ((Netcode.NetBool)AccessTools.Field(typeof(Mountain), "railroadAreaBlocked").GetValue(mountain)!).Value = Game1.stats.DaysPlayed < 31;
+        }
     }
 
     private static (string Id, int Count, int Quality) Stack(string text)
@@ -371,6 +380,46 @@ internal sealed partial class LabEntry
                 itemUndo.Add(() => player.mailReceived.Remove(words[1]));
                 break;
 
+            // sheds 14     (a farm that's been built on: so many sheds, in rows, each with a door to go in and out by)
+            case "sheds":
+            {
+                Farm farm = Game1.getFarm();
+                int left = int.Parse(words[1]);
+                for (int y = 20; y < 60 && left > 0; y += 6)
+                {
+                    for (int x = 12; x < 56 && left > 0; x += 9)
+                    {
+                        var shed = StardewValley.Buildings.Building.CreateInstanceFromId("Shed", new Vector2(x, y));
+                        var room = new Rectangle(x - 1, y - 1, shed.tilesWide.Value + 2, shed.tilesHigh.Value + 3);
+                        if (Enumerable.Range(room.X, room.Width).Any(i => Enumerable.Range(room.Y, room.Height).Any(j => farm.isWaterTile(i, j) || farm.buildings.Any(other => other.occupiesTile(new Vector2(i, j))))))
+                            continue;
+                        for (int i = room.X; i < room.Right; i++)
+                        {
+                            for (int j = room.Y; j < room.Bottom; j++)
+                            {
+                                farm.objects.Remove(new Vector2(i, j));
+                                farm.terrainFeatures.Remove(new Vector2(i, j));
+                            }
+                        }
+                        farm.resourceClumps.RemoveWhere(clump => clump.getBoundingBox().Intersects(new Rectangle(room.X * 64, room.Y * 64, room.Width * 64, room.Height * 64)));
+                        shed.daysOfConstructionLeft.Value = 0;
+                        farm.buildings.Add(shed);
+                        shed.load();
+                        itemUndo.Add(() => farm.buildings.Remove(shed));
+                        left--;
+                    }
+                }
+                itemNotes.Add($"sheds: {int.Parse(words[1]) - left}");
+                break;
+            }
+
+            // (The night before a loaded save's day has brought what it brought.)
+            case "dry":
+                Game1.isRaining = false;
+                foreach (GameLocation place in Game1.locations)
+                    place.GetWeather().IsRaining = false;
+                break;
+
             case "rain":
                 Game1.isRaining = true;
                 foreach (GameLocation place in Game1.locations)
@@ -598,6 +647,7 @@ internal sealed partial class LabEntry
         itemSettleUntil = itemStopTick = itemAnswerAt = 0;
         itemNote = null;
         itemWalked = 0f;
+        itemPlaces.Clear();
         itemLast = player.Position;
         itemLastPlace = Game1.currentLocation;
         walkKeyUp = 0;
@@ -761,16 +811,23 @@ internal sealed partial class LabEntry
         return first;
     }
 
+    /// <summary>Call it with as many of the arguments as it takes: older builds of the mod, run here to compare, take fewer.</summary>
+    private static object Fitting(MethodBase method, object? one, object? two = null, object? three = null, object? finder = null)
+    {
+        object?[] given = new[] { one, two, three }.Take(method.GetParameters().Length).ToArray();
+        return (method is ConstructorInfo made ? made.Invoke(given) : method.Invoke(finder, given))!;
+    }
+
     /// <summary>Write down every source the mod finds for it, best first.</summary>
     private void NoteSources()
     {
         Type finderType = AccessTools.TypeByName("Junimotone.Items.Finder");
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
-        object finder = Activator.CreateInstance(finderType, Game1.player, true, null)!;
+        object finder = Fitting(finderType.GetConstructors()[0], Game1.player, true, null);
         double made = (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         var lines = new List<string>();
         itemOffered = "";
-        foreach (object source in (IEnumerable)AccessTools.Method(finderType, "For")!.Invoke(finder, new[] { itemWant, true })!)
+        foreach (object source in (IEnumerable)Fitting(AccessTools.Method(finderType, "For")!, itemWant, true, finder: finder))
         {
             string label = (string)AccessTools.Field(source.GetType(), "Label")!.GetValue(source)!, problem = (string)AccessTools.Field(source.GetType(), "Problem")!.GetValue(source)!;
             lines.Add(problem.Length > 0 ? $"{label} [{problem}]" : label);
@@ -824,6 +881,8 @@ internal sealed partial class LabEntry
             Game1.gameTimeInterval = 0;
             Game1.timeOfDay = scenario.StartTime;
         }
+        if (Game1.currentLocation is { } passing && (itemPlaces.Count == 0 || itemPlaces[^1] != passing.NameOrUniqueName))
+            itemPlaces.Add(passing.NameOrUniqueName);
         if (ReferenceEquals(Game1.currentLocation, itemLastPlace))
             itemWalked += Vector2.Distance(player.Position, itemLast) / 64f;
         itemLast = player.Position;
@@ -880,6 +939,14 @@ internal sealed partial class LabEntry
                         break;
                 }
             }
+        }
+
+        if (scenario.RouteOnly && itemStarted && WalkActive && AccessTools.Property(WalkPilotType, "LastWay")!.GetValue(WalkPilotNow) is { } way)
+        {
+            AccessTools.Method(ErrandType, "Stop")!.Invoke(ErrandNow, new object[] { "Errand stopped", true });
+            itemStopTick = Game1.ticks - scenarioStart;
+            FinishItem($"sets off: {way}");
+            return;
         }
 
         int tick = Game1.ticks - scenarioStart;
@@ -1189,6 +1256,7 @@ internal sealed partial class LabEntry
             ["open"] = Game1.activeClickableMenu?.GetType().Name ?? "",
             ["hud"] = Game1.hudMessages.Count > 0 ? Game1.hudMessages[^1].message : "",
             ["walked"] = Math.Round(itemWalked, 1),
+            ["places"] = itemPlaces.ToList(),
             ["health"] = player.health,
             ["time"] = Game1.timeOfDay,
             ["quests"] = player.questLog.Count,

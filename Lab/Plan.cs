@@ -78,6 +78,15 @@ internal sealed class Scenario
 
     public int Seed { get; set; } = 1;
 
+    /// <summary>Sleep, quit to the title and load the save again first, so that the case starts with nowhere been to yet.</summary>
+    public bool Loaded { get; set; }
+
+    /// <summary>Items: only see whether it finds a way there, and stop as soon as it sets off. (The save needn't be loaded again for the next of these from the same place.)</summary>
+    public bool RouteOnly { get; set; }
+
+    /// <summary>With <see cref="Loaded"/>: mail the farmer has had (what's been repaired goes by that).</summary>
+    public List<string> Mail { get; set; } = new();
+
     /// <summary>Mine floor to fight on (0 = the test meadow). For a descent: the floor it starts on (121 and up is the Skull Cavern).</summary>
     public int MineLevel { get; set; }
 
@@ -169,7 +178,7 @@ internal sealed class Scenario
     /// <summary>Farming: where the farmer starts, if it isn't by the plot: "bed", or one of the places in <see cref="Elsewhere"/> by its name or building type.</summary>
     public string StartIn { get; set; } = "";
 
-    /// <summary>Farming: animals, each as "White Cow@x,y:ready" from the plot's top-left tile ("ready" = has milk or wool, "petted", "baby"; "Cat" and "Dog" too).</summary>
+    /// <summary>Farming: animals, each as "White Cow@x,y:ready" from the plot's top-left tile ("ready" = has milk or wool, "petted", "baby", "here" = on the very tile the farmer starts on; "Cat" and "Dog" too).</summary>
     public List<string> Animals { get; set; } = new();
 
     /// <summary>Farming: how much hay is in the silo (-1 = leave it).</summary>
@@ -271,13 +280,13 @@ internal sealed class Scenario
     /// <summary>Walk: start it by pressing the People key and clicking the Go button with the real pointer, not by calling the mod.</summary>
     public bool ClickGo { get; set; }
 
-    /// <summary>Home: the season and day it is ("winter 16": the Night Market is on). Empty leaves the date be.</summary>
+    /// <summary>Home and walks: the season and day it is ("winter 16": the Night Market is on). Empty leaves the date be.</summary>
     public string Date { get; set; } = "";
 
     /// <summary>Home: how long before it's time to go the clock is set to, in ticks (when <see cref="StartTime"/> is 0).</summary>
     public int Ahead { get; set; } = 240;
 
-    /// <summary>Home: whether the minecarts run (and the landslide and the quarry's bridge are mended).</summary>
+    /// <summary>Home and walks: whether the minecarts run (and the landslide and the quarry's bridge are mended).</summary>
     public bool Rails { get; set; }
 
     /// <summary>Home: the landslide by the mines hasn't been cleared yet.</summary>
@@ -378,6 +387,9 @@ internal sealed class Scenario
     /// </summary>
     public bool Spread { get; set; }
 
+    /// <summary>Descent: the same floors for the same seed in every run, to compare two builds on. (Otherwise they go by the save as well.)</summary>
+    public bool SameFloors { get; set; }
+
     /// <summary>Descent: put the mines' rewards back first: every chest shut, every coal cart full, no Skull Key, no stardrop had from floor 100.</summary>
     public bool Rewards { get; set; }
 
@@ -389,6 +401,18 @@ internal sealed class Scenario
 
     /// <summary>Descent: rocks to stand near the player, as "id*count" separated by commas, e.g. "764*3" for three gold nodes. (The floor's own nodes and gems are taken away then.)</summary>
     public string Rocks { get; set; } = "";
+
+    /// <summary>
+    /// Descent: tell it to leave at once, from this many tiles of walking away from the ladder up (or as far as the floor goes).
+    /// The floor's own ladders down are taken away.
+    /// </summary>
+    public int LeaveFrom { get; set; }
+
+    /// <summary>Descent: put a ladder down this many tiles of walking from the farmer, as far from the ladder up as can be.</summary>
+    public int LadderAway { get; set; }
+
+    /// <summary>Descent: clear the floor of monsters.</summary>
+    public bool NoMonsters { get; set; }
 
     /// <summary>Descent: the time on the clock at the start.</summary>
     public int StartTime { get; set; } = 600;

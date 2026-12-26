@@ -172,7 +172,7 @@ def ways():
     case('Ways', "the minecart from the mines", ok + [('by minecart to the bus stop', passes('Mine', 'BusStop')), ('not round by the mountain', avoids('Mountain'))], From='Mine:18,6', Rails=True)
     case('Ways', "the same with the minecarts not running", ok + [('on foot', passes('Mine', 'Mountain'))], From='Mine:18,6')
     case('Ways', "the minecart from the quarry", ok + [('straight to the bus stop', passes('Mountain', 'BusStop')), ('by the cart, not the mines or the town', lambda r: avoids('Town')(r) or avoids('Backwoods')(r))], From='Mountain:120,20', Rails=True)
-    case('Ways', "the minecart in town, from the far east of it", ok, From='Town:106,82', Rails=True)
+    case('Ways', "the minecart in town, from the far east of it", ok + [('straight to the bus stop', lambda r: None if r['trail'][:2] == ['Town', 'BusStop'] else r['trail'])], From='Town:106,82', Rails=True)
     case('Ways', "with a landslide still across the road to the mines", ok, From='any:Mountain', Seed=3, Landslide=True)
     case('Ways', "the Night Market", ok, From='any:BeachNightMarket', Seed=5, Date='winter 16')
     case('Ways', "the Desert Festival", ok + [('by the bus', passes('DesertFestival', 'BusStop'))], From='any:DesertFestival', Seed=6, Date='spring 16')
@@ -181,7 +181,8 @@ def ways():
         case('Ways', f"the volcano, floor {level}", [('home beside the bed, in time', home()), ('no errors', no_errors), ('down through the floors below', passes(f'VolcanoDungeon{level}', 'IslandNorth', 'BoatTunnel'))], From=f'volcano:{level}', Seed=seed, Give='(W)4,(T)Pickaxe,(O)196*10')
     case('Ways', "the crater, with the parrots' bridge: straight to the bottom", ok + [('not down through the floors', passes('Caldera', 'VolcanoDungeon0', 'IslandNorth')), ('not one of them', avoids('VolcanoDungeon9'))], From='any:Caldera', Seed=2, Rails=True)
     case('Ways', "out of the witch's hut by the swamp, a little quicker than the circle on its floor", ok + [('by the swamp and its cave', passes('WitchHut', 'WitchSwamp', 'WitchWarpCave', 'Railroad', 'Backwoods'))], From='any:WitchHut', Seed=3)
-    case('Ways', "the same with that way blocked: the circle", [('home beside the bed, in time', home()), ('no errors', no_errors),('to the wizard\'s cellar', passes('WitchHut', 'WizardHouseBasement', 'WizardHouse', 'Forest')), ('not by the swamp', avoids('WitchSwamp'))], From='any:WitchHut', Seed=3, Act='block@+20')
+    # (Blocked only after setting off, and on some farms the short way from there is walled off too: see 'late' below.)
+    case('Ways', "the same with that way blocked: the circle", [('home beside the bed, in time, with most of the half hour left', home(20)), ('no errors', no_errors),('to the wizard\'s cellar', passes('WitchHut', 'WizardHouseBasement', 'WizardHouse', 'Forest')), ('not by the swamp', avoids('WitchSwamp'))], From='any:WitchHut', Seed=3, Act='block@+20')
     case('Ways', "the witch's side of the railroad, before anyone has walked in there since loading", ok + [('by the cave', passes('WitchWarpCave', 'Railroad', 'Mountain'))], From='WitchWarpCave:4,7', JustLoaded=True)
     case('Ways', "the volcano, in by its shortcut halfway up", [('home beside the bed, in time', home()), ('no errors', no_errors), ('out by the shortcut', lambda r: None if r['trail'][:2] == ['VolcanoDungeon5', 'IslandNorth'] else f"{r['trail']}")], From='volcano:5 shortcut', Seed=6, Give='(W)4,(O)196*10')
 

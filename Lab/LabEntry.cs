@@ -23,7 +23,7 @@ namespace JunimotoneLab;
 /// </summary>
 internal sealed partial class LabEntry : Mod
 {
-    private enum Phase { Off, Title, Joining, Loading, Between, Travelling, Running, Finished }
+    private enum Phase { Off, Title, Joining, Loading, Reloading, Between, Travelling, Running, Finished }
 
     /// <summary>This game joined someone else's farm: it's a farmhand, and the world belongs to the host.</summary>
     internal static bool Joined;
@@ -99,6 +99,7 @@ internal sealed partial class LabEntry : Mod
         phase = Phase.Title;
         helper.Events.GameLoop.UpdateTicking += OnUpdateTicking;
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
+        helper.Events.GameLoop.Saved += (_, _) => saved = true;
         Monitor.Log($"Lab: {plan.Scenarios.Count} scenarios, speed x{speed}.", LogLevel.Info);
     }
 
@@ -223,7 +224,18 @@ internal sealed partial class LabEntry : Mod
                 drawEvery = scenario.Drawn ? 1 : Math.Max(1, plan.DrawEvery);
                 speed = scenario.Drawn ? 1 : Math.Clamp(plan.Speed, 1, 30);
                 Game1.options.desiredUIScale = scenario.UiScale > 0f ? scenario.UiScale : 1f;
-                Travel();
+                string fresh = $"{scenario.From} {string.Join(' ', scenario.Mail)}";
+                bool still = scenario.RouteOnly && loadedFor == fresh;
+                loadedFor = scenario.Loaded && scenario.RouteOnly ? fresh : "";
+                if (scenario.Loaded && !Joined && !still)
+                    BeginLoading();
+                else
+                    Travel();
+                break;
+
+            case Phase.Reloading:
+                if (StepLoading())
+                    Travel();
                 break;
 
             case Phase.Travelling:

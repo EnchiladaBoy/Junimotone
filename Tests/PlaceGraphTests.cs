@@ -174,11 +174,11 @@ public class PlaceGraphTests
         graph.Add(new Way("Farm", "Backwoods", WayKind.Step, 40, -1, 14, 39));
 
         Assert.Equal("Backwoods > Mountain", Places(graph.Route("BusStop", 12, 12, "Mountain")));
-        List<Way>? round = graph.Route("BusStop", 12, 12, "Mountain", cut: (first, second) => first == tunnel && second == up);
+        List<Way>? round = graph.Route("BusStop", 12, 12, "Mountain", walked: (first, second) => first == tunnel && second == up ? float.PositiveInfinity : null);
         Assert.Equal("Farm > Backwoods > Mountain", Places(round));
 
         // Cut off every way through, and there's none.
-        Assert.Null(graph.Route("BusStop", 12, 12, "Mountain", cut: (_, second) => second == up));
+        Assert.Null(graph.Route("BusStop", 12, 12, "Mountain", walked: (_, second) => second == up ? float.PositiveInfinity : null));
     }
 
     [Fact]
@@ -194,8 +194,85 @@ public class PlaceGraphTests
         graph.Add(new Way("BusStop", "Farm", WayKind.Step, -1, 23, 79, 17));
 
         Assert.Equal("Farm", Places(graph.Route("Backwoods", 40, 14, "Farm", toX: 60, toY: 17)));
-        Assert.Equal("Mountain > Town > BusStop > Farm", Places(graph.Route("Backwoods", 40, 14, "Farm", toX: 60, toY: 17, wrongSide: way => way == north)));
-        Assert.Null(graph.Route("Backwoods", 40, 14, "Farm", wrongSide: _ => true));
+        Assert.Equal("Mountain > Town > BusStop > Farm", Places(graph.Route("Backwoods", 40, 14, "Farm", toX: 60, toY: 17, walked: (last, next) => last == north && next is null ? float.PositiveInfinity : null)));
+        Assert.Null(graph.Route("Backwoods", 40, 14, "Farm", walked: (_, next) => next is null ? float.PositiveInfinity : null));
+    }
+
+    [Fact]
+    public void TheMinecartIsTakenWhereItIsQuicker()
+    {
+        PlaceGraph graph = Valley();
+        var cart = new Way("BusStop", "Town", WayKind.Cart, 14, 4, 105, 81);
+        graph.Add(cart);
+
+        // To the far east of town the cart is the short way; to the near side it isn't.
+        Assert.Contains(cart, graph.Route("Farm", 60, 17, "Town", toX: 100, toY: 80)!);
+        Assert.DoesNotContain(cart, graph.Route("Farm", 60, 17, "Town", toX: 5, toY: 54)!);
+        // Not running, it's on foot.
+        Assert.Equal("BusStop > Town", Places(graph.Route("Farm", 60, 17, "Town", shut: way => way.Kind == WayKind.Cart, toX: 100, toY: 80)));
+    }
+
+    [Fact]
+    public void ARideCostsMoreThanADoor()
+    {
+        // The same walk either way: on foot, then.
+        var graph = new PlaceGraph();
+        graph.Add(new Way("a", "b", WayKind.Cart, 5, 0, 5, 5));
+        var step = new Way("a", "b", WayKind.Step, 5, 0, 5, 5);
+        graph.Add(step);
+        Assert.Equal(step, Assert.Single(graph.Route("a", 0, 0, "b")!));
+        Assert.Equal(5 + PlaceGraph.CartCost, PlaceGraph.Length(new[] { new Way("a", "b", WayKind.Cart, 5, 0, 5, 5) }, 0, 0));
+    }
+
+    [Fact]
+    public void AWalkThatIsLongerThanItLooksGivesWayToAnother()
+    {
+        // Straight through town looks shortest, but measured on the ground it's a long way round a river.
+        PlaceGraph graph = Valley();
+        Assert.Equal("Town > Mountain", Places(graph.Route("BusStop", 30, 23, "Mountain")));
+        List<Way>? round = graph.Route("BusStop", 30, 23, "Mountain", walked: (last, next) => last?.To == "Town" && next?.To == "Mountain" ? 500f : null);
+        Assert.Equal("Farm > Backwoods > Mountain", Places(round));
+    }
+
+    [Fact]
+    public void AskedAgainUntilNothingIsLeftToMeasureItFindsTheShortest()
+    {
+        // The way the walker uses it: take a route, measure its legs, ask again. The walks are all longer than they look, each by its own amount.
+        PlaceGraph graph = Valley();
+        graph.Add(new Way("BusStop", "Town", WayKind.Cart, 14, 4, 105, 81));
+        float Real(Way? last, Way? next)
+        {
+            (int x, int y) = last is Way a ? (a.ArriveX, a.ArriveY) : (60, 17);
+            (int toX, int toY) = next is Way b ? (b.X, b.Y) : (43, 57);
+            float straight = System.Math.Max(System.Math.Abs(x - toX), System.Math.Abs(y - toY));
+            return straight * (1f + (x * 7 + toY * 13 & 15) / 8f);
+        }
+        float Whole(List<Way> route)
+        {
+            float length = 0;
+            Way? last = null;
+            foreach (Way way in route)
+            {
+                length += Real(last, way) + (way.Kind == WayKind.Cart ? PlaceGraph.CartCost : PlaceGraph.ChangeCost);
+                last = way;
+            }
+            return length + Real(last, null);
+        }
+
+        var measured = new Dictionary<(Way?, Way?), float>();
+        List<Way>? found = null;
+        for (int tries = 0; tries < 100; tries++)
+        {
+            found = graph.Route("Farm", 60, 17, "SeedShop", toX: 43, toY: 57, walked: (last, next) => measured.TryGetValue((last, next), out float length) ? length : null);
+            var legs = found!.Select((way, i) => ((Way?)(i == 0 ? null : found![i - 1]), (Way?)way)).Append((found![^1], null)).ToList();
+            if (legs.All(measured.ContainsKey))
+                break;
+            foreach ((Way? last, Way? next) in legs)
+                measured[(last, next)] = Real(last, next);
+        }
+        List<Way> best = graph.Route("Farm", 60, 17, "SeedShop", toX: 43, toY: 57, walked: (last, next) => Real(last, next))!;
+        Assert.Equal(Whole(best), Whole(found!), 3);
+        Assert.True(measured.Count < 40, $"{measured.Count} legs measured");
     }
 
     [Fact]

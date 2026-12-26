@@ -230,6 +230,8 @@ internal sealed class HostEntry : Mod
             }
             if (plan.Farm.Length > 0)
                 PrepareFarm(plan.Farm.Equals("box", StringComparison.OrdinalIgnoreCase));
+                if (plan.Farm.Equals("carts", StringComparison.OrdinalIgnoreCase))
+                    Game1.player.mailReceived.Add("ccBoilerRoom");   // (the minecarts run)
             if (plan.ClockFile.Length > 0)
                 OpenRoads();
             foreach (string house in plan.Houses)

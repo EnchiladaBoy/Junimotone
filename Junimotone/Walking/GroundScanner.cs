@@ -5,6 +5,7 @@ using Junimotone.Core;
 using Junimotone.Mining;
 using StardewValley;
 using StardewValley.Extensions;
+using StardewValley.Locations;
 using StardewValley.Objects;
 using StardewValley.TerrainFeatures;
 using xTile.Layers;
@@ -19,6 +20,7 @@ namespace Junimotone.Walking;
 /// </summary>
 internal sealed class GroundScanner
 {
+    /// <summary>The place as it was at the last <see cref="Read"/>. (Reading ahead leaves it alone: others may be measuring on it.)</summary>
     public readonly MineGrid Grid = new();
 
     /// <summary>Tiles with something standing or growing on them, walkable or not.</summary>
@@ -46,6 +48,8 @@ internal sealed class GroundScanner
     private bool[] shutHere = Array.Empty<bool>();   // (see Prepare)
     private bool shutKnown;
     private int nextRow;
+    private readonly MineGrid standing = new();   // what stands in the place, for Prepare
+    private readonly HashSet<Point> unused = new();
     private readonly Dictionary<Point, int> avoid = new();
     private readonly List<Point> expired = new();
 
@@ -61,12 +65,25 @@ internal sealed class GroundScanner
     /// <summary>Whether it's this place that it has been asking about.</summary>
     public bool Knows(GameLocation location) => ReferenceEquals(place, location);
 
-    /// <summary>Take over what another one has already asked the game about a place's walls: that's what reading a place takes its time over.</summary>
+    /// <summary>
+    /// Take over what another one has already asked the game about a place's walls: that's what reading a place takes its time
+    /// over. (Two that are at work at the same time share it this way, and not one scanner: each reads the place when it
+    /// needs it, and has things of its own to open or keep off in the <see cref="Grid"/>.)
+    /// </summary>
     public void Learn(GroundScanner other, GameLocation location)
     {
         int size = other.width * other.height;
         if (ReferenceEquals(other, this) || !ReferenceEquals(other.place, location) || other.OverTouchTiles != OverTouchTiles || size == 0)
             return;
+        if (Knows(location) && width == other.width && height == other.height)
+        {
+            for (int i = 0; i < size; i++)
+            {
+                if (ground[i] == 0)
+                    ground[i] = other.ground[i];
+            }
+            return;
+        }
         Reset();
         place = location;
         width = other.width;
@@ -98,7 +115,7 @@ internal sealed class GroundScanner
     {
         if (nextRow == 0 || !ReferenceEquals(location, place))
         {
-            ReadThings(location, player);
+            ReadThings(location, player, standing, unused, unused);
             nextRow = 0;
             shutKnown = false;
         }
@@ -112,7 +129,7 @@ internal sealed class GroundScanner
                 return false;
             for (int x = 0; x < width; x++)
             {
-                if (Grid[x, nextRow] == 0f && Bare(location, player, buildings, x, nextRow) && ownTest)
+                if (standing[x, nextRow] == 0f && Bare(location, player, buildings, x, nextRow) && ownTest)
                     shutHere[nextRow * width + x] = ShutByThePlace(location, player, x, nextRow);
             }
         }
@@ -124,7 +141,7 @@ internal sealed class GroundScanner
     /// <summary>Read the place as it is now. (The tiles to keep off for now are a separate step: <see cref="KeepOff"/>.)</summary>
     public void Read(GameLocation location, Farmer player)
     {
-        ReadThings(location, player);
+        ReadThings(location, player, Grid, Taken, Gates);
 
         // Walls, water, buildings and furniture: the game's own collision test, once per tile.
         Layer buildings = location.map.RequireLayer("Buildings");
@@ -160,7 +177,7 @@ internal sealed class GroundScanner
     }
 
     /// <summary>What stands and grows in the place.</summary>
-    private void ReadThings(GameLocation location, Farmer player)
+    private void ReadThings(GameLocation location, Farmer player, MineGrid grid, HashSet<Point> taken, HashSet<Point> gates)
     {
         Layer back = location.map.RequireLayer("Back");
         if (!ReferenceEquals(location, place) || back.LayerWidth != width || back.LayerHeight != height)
@@ -174,33 +191,39 @@ internal sealed class GroundScanner
             Array.Clear(ground, 0, width * height);
         }
 
-        Grid.Reset(width, height);
-        Taken.Clear();
-        Gates.Clear();
+        grid.Reset(width, height);
+        taken.Clear();
+        gates.Clear();
+
+        void Close(int x, int y)
+        {
+            grid[x, y] = MineGrid.Closed;
+            taken.Add(new Point(x, y));
+        }
 
         // What stands on the tiles.
         foreach (KeyValuePair<Vector2, StardewValley.Object> pair in location.objects.Pairs)
         {
             var tile = new Point((int)pair.Key.X, (int)pair.Key.Y);
-            if (!Grid.Inside(tile.X, tile.Y))
+            if (!grid.Inside(tile.X, tile.Y))
                 continue;
-            Taken.Add(tile);
+            taken.Add(tile);
             if (GateKeeper.IsShut(pair.Value))
             {
-                Gates.Add(tile);
-                Grid[tile.X, tile.Y] = GateKeeper.Work;
+                gates.Add(tile);
+                grid[tile.X, tile.Y] = GateKeeper.Work;
             }
             else if (!pair.Value.isPassable())
-                Grid[tile.X, tile.Y] = MineGrid.Closed;
+                grid[tile.X, tile.Y] = MineGrid.Closed;
         }
         foreach (KeyValuePair<Vector2, TerrainFeature> pair in location.terrainFeatures.Pairs)
         {
             var tile = new Point((int)pair.Key.X, (int)pair.Key.Y);
-            if (!Grid.Inside(tile.X, tile.Y))
+            if (!grid.Inside(tile.X, tile.Y))
                 continue;
-            Taken.Add(tile);
+            taken.Add(tile);
             if (!pair.Value.isPassable(player))
-                Grid[tile.X, tile.Y] = MineGrid.Closed;
+                grid[tile.X, tile.Y] = MineGrid.Closed;
         }
 
         // Stumps, logs and boulders: several tiles each.
@@ -237,8 +260,8 @@ internal sealed class GroundScanner
             int left = (int)bed.TileLocation.X, row = (int)bed.TileLocation.Y + 1;
             for (int x = left; x < left + bed.getTilesWide(); x++)
             {
-                if (Grid.Inside(x, row) && location.doesTileHaveProperty(x, row, "TouchAction", "Back") == "Sleep")
-                    Grid[x, row] = MineGrid.Closed;
+                if (grid.Inside(x, row) && location.doesTileHaveProperty(x, row, "TouchAction", "Back") == "Sleep")
+                    grid[x, row] = MineGrid.Closed;
             }
         }
     }
@@ -263,9 +286,21 @@ internal sealed class GroundScanner
         return own;
     }
 
+    /// <summary>In the mountains, the landslide before the mines and the rocks before the railroad, and the day they're gone from.</summary>
+    private static readonly (Rectangle Tiles, int Days)[] Rocks = { (new Rectangle(50, 4, 3, 5), 5), (new Rectangle(8, 0, 4, 5), 31) };
+
     /// <summary>Whether it's the place itself that shuts a tile: its own test says no where the usual one (villagers and animals included) says yes.</summary>
     private static bool ShutByThePlace(GameLocation location, Farmer player, int x, int y)
     {
+        // The game has the mountain's rocks lying there each time a save is loaded, whatever the year, and only looks at
+        // how many days it has been once somebody walks in or sleeps. So from anywhere else, rocks whose days are over don't
+        // count. (By the calendar too: a farmhand who joined late has played fewer days than the farm.)
+        if (location is Mountain && !ReferenceEquals(location, Game1.currentLocation))
+        {
+            long played = Math.Max(Game1.stats.DaysPlayed, Game1.Date.TotalDays + 1);
+            if (!Array.Exists(Rocks, rocks => rocks.Tiles.Contains(x, y) && played < rocks.Days))
+                return false;
+        }
         // (The farmer's own test rustles the grass it's asked about.)
         if (location.terrainFeatures.ContainsKey(new Vector2(x, y)))
             return false;
@@ -314,13 +349,7 @@ internal sealed class GroundScanner
     /// <summary>Ask the game again about a tile's walls the next time the place is read (a door on it has opened).</summary>
     public void Forget(int x, int y)
     {
-        if (Grid.Inside(x, y) && y * width + x < ground.Length)
+        if (x >= 0 && y >= 0 && x < width && y < height)
             ground[y * width + x] = 0;
-    }
-
-    private void Close(int x, int y)
-    {
-        Grid[x, y] = MineGrid.Closed;
-        Taken.Add(new Point(x, y));
     }
 }

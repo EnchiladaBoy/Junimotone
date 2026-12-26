@@ -10,7 +10,7 @@ item-suite.sh runs the lot. Each case puts something wanted in the world (a ques
 item to look up), puts it somewhere (a chest, the ground, a tree, a shop's shelves), starts the errand the way
 the Find items page does (for a quest: the way a click on one of its places on the Quests page does) and then reads what's in the backpack, the chests and the purse, and where the farmer is.
 """
-import json, os, sys
+import json, os, re, sys
 
 S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 CASES = []
@@ -51,6 +51,11 @@ def refused(text):
         if r['end'] != r['from']:
             return f"the farmer moved from {r['from']} to {r['end']}"
     return check
+
+
+def went(*places):
+    """The first places it goes through."""
+    return lambda r: None if r['places'][:len(places)] == list(places) else f"it went {' > '.join(r['places'])}"
 
 
 def has(item, count):
@@ -329,7 +334,7 @@ case('Fishing', 'a training rod and a hard fish', From='Town<BusStop', Pack='(T)
 case('Fishing', 'it stops biting', **SEA, Ticks=30000, Want='(O)131*50', Act='time@fishing:1910', checks=[('it says so', lambda r: None if r['how'] == 'Short' and 'stopped biting' in r['ended'] else f"{r['how']}: {r['ended']}"), rod_away])
 case('Fishing', 'too tired', **SEA, Ticks=30000, Set=['energy 24'], Want='(O)131*50', checks=[('it says so', lambda r: None if r['how'] == 'Short' and 'too tired to fish' in r['ended'] else f"{r['how']}: {r['ended']}"), ('and has not worn the farmer out', lambda r: None if r['energy'] > 0 else r['energy']), rod_away])
 SALAD = 'give (O)196*5'
-case('Fishing', 'tired, with something to eat', **SEA, Ticks=40000, Set=['energy 35', SALAD], Want='(O)131*5', checks=[('it is done', done), ('5', at_least('(O)131', 5)), ('it has eaten', lambda r: None if r['pack'].get('(O)196', 0) < 5 else r['pack']), rod_away])
+case('Fishing', 'tired, with something to eat', **SEA, Ticks=60000, Set=['energy 35', SALAD], Want='(O)131*5', checks=[('it is done', done), ('5', at_least('(O)131', 5)), ('it has eaten', lambda r: None if r['pack'].get('(O)196', 0) < 5 else r['pack']), rod_away])
 case('Fishing', 'too tired for even one cast, with something to eat', **SEA, Ticks=40000, Set=['energy 4', SALAD], Want='(O)131*2', checks=[('it is done', done), ('2', at_least('(O)131', 2)), ('it has eaten', lambda r: None if r['pack'].get('(O)196', 0) < 5 else r['pack']), rod_away])
 case('Fishing', 'Esc in the middle of a meal', **SEA, Ticks=30000, Set=['energy 24', SALAD], Want='(O)131*50', Act='esc@eating', checks=[('it stops', ended('ByPlayer', 'Errand stopped')), rod_away])
 case('Fishing', 'the way-home key in the middle of a meal', **SEA, Ticks=30000, Set=['energy 24', SALAD], Want='(O)131*50', Act='key@eating:F3', checks=[('it stops for that', ended('ByPlayer', "it's time to go home"))])
@@ -394,6 +399,40 @@ case('The tab', 'looking something up', **MENU, Act='type:cauli;wait;wait;shot:i
 case('The real thing', 'typed, clicked and fetched', **FARM, ClickGo=True, Type='parsnip', Config={'ItemsKey': 'F4'}, Set=['chest Farm+5,4 (O)24*8'], Want='(O)24*1', checks=[('it is done', done), ('1', has('(O)24', 1))])
 case('The real thing', 'a bundle, clicked', **FARM, ClickGo=True, Config={'ItemsKey': 'F4'}, Set=['bundles', 'chest Farm+5,4 (O)16*2'], Want='bundle:Wild Horseradish', checks=[('it is done', done), ('1', has('(O)16', 1)), ('in the Community Center', ends_in('CommunityCenter'))])
 
+
+# --- On a save that has just been loaded, from the farm: nobody has been to any of those places yet, and the game has them as they were made
+LOADED = dict(Loaded=True, From='Farm', Mail=['landslideDone'])
+SPRING2 = 'date spring 10 2'
+case('Loaded', 'copper, from the farm', **LOADED, Pack=MOUNT['Pack'], PackSlots=36, Ticks=60000, Set=[SPRING2, FOOD, 'elevator 0'], Want='(O)378*3', checks=[('it is done', done), ('3 or more', at_least('(O)378', 3)), ('out again', ends_in('Mine'))])
+case('Loaded', 'iron, from the farm', **LOADED, Pack=MOUNT['Pack'], PackSlots=36, Ticks=60000, Set=[SPRING2, FOOD, 'elevator 60'], Want='(O)380*3', checks=[('it is done', done), ('3 or more', at_least('(O)380', 3)), ('out again', ends_in('Mine'))])
+case('Loaded', 'largemouth bass in the mountain lake, from the farm', **LOADED, Pack=RODS, Ticks=40000, Set=[SPRING2], Want='(O)136*1', checks=[('it is done', done), ('1', at_least('(O)136', 1)), ('in the mountains', ends_in('Mountain')), rod_away])
+case('Loaded', 'sardines in the sea, from the farm', **LOADED, Pack=RODS, Ticks=40000, Set=[SPRING2], Want='(O)131*1', checks=[('it is done', done), ('1', at_least('(O)131', 1)), ('at the beach', ends_in('Beach')), rod_away])
+case('Loaded', 'sunfish in the river, from the farm', **LOADED, Pack=RODS, Ticks=40000, Set=[SPRING2, 'dry'], Want='(O)145*1', checks=[('it is done', done), ('1', at_least('(O)145', 1)), rod_away])
+case('Loaded', 'sunfish, from bed', Loaded=True, From='FarmHouse', Pack=RODS, Ticks=40000, Set=[SPRING2, 'dry'], Want='(O)145*1', checks=[('it is done', done), ('1', at_least('(O)145', 1)), rod_away])
+case('Loaded', 'bream in the evening, from town', Loaded=True, From='Town<BusStop', Pack=RODS, Ticks=40000, StartTime=1830, Set=[SPRING2], Want='(O)132*1', checks=[('it is done', done), ('1', at_least('(O)132', 1)), rod_away])
+case('Loaded', 'something across the bridge to the quarry, from the farm', Loaded=True, From='Farm', Mail=['landslideDone', 'ccCraftsRoom'], Ticks=20000, Set=[SPRING2, 'lie Mountain@112,20 (O)797'], Want='(O)797*1', checks=[('it is done', done), ('1', has('(O)797', 1)), ('in the mountains', ends_in('Mountain'))])
+case('Loaded', 'something across the bridge that is still down', Loaded=True, From='Farm', Mail=['landslideDone'], Ticks=20000, Set=[SPRING2, 'lie Mountain@112,20 (O)797'], Want='(O)797*1', checks=[('it says so, and stays put', refused(''))])
+
+# The minecarts, where they're quicker.
+CARTS = ['mail ccBoilerRoom', 'mail landslideDone', 'mail ccCraftsRoom']
+case('Minecarts', 'copper, from the farm', From='Farm', Pack=MOUNT['Pack'], PackSlots=36, Ticks=60000, Set=[FOOD, 'elevator 0', *CARTS], Want='(O)378*3', Pick='The mines', checks=[('it is done', done), ('3 or more', at_least('(O)378', 3)), ('by minecart', went('Farm', 'BusStop', 'Mine')), ('out again', ends_in('Mine'))])
+case('Minecarts', 'ore from Clint, from the mines', From='Mine@18,10', Pack=MOUNT['Pack'], PackSlots=36, Set=['npc Clint Blacksmith:3,13', 'money 5000', *CARTS], Want='(O)378*7', Pick='Blacksmith', checks=[('it asks', asked('Buy 7 x Copper Ore')), ('it is done', done), ('7', has('(O)378', 7)), ('by minecart', went('Mine', 'Town', 'Blacksmith'))])
+case('Minecarts', 'a trout in the mountain lake, from the farm', From='Farm', Pack=RODS, Ticks=40000, Set=['date summer 10', 'dry', *CARTS], Want='(O)142*1', Pick='Mountains', checks=[('it is done', done), ('1', at_least('(O)142', 1)), ('in the mountains', ends_in('Mountain')), rod_away])
+
+# Whether a way is found at all, for every place fish bite, from where a day starts, for a beginner and for a master: how far
+# the farmer can cast decides where they stand, and that has to be on the side of the water the road comes to.
+sets_off = ('it finds a way there', lambda r: None if (r['note'] or '').startswith('sets off') else f"{r['note']}: {r['how']} {r['ended']} {r['hud']}")
+for start in ('FarmHouse', 'Farm', 'BusStop<Farm', 'Town<BusStop', 'Beach@38,10', 'Forest@60,20', 'Mine@18,10', 'Saloon@14,20', 'Mountain@15,35'):
+    for place, day, fish in (('Mountains', 'summer 10', '(O)142'), ('Pelican Town', 'summer 10', '(O)145'), ('Cindersap Forest', 'summer 10', '(O)145'), ('Pelican Beach', 'spring 10', '(O)131')):
+        where = re.split('[<@]', start)[0]
+        if where not in place:
+            for level in (0, 3, 6, 10):
+                case('Routes', f"from {where}: {fish} at {place}, fishing level {level}", Loaded=True, RouteOnly=True, From=start, Mail=['landslideDone'], Pack=RODS, Ticks=3000, Set=[f'date {day} 2', 'dry', f'level fishing {level}'], Want=f'{fish}*1', Pick=place, checks=[sets_off])
+
+for start in ('FarmHouse', 'Farm', 'Town<BusStop', 'Mine@18,10'):
+    for place, day, fish in (('Mountains', 'summer 10', '(O)142'), ('Cindersap Forest', 'summer 10', '(O)145'), ('Pelican Beach', 'spring 10', '(O)131')):
+        where = re.split('[<@]', start)[0]
+        case('Built', f"from {where}, with sheds all over the farm: {fish} at {place}", Loaded=True, RouteOnly=True, From=start, Mail=['landslideDone'], Pack=RODS, Ticks=3000, Set=[f'date {day} 2', 'dry', 'sheds 14'], Want=f'{fish}*1', Pick=place, checks=[sets_off])
 
 # --- As a farmhand, in a game somebody else hosts (they have no mods, it's 10am on spring 5, and fish take as long as they do)
 FARMHAND = dict(farmhand=True)

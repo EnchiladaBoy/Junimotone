@@ -30,7 +30,7 @@ internal static class Cost
 
     public static void Apply(Harmony harmony)
     {
-        foreach (string pilot in new[] { "Foraging.ForagePilot", "Walking.WalkPilot", "Homing.HomePilot" })
+        foreach (string pilot in new[] { "Foraging.ForagePilot", "Walking.WalkPilot", "Homing.HomePilot", "Quests.QuestPilot", "Items.ErrandPilot" })
         {
             if (AccessTools.Method(AccessTools.TypeByName("Junimotone." + pilot), "Update") is { } update)
                 harmony.Patch(update, prefix: new HarmonyMethod(typeof(Cost), nameof(Before)), postfix: new HarmonyMethod(typeof(Cost), nameof(After)));

@@ -395,6 +395,12 @@ internal sealed partial class LabEntry
         if (FarmActive)
             return;
         bool started;
+        foreach ((string name, Character animal) in farmAnimals)
+        {
+            // (On the farmer's own tile, near its lower edge: there a tool the game swings straight ahead goes right past it.)
+            if (name.Split(':').Contains("here"))
+                animal.Position += new Vector2(Game1.player.TilePoint.X * 64 + 32, Game1.player.TilePoint.Y * 64 + 56) - animal.GetBoundingBox().Center.ToVector2();
+        }
         if (scenario.Clear.Length > 0)
         {
             int[] n = scenario.Clear.Split(',').Select(int.Parse).ToArray();

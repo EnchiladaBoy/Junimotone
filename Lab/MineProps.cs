@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Locations;
@@ -91,6 +92,69 @@ internal static class MineProps
             }
         }
         return placed;
+    }
+
+    /// <summary>How far the floor's tiles are from one of them, in tiles of walking: what stands on the way (rocks) isn't counted.</summary>
+    public static Dictionary<Point, int> WalkFrom(MineShaft mine, Point from)
+    {
+        var away = new Dictionary<Point, int> { [from] = 0 };
+        var next = new Queue<Point>();
+        next.Enqueue(from);
+        while (next.TryDequeue(out Point at))
+        {
+            foreach (Point to in new[] { new Point(at.X + 1, at.Y), new Point(at.X - 1, at.Y), new Point(at.X, at.Y + 1), new Point(at.X, at.Y - 1) })
+            {
+                if (away.ContainsKey(to) || !mine.isTileOnMap(to.X, to.Y) || !mine.isTilePassable(new Vector2(to.X, to.Y)))
+                    continue;
+                away[to] = away[at] + 1;
+                next.Enqueue(to);
+            }
+        }
+        return away;
+    }
+
+    /// <summary>The floor's ladder up.</summary>
+    public static Point LadderUp(MineShaft mine)
+    {
+        for (int x = 0; x < mine.map.Layers[0].LayerWidth; x++)
+        {
+            for (int y = 0; y < mine.map.Layers[0].LayerHeight; y++)
+            {
+                if (mine.getTileIndexAt(x, y, "Buildings") == 115)
+                    return new Point(x, y);
+            }
+        }
+        throw new InvalidOperationException("The lab found no ladder up");
+    }
+
+    /// <summary>
+    /// Stand the farmer some tiles of walking from the ladder up, with the floor's own ladders down gone and, if asked for,
+    /// one put down some tiles of walking from there. Returns how far each really is (-1 for none).
+    /// </summary>
+    public static (int Up, int Down) SetForLeaving(MineShaft mine, Farmer player, int up, int down)
+    {
+        for (int x = 0; x < mine.map.Layers[0].LayerWidth; x++)
+        {
+            for (int y = 0; y < mine.map.Layers[0].LayerHeight; y++)
+            {
+                if (mine.getTileIndexAt(x, y, "Buildings") is 173 or 174)
+                    mine.removeTile(x, y, "Buildings");
+            }
+        }
+        Point ladder = LadderUp(mine);
+        Dictionary<Point, int> fromUp = WalkFrom(mine, new Point(ladder.X, ladder.Y + 1));
+        // (Ordered by place as well, so that a floor made again gives the same tiles.)
+        Point stand = fromUp.Where(pair => mine.isTileClearForMineObjects(new Vector2(pair.Key.X, pair.Key.Y)) && pair.Value <= up)
+            .OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key.X).ThenBy(pair => pair.Key.Y).First().Key;
+        player.Position = new Vector2(stand.X * 64f, stand.Y * 64f);
+        if (down <= 0)
+            return (fromUp[stand], -1);
+
+        Dictionary<Point, int> fromHere = WalkFrom(mine, stand);
+        Point hole = fromHere.Where(pair => mine.isTileClearForMineObjects(new Vector2(pair.Key.X, pair.Key.Y)) && pair.Value >= down && pair.Value <= down + 6 && fromUp.ContainsKey(pair.Key))
+            .OrderBy(pair => pair.Value).ThenByDescending(pair => fromUp[pair.Key]).ThenBy(pair => pair.Key.X).ThenBy(pair => pair.Key.Y).First().Key;
+        mine.createLadderAt(new Vector2(hole.X, hole.Y));
+        return (fromUp[stand], fromHere[hole]);
     }
 
     /// <summary>Stand barrels on open tiles near the player. Returns where.</summary>

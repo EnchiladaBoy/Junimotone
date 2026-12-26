@@ -546,6 +546,8 @@ internal sealed partial class ForagePilot
         {
             if (box.isQuestion)
             {
+                if (WalkPilot.RidingHere)
+                    return;
                 Finish(run, "Foraging stopped: the game is asking you something", ForageEnd.Interrupted);
                 return;
             }

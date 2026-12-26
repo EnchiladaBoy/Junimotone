@@ -11,7 +11,7 @@ somewhere in the world, starts the round, answers its question, and then reads f
 of it: which quests are finished, what was paid, what's left in the backpack, the chests and the shipping bin,
 and that nobody was given a quest's things as a present.
 """
-import json, os, sys
+import json, os, re, sys
 
 S = os.environ.get('JUNIMOTONE_LAB', os.path.expanduser('~/junimotone-lab'))
 CASES = []
@@ -125,11 +125,18 @@ def bar_says(text):
     return lambda r: None if any(text in line for line in r['lines']) else f"the bar said: {r['lines']}"
 
 
+def no_hitch(r):
+    """No tick of the mod's own took longer than two frames (compiling what runs for the first time left out)."""
+    ms = [(float(m[1]) - float(m[2]), text) for text in r['slow'] if (m := re.match(r'\w+ tick.*?: ([\d.]+) ms, ([-\d.]+) of them compiling', text))]
+    worst = max(ms, default=(0, ''))
+    return None if worst[0] < 33 else f"{worst[1]} ({r['slowestAt']})"
+
+
 ALWAYS = [
     ('nobody got a present', lambda r: None if not r['presents'] else f"presents for {r['presents']}"),
     ('the farmer can move afterwards, and nothing is still going', lambda r: None if (r['canMove'] or r['menuOpen']) and not [what for what in r['busy'] if what != r.get('going')] else f"can move {r['canMove']}, still going: {r['busy']}"),
     ('the toolbar is as it was', lambda r: None if r['firstTool'] == r.get('first', '(T)Axe') or r['farmhand'] else f"the first slot has {r['firstTool']}"),
-    ('no hitch', lambda r: None if r['slowest'] < 60 else f"{r['slowest']} ms, {r['slowestAt']}"),
+    ('no hitch', no_hitch),
 ]
 
 # ---------------------------------------------------------------- the cases
@@ -250,6 +257,9 @@ case('Places', 'To The Beach: the scene there is the player\'s, and then it goes
 ])
 case('Places', 'To The Beach, after five', **TOWN, StartTime=1730, Set=['quest 13', 'unseen 739330'], checks=[
     ('it ends of itself', over), ('it says why', left_over('To The Beach', 'only until 5')), ('the farmer stayed', ends_in('Town')),
+])
+case('Places', 'ore to Clint, by minecart', From='Farm', Set=['deliver Clint (O)378*5 title=Copper pay=100', 'npc Clint Blacksmith:3,13', 'give (O)378*5', 'mail ccBoilerRoom'], checks=[
+    ('it is done', over), ('the quest is finished', finished('Copper')), ('by minecart', lambda r: None if r['places'][:4] == ['Farm', 'BusStop', 'Town', 'Blacksmith'] and r['ticks'] < 2000 else f"{r['ticks']} ticks by {' > '.join(r['places'])}"),
 ])
 case('Places', 'the note in the Community Center', **TOWN, Set=['quest 26', 'mail ccDoorUnlock'], checks=[
     ('it is done', over), ('the quest is finished', finished('"Rat Problem"')), ('in there', ends_in('CommunityCenter')),

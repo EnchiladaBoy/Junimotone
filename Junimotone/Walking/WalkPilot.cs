@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Junimotone.Combat;
@@ -66,6 +67,15 @@ internal sealed class WalkPilot
 
     /// <summary>How many times a route is worked out again because two of its ways turned out not to connect.</summary>
     private const int RouteTries = 60;
+
+    /// <summary>
+    /// Coming to one place for more than this many times ends a walk (not the way home): it's going round in circles, for whatever
+    /// reason. No route goes through a place more than twice, but the person it's to may be on their way through the town too.
+    /// </summary>
+    private const int MostVisits = 6;
+
+    /// <summary>How far apart (tiles) two ways can be and still count as one: an edge of a map is a row of them.</summary>
+    private const int BesideReach = 6;
 
     /// <summary>How long a tick may spend on checking a route before the rest waits for the next one (milliseconds).</summary>
     private const double CheckBudget = 5.0;
@@ -192,25 +202,29 @@ internal sealed class WalkPilot
         public PlaceGraph Graph = new();
         public readonly HashSet<Way> Shut = new();
 
-        /// <summary>Ways out that can't be walked up to from this part of the place. From somewhere else they may do very well.</summary>
-        public readonly HashSet<Way> NotFromHere = new();
-
         /// <summary>What places look like, read beforehand by whoever sent the farmer: a place with its walls already asked about is read in no time.</summary>
         public Dictionary<string, GroundScanner>? Pool;
         public readonly HashSet<(string Place, Point Door)> ShutInside = new();
 
-        /// <summary>Pairs of ways that don't connect: where the first lands, the second can't be walked to.</summary>
-        public readonly HashSet<(Way, Way)> Cut = new();
+        /// <summary>
+        /// How far it is on foot from where one way lands to where the next one leaves: from the farmer if the first is null,
+        /// to the tile to get to if the second is. Infinite if it can't be walked: they're on different sides of a cliff or a river.
+        /// </summary>
+        public readonly Dictionary<(Way? From, Way? To), float> Legs = new();
 
-        /// <summary>Ways into the last place that land where the tile to get to can't be walked to.</summary>
-        public readonly HashSet<(Way, Point?)> WrongSide = new();
-
-        /// <summary>The last place found where a way out couldn't be walked to (something there is in the way), or null.</summary>
+        /// <summary>The place where a way on couldn't be walked to (something there is in the way), or null; of several, the one nearest to the end of the way.</summary>
         public string? BlockedIn;
+        public int BlockedLeft;
 
         /// <summary>How far every tile of a place is from where a way lands there, worked out when a route through it is checked.</summary>
         public readonly Dictionary<(string Place, int X, int Y), MineRoute> Landings = new();
+
+        /// <summary>The same by place, each with how far the ways out are from there, as far as that's been asked.</summary>
+        public readonly Dictionary<string, List<(MineRoute From, Dictionary<Way, float> Out)>> Seen = new();
         public readonly Dictionary<string, GroundScanner> Grounds = new();
+
+        /// <summary>The place the farmer is in, while the game is still being asked about its tiles.</summary>
+        public GroundScanner? Asking;
 
         /// <summary>Places being read for that, some each tick.</summary>
         public readonly Dictionary<string, GroundScanner> Reading = new();
@@ -220,7 +234,7 @@ internal sealed class WalkPilot
         public (string, string, Point?) CheckedFor;
         public int RouteTry;
         public List<Way>? Shortest, RouteFound;
-        public (Point, int, int, int, int) RouteKnown;
+        public (Point, int, int) RouteKnown;
         public long CheckBegan;
         public bool CheckedAny;
 
@@ -452,13 +466,13 @@ internal sealed class WalkPilot
         run.Place = place;
         run.Graph = graph;
         run.Shut.Clear();
-        run.NotFromHere.Clear();
         run.Pool = null;
         run.ShutInside.Clear();
-        run.Cut.Clear();
-        run.WrongSide.Clear();
+        run.Legs.Clear();
         run.BlockedIn = null;
+        run.BlockedLeft = int.MaxValue;
         run.Landings.Clear();
+        run.Seen.Clear();
         run.Grounds.Clear();
         run.Reading.Clear();
         run.Unfinished = false;
@@ -479,6 +493,7 @@ internal sealed class WalkPilot
         run.Dirty = true;
         run.Path.Clear();
         run.Ground.Reset();
+        run.Asking = null;
         run.Tally = new Tally();
         run.Tally.Places.Add(place.NameOrUniqueName);
         run.Input.PlayerSteering = false;
@@ -590,8 +605,13 @@ internal sealed class WalkPilot
                 if (homeward)
                 {
                     Hold(run, tick);
-                    AnswerForHome(run, place, box);
+                    AnswerForRide(run, place, box);
                 }
+                else if (Riding(run) && !run.Input.Installed)
+                    // (Esc, as below: the question is left to the player.)
+                    Finish(run, "Walking stopped", reached: false, how: WalkEnd.ByPlayer);
+                else if (Riding(run) && (box.transitioning || AnswerForRide(run, place, box) || tick - run.PhaseSince < DoorWait))
+                    return;
                 else
                     Finish(run, "Walking stopped: the game is asking you something", reached: false);
                 return;
@@ -664,8 +684,14 @@ internal sealed class WalkPilot
         {
             run.Place = place;
             run.Tally.Places.Add(place.NameOrUniqueName);
+            if (!homeward && run.Tally.Places.Count(name => name == place.NameOrUniqueName) > MostVisits)
+            {
+                run.Tally.Why = "the way there kept leading back";
+                Finish(run, $"Couldn't get to {run.Name}: the way there kept leading back to {Whereabouts.PlaceName(place.NameOrUniqueName)}", reached: false, noWay: run.Errand || run.Target is not null);
+                return;
+            }
             run.Ground.Reset();
-            run.NotFromHere.Clear();
+            run.Asking = null;
             run.StuckCount = 0;
             run.LookedAt = int.MinValue / 2;
             run.StepOff = null;
@@ -721,6 +747,11 @@ internal sealed class WalkPilot
         Point at = player.TilePoint;
         if (run.Dirty || tick - run.LastScan >= ScanEvery)
         {
+            if (!Learned(run, place, player))
+            {
+                Idle(run);
+                return;
+            }
             ReadGround(run, place, player, tick);
             run.Route.Build(run.Ground.Grid, at.X, at.Y);
             run.LastScan = tick;
@@ -816,22 +847,29 @@ internal sealed class WalkPilot
         run.LastScan = int.MinValue / 2;
     }
 
-    /// <summary>Answer the question the way home brought up itself: "Yes" to the bus, the boat and the bed, the stop's name to a minecart. Any other question is the player's.</summary>
-    private static void AnswerForHome(Run run, GameLocation place, DialogueBox box)
+    /// <summary>Answer the question the walk brought up itself: the stop's name to a minecart, and on the way home "Yes" to the bus, the boat and the bed. Any other question is the player's.</summary>
+    private static bool AnswerForRide(Run run, GameLocation place, DialogueBox box)
     {
         if (box.transitioning || box.responses is null)
-            return;
+            return false;
         string? answer = run.Phase == Phase.Bed ? "Yes"
             : run.Going is not Way way ? null
             : run.Phase == Phase.Ride ? "Yes"
             : run.Phase == Phase.Knock && way.Kind == WayKind.Cart ? PlaceMap.StopFor(place, way) : null;
         int index = answer is null ? -1 : Array.FindIndex(box.responses, response => response.responseKey == answer);
         if (index < 0)
-            return;
+            return false;
         run.PhaseSince = Game1.ticks;
         box.selectedResponse = index;
         box.receiveLeftClick(0, 0);
+        return true;
     }
+
+    /// <summary>Whether the walk has pressed a minecart, and what the game asks now is where to.</summary>
+    private static bool Riding(Run run) => run.Active && run.Phase == Phase.Knock && run.Going is { Kind: WayKind.Cart };
+
+    /// <summary>The same for this screen: the question on it is the walk's to answer, and not the player's.</summary>
+    public static bool RidingHere => Instance is not null && Riding(Instance.runs.Value);
 
     /// <summary>The quickest way home from here, now that the ground can be seen: the walk to each way out, and how long it is from where that one lands.</summary>
     private bool PickWayHome(Run run, GameLocation place, Point at)
@@ -963,12 +1001,36 @@ internal sealed class WalkPilot
     /*********
     ** Reading the place
     *********/
+    /// <summary>
+    /// Ask the game about the tiles of a place before it's first read, a few rows a tick: a whole town in one go is a tick
+    /// that's felt. False while there's more to ask.
+    /// </summary>
+    private static bool Learned(Run run, GameLocation place, Farmer player)
+    {
+        if (run.Ground.Knows(place))
+            return true;
+        // (Checking the route here has asked already, most likely.)
+        if (run.Grounds.TryGetValue(place.NameOrUniqueName, out GroundScanner? seen))
+            run.Ground.Learn(seen, place);
+        if (run.Ground.Knows(place))
+            return true;
+        if (run.Asking is null)
+        {
+            run.Asking = new GroundScanner { OverTouchTiles = run.Ground.OverTouchTiles };
+            // (Whoever sent the farmer may have asked about some of it, or all.)
+            if (run.Pool?.TryGetValue(place.NameOrUniqueName, out seen) == true)
+                run.Asking.Learn(seen, place);
+        }
+        if (!run.Asking.Prepare(place, player, GroundScanner.After(CheckBudget)))
+            return false;
+        run.Ground.Learn(run.Asking, place);
+        run.Asking = null;
+        return true;
+    }
+
     private static void ReadGround(Run run, GameLocation place, Farmer player, int tick)
     {
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
-        // (Checking the route here has read it already, most likely, or whoever sent the farmer.)
-        if (!run.Ground.Knows(place) && (run.Grounds.TryGetValue(place.NameOrUniqueName, out GroundScanner? seen) || run.Pool?.TryGetValue(place.NameOrUniqueName, out seen) == true))
-            run.Ground.Learn(seen, place);
         run.Ground.Read(place, player);
         double took = (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         if (took > 10.0)
@@ -1046,7 +1108,7 @@ internal sealed class WalkPilot
                         }
                         GameLocation? looked = Game1.getLocationFromName(seen.Key);
                         Log($"no way: {seen.Key} read as {seen.Value.Grid.Width} by {seen.Value.Grid.Height} with {open} open tiles, {looked?.objects.Count()} objects, "
-                            + $"{looked?.terrainFeatures.Count()} terrain features, {looked?.buildings.Count} buildings, {looked?.farmers.Count} farmers; cut pairs {run.Cut.Count}");
+                            + $"{looked?.terrainFeatures.Count()} terrain features, {looked?.buildings.Count} buildings, {looked?.farmers.Count} farmers; legs that can't be walked {run.Legs.Values.Count(float.IsInfinity)}");
                     }
                 }
                 // Why not: a door said so; or something stands in the way in a place on the route (a new farm's
@@ -1060,14 +1122,15 @@ internal sealed class WalkPilot
                 return;
             }
 
-            // Of the ways from here to the next place, the one that's the shortest walk now that the ground can be seen.
-            string next = route[0].To;
+            // Of the ways beside that one that come to the same (an edge of a map is a row of them), the nearest.
+            Way chosen = route[0];
+            if (Log is not null)
+                Log("route: " + string.Join(", ", Enumerable.Range(0, route.Count).Select(i => $"{(run.Legs.TryGetValue((i == 0 ? null : route[i - 1], route[i]), out float leg) ? leg.ToString("0.#") : "?")} to {route[i].To} at {route[i].X},{route[i].Y}")));
+            string next = chosen.To;
             float best = float.PositiveInfinity;
             foreach (Way way in run.Graph.From(here))
             {
-                if (way.To != next || run.Shut.Contains(way))
-                    continue;
-                if (!Reachable(run, way, out Point stand))
+                if (run.Shut.Contains(way) || !Beside(way, chosen) || !Reachable(run, way, out Point stand))
                     continue;
                 float cost = run.Route.CostTo(stand.X, stand.Y);
                 if (cost < best)
@@ -1079,20 +1142,15 @@ internal sealed class WalkPilot
             }
             if (run.Going is null)
             {
-                // None of them can be walked up to from here (a landslide, a broken bridge): not this way, then.
-                foreach (Way way in run.Graph.From(here))
-                {
-                    if (way.To == next)
-                        run.NotFromHere.Add(way);
-                }
-                run.BlockedIn ??= here;
+                // (It could be walked up to when the route was worked out. Something has come to stand in the way: once more, then.)
+                run.Dirty = true;
                 run.Tally.Replans++;
                 Log?.Invoke($"no way to {next} can be reached from {at}");
                 return;
             }
             run.Path.Clear();
             run.StuckCount = 0;
-            Log?.Invoke($"to {next} by the {(run.Going.Value.Kind == WayKind.Door ? "door" : "way out")} at {run.Going.Value.X},{run.Going.Value.Y}, standing at {run.Stand} ({best:0} tiles)");
+            Log?.Invoke($"to {next} by the {(run.Going.Value.Kind switch { WayKind.Door => "door", WayKind.Cart => "minecart", _ => "way out" })} at {run.Going.Value.X},{run.Going.Value.Y}, standing at {run.Stand} ({best:0} tiles)");
         }
 
         Way going = run.Going.Value;
@@ -1130,10 +1188,10 @@ internal sealed class WalkPilot
     }
 
     /// <summary>
-    /// The shortest route to the place the person is in, with each step of it checked: inside every place
-    /// on the way, the way out has to be reachable from where the way in lands. (The estimate that picks
-    /// the route can't see cliffs and rivers; two ways into the same place can be on different sides of one.)
-    /// Pairs that don't connect are remembered and the route worked out again without them.
+    /// The shortest route to the place the person is in, as it really is on foot. The estimate that picks a route can't
+    /// see cliffs and rivers, nor how winding a road is; so each leg of the route it picks is measured on the ground,
+    /// and it's asked again with what's known now, until it gives one with every leg measured. (An estimate isn't longer
+    /// than the walk: whatever it passes over is longer still.)
     /// It takes measuring whole places, so it's spread over as many ticks as that needs: until it's done,
     /// <see cref="Run.Unfinished"/> is set and what's returned means nothing.
     /// </summary>
@@ -1146,6 +1204,10 @@ internal sealed class WalkPilot
             run.CheckedFor = question;
             run.Shortest = null;
             run.RouteTry = 0;
+            // (How far it is to the tile they're on, or from the one the farmer is on, was for another tile.)
+            foreach ((Way? From, Way? To) leg in run.Legs.Keys.Where(leg => leg.From is null || leg.To is null).ToList())
+                run.Legs.Remove(leg);
+            MeasureFromHere(run, here, at, target);
         }
         run.Unfinished = false;
         run.CheckedAny = false;
@@ -1158,109 +1220,188 @@ internal sealed class WalkPilot
                 return null;
             }
             // (While what's known hasn't changed, neither has the route.)
-            (Point, int, int, int, int) known = (at, run.Shut.Count, run.NotFromHere.Count, run.Cut.Count, run.WrongSide.Count);
+            (Point, int, int) known = (at, run.Shut.Count, run.Legs.Count);
             if (!again || run.RouteKnown != known)
             {
-                run.RouteFound = run.Graph.Route(here, at.X, at.Y, target.NameOrUniqueName, way => run.Shut.Contains(way) || run.NotFromHere.Contains(way), run.Spot.Tile?.X, run.Spot.Tile?.Y,
-                    (one, two) => run.Cut.Contains((one, two)), way => run.WrongSide.Contains((way, run.Spot.Tile)));
+                run.RouteFound = run.Graph.Route(here, at.X, at.Y, target.NameOrUniqueName, run.Shut.Contains, run.Spot.Tile?.X, run.Spot.Tile?.Y,
+                    walked: (one, two) => run.Legs.TryGetValue((one, two), out float leg) ? leg : AtLeast(run, one, two));
                 run.RouteKnown = known;
             }
             again = true;
             List<Way>? route = run.RouteFound;
             // (If they can't be got near from anywhere, it's as far as the first route goes: people move.)
-            if (route is null)
-                return run.Shortest;
-            bool sound = true;
-            for (int i = 0; i + 1 < route.Count; i++)
+            if (route is null || route.Count == 0)
+                return route ?? run.Shortest;
+            bool measured = true;
+            for (int i = 0; i < route.Count; i++)
             {
-                bool through = Connects(run, route[i], route[i + 1], player);
+                Way? next = i + 1 < route.Count ? route[i + 1] : null;
+                if (run.Legs.ContainsKey((route[i], next)) || (next is null && run.Spot.Tile is null))
+                    continue;
+                float leg = MeasureLeg(run, route[i], next, player);
                 if (run.Unfinished)
                     return null;
-                if (through)
+                measured = false;
+                if (!float.IsInfinity(leg))
                     continue;
-                // Not that way out, then; and the others to the same place are asked about now, since an
-                // edge of a map is a row of ways side by side that are nearly always all in reach or all out of it.
-                run.BlockedIn ??= route[i].To;   // (the first is on the shortest way: the rest are detours)
-                int cut = 0;
-                foreach (Way other in run.Graph.From(route[i].To))
-                {
-                    if (other.To != route[i + 1].To || Connects(run, route[i], other, player))
-                        continue;
-                    // (And the same goes for every way in beside this one that lands on the same tile.)
-                    foreach (Way beside in run.Graph.From(route[i].From))
-                    {
-                        if (beside.To == route[i].To && beside.ArriveX == route[i].ArriveX && beside.ArriveY == route[i].ArriveY && run.Cut.Add((beside, other)))
-                            cut++;
-                    }
-                }
-                if (Log is not null && run.Landings.TryGetValue((route[i].To, route[i].ArriveX, route[i].ArriveY), out MineRoute? landing) && run.Grounds.TryGetValue(route[i].To, out GroundScanner? seen))
-                {
-                    int open = 0, inReach = 0;
-                    for (int y = 0; y < seen.Grid.Height; y++)
-                    {
-                        for (int x = 0; x < seen.Grid.Width; x++)
-                        {
-                            if (!seen.Grid.IsOpen(x, y))
-                                continue;
-                            open++;
-                            if (landing.CanReach(x, y))
-                                inReach++;
-                        }
-                    }
-                    Log($"in {route[i].To}, {route[i + 1].To} can't be walked to from where the way from {route[i].From} at {route[i].X},{route[i].Y} lands, at {route[i].ArriveX},{route[i].ArriveY} "
-                        + $"(open there: {seen.Grid.IsOpen(route[i].ArriveX, route[i].ArriveY)}; {inReach} of the place's {open} open tiles in reach; {cut} ways out ruled out)");
-                }
-                sound = false;
+                if (next is null)
+                    run.Shortest ??= route;
+                else
+                    Blocked(run, route[i].To, route.Count - i);
+                Log?.Invoke($"in {route[i].To}, {(next is Way to ? to.To : $"{run.Spot.Tile}")} can't be walked to from where the way from {route[i].From} at {route[i].X},{route[i].Y} lands, at {route[i].ArriveX},{route[i].ArriveY}{Told(run, route[i])}");
                 break;
             }
-            if (!sound)
-                continue;
-            if (route.Count == 0 || run.Spot.Tile is not Point end)
+            if (measured)
                 return route;
-            bool near = LandsNear(run, route[^1], end, player);
-            if (run.Unfinished)
-                return null;
-            if (near)
-                return route;
-            // The last way in comes out on the wrong side of something: another one, then. (The rest of the same edge lands beside it.)
-            run.Shortest ??= route;
-            foreach (Way other in run.Graph.From(route[^1].From))
-            {
-                if (other.To == route[^1].To && !LandsNear(run, other, end, player))
-                    run.WrongSide.Add((other, end));
-                if (run.Unfinished)
-                    return null;
-            }
-            Log?.Invoke($"in {target.NameOrUniqueName}, {end} can't be walked to from where the way from {route[^1].From} lands, at {route[^1].ArriveX},{route[^1].ArriveY}");
         }
-        return run.Shortest;
+        return run.RouteFound ?? run.Shortest;
+    }
+
+    /// <summary>The ways out of here, by the ground the farmer stands on. (That has been read already.)</summary>
+    private static void MeasureFromHere(Run run, string here, Point at, GameLocation target)
+    {
+        foreach (Way way in run.Graph.From(here))
+            run.Legs[(null, way)] = Reachable(run, way, out Point stand) ? run.Route.CostTo(stand.X, stand.Y) : float.PositiveInfinity;
+        if (run.BlockedIn is null && run.Graph.Route(here, at.X, at.Y, target.NameOrUniqueName, run.Shut.Contains) is { Count: > 0 } straight && float.IsInfinity(run.Legs[(null, straight[0])]))
+            Blocked(run, here, straight.Count + 1);
+    }
+
+    /// <summary>Note where the way is blocked, with so many ways to go. The nearest to the end is what's really in the way: the others are dead ends of a detour.</summary>
+    private static void Blocked(Run run, string place, int left)
+    {
+        if (left >= run.BlockedLeft)
+            return;
+        run.BlockedIn = place;
+        run.BlockedLeft = left;
+    }
+
+    /// <summary>
+    /// How far a leg must be at the least, though it hasn't been measured. Where something else has been measured from in
+    /// that place, and this way lands within reach of that, it can't be nearer than the difference; and what can't be
+    /// walked to from there can't be from here either. (Or every door on the way would look like a short cut: in, and out again.)
+    /// </summary>
+    private static float? AtLeast(Run run, Way? from, Way? to)
+    {
+        if (from is not Way way || !run.Seen.TryGetValue(way.To, out List<(MineRoute From, Dictionary<Way, float> Out)>? seen))
+            return null;
+        float? least = to is Way next ? FieldPlan.Steps(way.ArriveX, way.ArriveY, next.X, next.Y)
+            : run.Spot.Tile is Point end ? FieldPlan.Steps(way.ArriveX, way.ArriveY, end.X, end.Y) : null;
+        foreach ((MineRoute landing, Dictionary<Way, float> ways) in seen)
+        {
+            float there = landing.CostTo(way.ArriveX, way.ArriveY);
+            if (float.IsInfinity(there))
+                continue;
+            float on;
+            if (to is Way out_)
+            {
+                if (!ways.TryGetValue(out_, out on))
+                    ways[out_] = on = Side(landing, out_);
+            }
+            else if (run.Spot.Tile is Point tile)
+                on = Near(landing, tile);
+            else
+                return least;
+            if (float.IsInfinity(on))
+                return on;
+            least = Math.Max(least ?? 0f, on - there);
+        }
+        return least;
+    }
+
+    /// <summary>How far it is to beside a way out. Infinite if it can't be walked up to.</summary>
+    private static float Side(MineRoute from, Way way) =>
+        from.BestSide(way.X, way.Y, straightOnly: false, out int x, out int y) ? from.CostTo(x, y) : float.PositiveInfinity;
+
+    /// <summary>
+    /// How far it is from where one way lands to the next way, or to the tile to get to. The others that come to the same
+    /// are noted with it: an edge of a map is a row of ways side by side, and each would look the shorter until it's measured.
+    /// </summary>
+    private static float MeasureLeg(Run run, Way way, Way? next, Farmer player)
+    {
+        float Length(MineRoute? landing, Way from, Way? to)
+        {
+            try
+            {
+                // (A place this game doesn't have, or can't read, is taken to be passable: the walk finds out when it gets there.)
+                if (to is Way out_)
+                    return landing is null ? FieldPlan.Steps(from.ArriveX, from.ArriveY, out_.X, out_.Y) : Side(landing, out_);
+                return run.Spot.Tile is not Point end ? 0f : landing is null ? FieldPlan.Steps(from.ArriveX, from.ArriveY, end.X, end.Y) : Near(landing, end);
+            }
+            catch (Exception e)
+            {
+                Log?.Invoke($"leg in {from.To} not measured: {e}");
+                return 0f;
+            }
+        }
+
+        MineRoute? start = null;
+        try
+        {
+            start = LandingOf(run, way, player);
+        }
+        catch (Exception e)
+        {
+            Log?.Invoke($"{way.To} not read: {e}");
+            // (As above.)
+        }
+        if (run.Unfinished)
+            return 0f;
+        List<Way> beside = run.Graph.From(way.From).Where(other => Beside(other, way)).ToList();
+        foreach (Way? to in next is Way one ? run.Graph.From(way.To).Where(other => other.To == one.To).Select(other => (Way?)other) : new Way?[] { null })
+        {
+            float leg = Length(start, way, to);
+            foreach (Way other in beside)
+            {
+                int apart = FieldPlan.Steps(other.ArriveX, other.ArriveY, way.ArriveX, way.ArriveY);
+                // (What can't be walked to from one tile may just be walked to from the next.)
+                if (other == way)
+                    run.Legs[(other, to)] = leg;
+                else if (apart == 0 || !float.IsInfinity(leg))
+                    run.Legs.TryAdd((other, to), leg + apart);
+            }
+        }
+        return run.Legs[(way, next)];
+    }
+
+    /// <summary>Whether two ways are part of the same one: an edge, a wide door, the tiles of one minecart.</summary>
+    private static bool Beside(Way one, Way other) =>
+        one.From == other.From && one.To == other.To && one.Kind == other.Kind && FieldPlan.Steps(one.ArriveX, one.ArriveY, other.ArriveX, other.ArriveY) <= BesideReach
+        && FieldPlan.Steps(one.X, one.Y, other.X, other.Y) <= BesideReach;
+
+    /// <summary>For the trace: how much of a place can be got to from where a way lands.</summary>
+    private static string Told(Run run, Way way)
+    {
+        if (Log is null || !run.Landings.TryGetValue((way.To, way.ArriveX, way.ArriveY), out MineRoute? landing) || !run.Grounds.TryGetValue(way.To, out GroundScanner? seen))
+            return "";
+        int open = 0, inReach = 0;
+        for (int y = 0; y < seen.Grid.Height; y++)
+        {
+            for (int x = 0; x < seen.Grid.Width; x++)
+            {
+                if (!seen.Grid.IsOpen(x, y))
+                    continue;
+                open++;
+                if (landing.CanReach(x, y))
+                    inReach++;
+            }
+        }
+        return $" (open there: {seen.Grid.IsOpen(way.ArriveX, way.ArriveY)}; {inReach} of the place's {open} open tiles in reach)";
     }
 
     /// <summary>Whether this tick has spent its time on checking a route.</summary>
     private static bool CheckedEnough(Run run) =>
         (System.Diagnostics.Stopwatch.GetTimestamp() - run.CheckBegan) * 1000.0 / System.Diagnostics.Stopwatch.Frequency >= CheckBudget;
 
-    /// <summary>Whether, having come into a place by a way, somewhere in it can be walked up to. (Someone behind a counter is as good as reached from in front of it.)</summary>
-    private static bool LandsNear(Run run, Way way, Point end, Farmer player)
+    /// <summary>How far it is to somewhere near a tile. (Someone behind a counter is as good as reached from in front of it.) Infinite if nothing there can be walked to.</summary>
+    private static float Near(MineRoute from, Point end)
     {
-        try
+        float best = float.PositiveInfinity;
+        for (int x = end.X - 2; x <= end.X + 2; x++)
         {
-            if (LandingOf(run, way, player) is not MineRoute from)
-                return true;
-            for (int x = end.X - 2; x <= end.X + 2; x++)
-            {
-                for (int y = end.Y - 2; y <= end.Y + 2; y++)
-                {
-                    if (from.CanReach(x, y))
-                        return true;
-                }
-            }
-            return false;
+            for (int y = end.Y - 2; y <= end.Y + 2; y++)
+                best = Math.Min(best, from.CostTo(x, y) + FieldPlan.Steps(x, y, end.X, end.Y));
         }
-        catch (Exception)
-        {
-            return true;
-        }
+        return best;
     }
 
     /// <summary>
@@ -1282,8 +1423,14 @@ internal sealed class WalkPilot
         run.CheckedAny = true;
         if (!run.Grounds.TryGetValue(way.To, out GroundScanner? ground))
         {
+            GroundScanner? shared = run.Pool?.GetValueOrDefault(way.To);
             if (!run.Reading.TryGetValue(way.To, out ground))
-                run.Reading[way.To] = ground = run.Pool?.GetValueOrDefault(way.To) ?? new GroundScanner();
+            {
+                // (One of its own: whoever sent the farmer may be reading places too, meanwhile.)
+                run.Reading[way.To] = ground = new GroundScanner();
+                if (shared is not null)
+                    ground.Learn(shared, place);
+            }
             // (From here on, whatever finding the route has taken: or a slow one would leave nothing for this, tick after tick.)
             run.CheckBegan = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!ground.Prepare(place, player, () => CheckedEnough(run)))
@@ -1291,9 +1438,12 @@ internal sealed class WalkPilot
                 run.Unfinished = true;
                 return null;
             }
+            shared?.Learn(ground, place);
             run.Reading.Remove(way.To);
             run.Grounds[way.To] = ground;
             ground.Read(place, player);
+            foreach (Point open in PlaceMap.Cleared(place))
+                ground.Grid[open.X, open.Y] = 0f;
             // (Doors inside it are taken to open: that's found out at the door.)
             foreach (Point door in place.interiorDoors.Keys)
                 ground.Grid[door.X, door.Y] = 0f;
@@ -1305,21 +1455,10 @@ internal sealed class WalkPilot
         }
         run.Landings[landing] = from = new MineRoute();
         from.Build(ground.Grid, way.ArriveX, way.ArriveY);
+        if (!run.Seen.TryGetValue(way.To, out List<(MineRoute From, Dictionary<Way, float> Out)>? seen))
+            run.Seen[way.To] = seen = new List<(MineRoute From, Dictionary<Way, float> Out)>();
+        seen.Add((from, new Dictionary<Way, float>()));
         return from;
-    }
-
-    /// <summary>Whether, having come into a place by one way, the next way can be walked up to.</summary>
-    private static bool Connects(Run run, Way first, Way second, Farmer player)
-    {
-        try
-        {
-            return LandingOf(run, first, player) is not MineRoute from || from.BestSide(second.X, second.Y, straightOnly: false, out _, out _);
-        }
-        catch (Exception)
-        {
-            // A place that can't be read is taken to be passable: the walk finds out when it gets there.
-            return true;
-        }
     }
 
     /// <summary>Whether a way out can be walked up to from where the farmer is, and where to stand for it.</summary>

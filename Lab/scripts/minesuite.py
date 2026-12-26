@@ -211,6 +211,34 @@ case('three chests on Skull Cavern floor 300', 420, Config={'Mining.StopAtFloor'
     ('all three were opened', value('chestsOpened', 3)),
     ('no chest is left shut', value('chestsShut', 0)),
 ])
+# Leaving, from as far off as the floor goes: by whichever ladder is nearer. (Floors 19, 59 and 99 are the spiral: one
+# corridor three tiles wide that winds all the way in. The floors are the same in every run.)
+def left_by(way, floor):
+    def check(r):
+        down = r['deepest'] > floor
+        if r['place'] != 'Mine':
+            return f"it ended in {r['place']}: {r['pilotSaid']}"
+        return None if down == (way == 'down') else f"it left by the ladder {'down' if down else 'up'} (up {r['ladderUpAway']} tiles away, down {r['ladderDownAway']})"
+    return check
+
+
+LEFT = ended("Left the mine: it's time to go home")
+for floor, seed in [(19, 1), (59, 1), (99, 1), (46, 1), (23, 2)]:
+    case(f'leaving floor {floor}: the ladder down is nearer', floor, SameFloors=True, Seed=seed, LeaveFrom=400, LadderAway=10, Ticks=7200, checks=[
+        ('it leaves', LEFT), ('down, and out from the next floor', left_by('down', floor)), ('at once', quick(15))])
+for floor, seed, up, down in [(59, 2, 20, 45), (46, 2, 12, 40), (23, 1, 10, 10)]:
+    case(f'leaving floor {floor}: the ladder up is nearer', floor, SameFloors=True, Seed=seed, LeaveFrom=up, LadderAway=down, Ticks=7200, checks=[
+        ('it leaves', LEFT), ('up', left_by('up', floor)), ('at once', quick(20))])
+for floor, seed, what in [(19, 2, 'the whole spiral'), (99, 2, 'the whole spiral, a boulder across it')]:
+    case(f'leaving floor {floor}: {what}', floor, SameFloors=True, Seed=seed, LeaveFrom=400, Ticks=9000, checks=[
+        ('it leaves', LEFT), ('up', left_by('up', floor)), ('without going astray', lambda r: None if r['tilesWalked'] <= r['ladderUpAway'] * 1.1 else f"{r['tilesWalked']} tiles walked, the ladder is {r['ladderUpAway']} away"), ('in good time', quick(90))])
+for floor, seed in [(19, 1), (19, 4), (19, 5), (59, 1), (99, 2), (99, 4)]:
+    case(f'down the spiral, floor {floor}, seed {seed}', floor, SameFloors=True, Seed=seed, Ticks=9000, Config={'Mining.StopAtFloor': str(floor + 1), 'Mining.OpenChests': 'false'}, checks=[
+        ('it gets down', done_at(floor + 1)), ('in good time', quick(75)), ('nothing walked past and come back for', value('cameBackFor', 0))])
+for floor, seed in [(19, 1), (99, 2), (26, 2), (47, 1)]:
+    case(f'clearing floor {floor}, seed {seed}', floor, SameFloors=True, Seed=seed, Ticks=12000, Config={'Mining.StopAtFloor': str(floor + 1), 'Mining.OpenChests': 'false', 'Mining.EachFloor': 'ClearIt'}, checks=[
+        ('it gets down', done_at(floor + 1)), ('with something to show for it', something), ('all but nothing walked past and come back for', lambda r: None if r['cameBackFor'] <= 1 else f"{r['cameBackFor']} times")])
+
 case('as a farmhand: a chest', 10, join=True, Config=STAY, checks=[
     ('it stops at floor 10', done_at(10)),
     ('the chest was opened', taken(10)),
@@ -222,6 +250,9 @@ case('as a farmhand: a coal cart', 12, join=True, Config=STAY, checks=[
 ])
 case('as a farmhand: full, with a few gold ore', 85, join=True, PackFull=True, Pack=f'{FOOD},{GOLD}*5', Ticks=7200, Config={'Mining.StopAtFloor': '90', 'Mining.EachFloor': 'ClearIt'}, checks=[
     ('it does not leave for the full backpack', went_on), FULL_SAID,
+])
+case('as a farmhand: leaving, the ladder down is nearer', 59, join=True, LeaveFrom=400, LadderAway=10, Ticks=9000, checks=[
+    ('it leaves', LEFT), ('down, and out from the next floor', left_by('down', 59)), ('at once', quick(20)),
 ])
 case('as a farmhand: the Skull Key', 120, join=True, checks=[
     ('it stops at the bottom', done_at(120)),

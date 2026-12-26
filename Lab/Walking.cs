@@ -126,8 +126,18 @@ internal sealed partial class LabEntry
     private void TravelToWalk()
     {
         walkNpc = scenario.Target == "host" ? null : Game1.getCharacterFromName(scenario.Target, mustBeVillager: false);
-        (walkFromPlace, walkFromTile) = Where(scenario.From, null);
+        SkipEveryEvent();
+        if (scenario.Date.Length > 0 && !Joined)
+            SetItemDate(scenario.Date.Split(' ')[0], int.Parse(scenario.Date.Split(' ')[1]), 1);
+        (walkFromPlace, walkFromTile) = At(scenario.From);
         Game1.timeOfDay = scenario.StartTime;
+        foreach (string mail in new[] { "ccBoilerRoom", "ccCraftsRoom", "landslideDone" })
+        {
+            if (scenario.Rails)
+                Game1.player.mailReceived.Add(mail);
+            else if (mail != "landslideDone")
+                Game1.player.mailReceived.Remove(mail);
+        }
         if (!ReferenceEquals(Game1.currentLocation, walkFromPlace))
             Game1.warpFarmer(walkFromPlace.NameOrUniqueName, walkFromTile.X, walkFromTile.Y, 2);
         else
@@ -199,7 +209,16 @@ internal sealed partial class LabEntry
         walkSteerUses = 0;
         walkSteerMoved = 0f;
 
-        AccessTools.Property(WalkPilotType, "Log")?.SetValue(null, scenario.Verbose ? new Action<string>(line => walkLog.Add($"t{Game1.ticks - scenarioStart} {line}")) : null);
+        walkCarts = walkCartAsked = 0;
+        Cost.Report();
+        Cost.SlowOnes();
+        AccessTools.Property(WalkPilotType, "Log")?.SetValue(null, new Action<string>(line =>
+        {
+            if (line.Contains(" by the minecart at "))
+                walkCarts++;
+            if (scenario.Verbose)
+                walkLog.Add($"t{Game1.ticks - scenarioStart} {line}");
+        }));
         scenarioStart = Game1.ticks;
         phase = Phase.Running;
         if (!scenario.ClickGo)
@@ -208,7 +227,7 @@ internal sealed partial class LabEntry
 
     private void Put(NPC npc, string spec)
     {
-        (GameLocation place, Point tile) = Where(spec, npc);
+        (GameLocation place, Point tile) = spec.Contains('@') ? At(spec) : Where(spec, npc);
         Game1.warpCharacter(npc, place, new Vector2(tile.X, tile.Y));
         npc.controller = null;
         npc.temporaryController = null;
@@ -311,7 +330,10 @@ internal sealed partial class LabEntry
             string[] parts = act.Split('@', 2);
             string[] when = parts[1].Split(':', 2);
             string arg = when.Length > 1 ? when[1] : "";
-            int at = int.Parse(when[0]), length = parts[0] == "steer" && arg.Length > 0 ? int.Parse(arg) : 1;
+            // "esc@cart": the moment a minecart has asked where to.
+            if (when[0] == "cart" && walkCartAsked == 0 && Game1.activeClickableMenu is DialogueBox { isQuestion: true })
+                walkCartAsked = tick;
+            int at = when[0] == "cart" ? walkCartAsked == 0 ? int.MaxValue / 2 : walkCartAsked : int.Parse(when[0]), length = parts[0] == "steer" && arg.Length > 0 ? int.Parse(arg) : 1;
             if (tick < at || tick >= at + length)
                 continue;
             switch (parts[0])
@@ -492,6 +514,9 @@ internal sealed partial class LabEntry
         AccessTools.Field(input.GetType(), "PlayerSteering")!.SetValue(input, true);
     }
 
+    /// <summary>How often the walk made for a minecart.</summary>
+    private int walkCarts, walkCartAsked;
+
     private void FinishWalk(string? note)
     {
         Farmer player = Game1.player;
@@ -541,6 +566,9 @@ internal sealed partial class LabEntry
             ["note"] = note,
             ["ended"] = said.GetValueOrDefault("Ended") ?? "",
             ["reached"] = said.GetValueOrDefault("Reached") ?? false,
+            ["carts"] = walkCarts,
+            ["cost"] = Cost.Report(),
+            ["slow"] = Cost.SlowOnes(),
             ["places"] = said.GetValueOrDefault("Places") ?? new List<string>(),
             ["shut"] = said.GetValueOrDefault("Shut") ?? "",
             ["doors"] = said.GetValueOrDefault("Doors") ?? 0,

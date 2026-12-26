@@ -312,7 +312,7 @@ Start button. Click anywhere else on a line to go to its page. Changes apply str
 In a test save the add-on's tools get a page each (Fishing tests, Combat tests, Farming tests, Festival
 tests) instead of the one Test save page.
 
-**How it was tested.** `Lab/scripts/menu-suite.sh` runs the menu in the real game: 70 cases, 5,919 things
+**How it was tested.** `Lab/scripts/menu-suite.sh` runs the menu in the real game: 74 cases, 6,587 things
 measured or compared.
 
 | | Cases | What's checked |
@@ -433,8 +433,9 @@ every other, and picks the order that makes the whole trip shortest, starting wh
 at the way down if one is there yet. With up to eight things it tries every order; with more it starts
 from "nearest next" and keeps turning stretches of the trip round and moving single stops until neither
 shortens it (20 things at a time, the nearest first). On scattered layouts that comes out about a
-seventh shorter than always walking to the nearest thing. What a node drops is picked up as it goes;
-drops further off wait until the trip passes them or is over. A thing it can't get to is left for the
+seventh shorter than always walking to the nearest thing. What a node drops is picked up as it goes. *Since 1.20.0* drops
+further off are stops on the trip like everything else, also when it's going straight down, so it no longer walks past
+something on the ground, breaks a rock, and comes back for it. A thing it can't get to is left for the
 rest of the floor, and a minute of collecting with nothing collected ends the floor, so a floor can't
 hold it for good. The closing message says how many things were collected.
 
@@ -456,7 +457,8 @@ the last slot was taken, or, told to keep going, stopped collecting.
 **Large boulders** (the ones four tiles big) hold nothing but stone, so it walks round them. But now and then
 one shuts a passage: on floor 28, about one visit in seventy, the way to the coal cart. Up to 1.14.0 they
 counted as walls, and whatever was behind one was out of reach. Any pickaxe breaks them, so now it goes
-through one when there's no other way to a chest or a cart. Anything else behind one is still left.
+through one when there's no other way to a chest or a cart. *Since 1.20.0* it also does when one shuts off the way on: the
+ladder, every rock there is to break, or the way out. Anything else behind one is still left.
 
 **Which rock hides the ladder.** The game decides this with a fixed roll per rock per day; the chance a
 rock needs goes up as the floor empties. With *Know where the ladder hides* on (the default), the mod
@@ -506,7 +508,13 @@ Three more rules have no setting:
   ladder if that's the quicker way off the floor. It still blocks.
 
 Leaving means walking to the ladder up (breaking rocks in the way), using it and answering the game's
-"leave the mine?" question. A message in the corner says why.
+"leave the mine?" question. A message in the corner says why. *Since 1.20.0* it takes a ladder down instead when that one is
+nearer: you come out right beside the next floor's ladder up, so it's down, one step, and out. The extra floor counts as eight
+tiles of walking, which is what it takes. The way home and the errands leave the mine the same way.
+
+**The spiral.** Floors 19, 59 and 99 are one corridor, three tiles wide, that winds all the way in: from its end to the
+ladder up is about 250 tiles, a minute's walk. *Since 1.20.0* it goes by how far things are to *walk* to there, not
+how near they look: a monster on the other side of a wall is left alone until there's a way to it, or until it's one that flies.
 
 **Taking over.** Your own movement keys win: hold one and it lets go, and picks up again a second after
 you stop. F5, Esc or opening any menu stops it. It also stops if the game asks a question it didn't
@@ -581,6 +589,22 @@ breaks through, the cart was within reach on 240 visits to that floor out of 240
 are gone when it leaves the floor. Gold, iron, amethyst and iridium with a few of the same in the backpack: all mined. Nodes with no stack to go on: left
 standing. It leaves when nothing stacks, when the stack is a whole one (999), when all it has is copper on floor 95, and when ore isn't to be collected. Before
 this change every one of them with something to mine failed: it left at once, with all the gold still there.
+
+**Leaving, the spiral, and what's on the ground** (same suite): 21 cases, 62 checks, one of them as a co-op farmhand. The lab makes the
+same floor every time for these, stands the farmer as far from the ladder up as the floor goes and tells the descent to leave: with a
+ladder down nearby, with one that's further than the ladder up, and with none. The rest go down or clear spiral floors and ordinary ones.
+The same floors were also played by 1.19.1 and by this version side by side:
+
+| | 1.19.1 | Now |
+|---|---|---|
+| Out from the end of the spiral, with a ladder down ten tiles away (6 floors) | 55 to 63 seconds; one gave up | 5 to 9 seconds |
+| Things walked past and come back for, going down about 240 floors | 42 | 6 |
+| The same, clearing 60 floors | 43 | 2 |
+| Clearing a spiral floor (6 of them) | 102 seconds | 76 seconds |
+| Hits taken in twelve deep Skull Cavern runs with a middling sword | 40 | 32 |
+
+Going straight down takes as long as it did, because that hangs on when a ladder turns up. The floor 1.19.1 gave
+up on had a large boulder across the corridor ("no way back to the ladder up"), and another one was left with "no way down from this floor".
 
 **1.6.1** fixes three things in the descent.
 
@@ -967,9 +991,9 @@ that says what a clearing left.
 without a screen, builds a patch of ground from a little map, hands over tools and seeds, marks fields
 and presses the farming key. Afterwards it writes down the ground as it is, what's in the backpack and
 how often each tool was really used (counted at the tools themselves), and the checks are made against
-that, not against the mod's own count. 231 cases, 799 checks. Up to 1.13.0 they were run on the Mac
+that, not against the mod's own count. 232 cases, 802 checks. Up to 1.13.0 they were run on the Mac
 build of the game; 1.13.1 was run on the Windows build (on Linux, in the lab), and 1.14.0 to 1.20.0 on
-the Mac build again, and all 799 pass:
+the Mac build again, and all 802 pass:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -989,7 +1013,7 @@ the Mac build again, and all 799 pass:
 | Scarecrows | 8 | One for a small field, on the only free tile. A 24 by 14 field guarded but for a few corner tiles, with two to four. A deluxe one in place of several. None where crops are guarded already, where there are fewer than 16, in the greenhouse, or switched off. With sprinklers and seeds on one 6 by 6 field: four sprinklers, one scarecrow, 31 crops. |
 | Which fertilizer | 11 | What's in each tile of soil afterwards, and the days the game then gives the crop. Cauliflower on day 5: Quality. On day 18, when it wouldn't ripen: Speed-Gro, and the game grows it in the 10 days left. The same for an Agriculturist, who's in time anyway: Quality. Beans with one more picking to win: Deluxe Speed-Gro. The setting. One kind running out. Retaining Soil only out of a sprinkler's reach. Growing crops fed with what planting leaves, and only where the game takes it. |
 | Collecting | 14 | Finished kegs and a crab pot emptied and a working keg left, with grapes in the backpack that never go in one. A tapper; fruit trees, a tea bush and one in a pot, with nothing left lying. Forage and buried spots, and the hole not planted outside a field. A full backpack: nothing touched, and it says so. Nothing collected in the forest, by a clear-only run, or switched off. |
-| Animals | 12 | In a barn the lab builds: petted, milked and shorn, a calf only petted, no pail, eight cows at once, the evening. Hay from the silo and from the backpack, exactly as many as there are animals. Eggs in a coop. A golden cracker in hand isn't fed to the cow. A cow, a chicken and the cat out on the farm. Switched off. |
+| Animals | 13 | In a barn the lab builds: petted, milked and shorn, one standing right where the farmer is, a calf only petted, no pail, eight cows at once, the evening. Hay from the silo and from the backpack, exactly as many as there are animals. Eggs in a coop. A golden cracker in hand isn't fed to the cow. A cow, a chicken and the cat out on the farm. Switched off. |
 | Whole farm | 30 | One press: farm, greenhouse, cave, coop, barn and shed all tended, each building entered once. Places with nothing to do aren't gone to. Started in the barn, and in bed (without being asked about going to sleep). The cellar, through the house: a finished cask emptied, one still ageing left. A shed with pots and next to no water in the can. An animal that comes in after the barn was seen to. A barn that's walled off: the rest is done, and it says why. A fenced garden, a pasture, a double gate and one in the side: gone through and shut again; an open one left open. One question for chests in two places, and seeds fetched from a shed. Switched off. Away from the farm it stays put, and clearing an area stays in the area. On the way to another place Esc, F10, a menu and being hurt stop it, and the movement keys only pause it. |
 | Layouts | 5 | Tools, seeds and food on three different rows of the backpack (and the toolbar is back on its row afterwards). Crops walled off: left, and counted. Two patches with ten tiles between them. The greenhouse, where seeds out of season outdoors are planted. A gold hoe and can: one tile a swing. |
 
@@ -1023,7 +1047,7 @@ the chores after it watered five tiles out of eight. With a controller the game 
 with the pointer hidden it doesn't look at where a tool is aimed: it takes the tile straight in front of
 the farmer. So from 1.11.0 on, anyone playing with a controller had the chores miss every tile that lay
 diagonally or underfoot: three tries at each, then given up. 1.15.0 keeps the aim, and the suite can be
-run with the game's controller settings on (`--pad`): 214 cases, 757 checks for 1.17.0, all passing.
+run with the game's controller settings on (`--pad`): 215 cases, 760 checks, all passing.
 
 **What 1.15.0's own cases found.** Digging up a buried spot leaves a tile of tilled soil, and the chores
 then walked across the farm to plant a seed in it and water it. The hole is marked now, and left alone
@@ -1033,6 +1057,11 @@ unless it's in one of your fields or you've planted there yourself.
 it, and never looked in the cellar: its stairs aren't a door or an exit to the game, but a tile that acts
 when it's stepped on. Both are fixed. A walled-off barn was blamed on the bus stop, the last detour
 it had tried; it now names the first place that's blocked, which is on the shortest way.
+
+**What 1.20.0's last full run found.** Once in some two hundred times a cow with milk was left unmilked: one that stood on the farmer's own
+tile. The game takes a tool aimed at that tile for "straight ahead" and swings it a tile past the animal. The pail and the shears are now
+aimed at the nearest spot that counts and still has hold of her (`Core/ToolAim.cs`, with unit tests), and a case has a cow stand right there:
+it fails on 1.19.1. For what only goes wrong now and then, `--times 20` plays a case that many times over in one game.
 
 **What the lab still can't do** is be a Mac. The trackpad, the two-finger click and how it all feels are
 for the [checklist](#in-game-test-checklist) below.
@@ -1093,7 +1122,10 @@ button on doors.
   bus stop, on into town, up to a shop's door, presses the action button on the door, and so on. It works
   out the whole way before setting off and takes the shortest, and it checks each place on that way: where
   one road comes in, the next has to be reachable (two ways into the backwoods are on different sides of
-  a cliff, for one).
+  a cliff, for one). *Since 1.20.0* it measures each stretch on the ground itself, instead of going by how far it looks on the map.
+- **By minecart**, *new in 1.20.0*, once they run and where it's quicker, which is worked out with the time it takes to
+  pick the stop. From the farm to the smith that's 18 seconds instead of 40, from the mines to the smith 8 instead of 42.
+  It presses the cart and picks the stop as you would. Errands, quests and foraging walk the same way.
 - **Inside a place** it walks round what's in the way, and opens doors inside a house (a bedroom door)
   with the action button. *New in 1.16.0:* so are shut gates in your fences, and it shuts them again behind it.
 - **It keeps track of them.** Where they are is looked up again twice a second, so if they walk on, or
@@ -1116,14 +1148,14 @@ one), and if the game asks you something. Only one of the things that walk for y
 their schedule (the list says "By schedule"), so it walks to where the schedule has them, and once you're
 in the same place your game sees them for real. If they turn out not to be there, it says so.
 
-**What it doesn't do:** take the bus, the boat, a minecart or a horse (get off it first); go down the
+**What it doesn't do:** take the bus, the boat or a horse (get off it first); go down the
 mines; or use the special entrances that aren't ordinary doors (the sewer grate, the cinema, the
 wizard's hatch).
 
 **How it was tested.** `Lab/scripts/walk-suite.sh` runs it in the real game: the lab puts the farmer and
 a villager where each case says, sets the clock, and starts the walk as the Go button does. Afterwards
 it writes down where the farmer is, how far from the villager, the places walked through and what was
-said. 34 cases, 87 checks, all passing on the Mac build of the game:
+said. 46 cases, 166 checks, all passing on the Mac build of the game:
 
 | | Cases | What's checked |
 |---|---|---|
@@ -1133,12 +1165,23 @@ said. 34 cases, 87 checks, all passing on the Mac build of the game:
 | Shut ways | 2 | A shop at 7am: it stops at the door, in town, with the game's opening hours. A bedroom with no hearts: it stops at that door with the game's words. Neither says it got there. |
 | No way | 2 | Someone in the desert, and someone who's away: it says why and the farmer doesn't move. |
 | Stopping | 7 | Esc, a menu, a cutscene starting and being hurt each stop it within a tenth of a second. The movement keys take over, and it carries on after. The real F5 and F10 keys stop it, and neither starts its own thing. |
+| Minecarts | 11 | Farm to smith, mines to smith, smith to farm, farm to quarry: by cart, and on foot when they don't run. Not where it's the long way round, nor to the shop up the road. Someone who moves on while the farmer is on their way to the cart. Esc while it asks where to. The first days' landslide: it says the way is blocked. |
 | The real thing | 1 | The People key pressed and the Go button clicked with the lab's real keyboard and pointer, in the real list. |
-| Co-op | 3 | As a farmhand: from the cabin, off the farm and across the valley to a villager placed by schedule, and from there back to the host inside the farmhouse. And with the cabin walled in by stones: it says at once that the way is blocked on the farm, and the farmer stays in the cabin. |
+| Co-op | 4 | As a farmhand: from the cabin, off the farm and across the valley to a villager placed by schedule, and from there back to the host inside the farmhouse. By minecart to the smith's door. And with the cabin walled in by stones: it says at once that the way is blocked on the farm, and the farmer stays in the cabin. |
 
-The unit tests (`Tests/PlaceGraphTests.cs`, 14 of them) cover the route between places by itself: the
+The unit tests (`Tests/PlaceGraphTests.cs`, 18 of them) cover the route between places by itself: the
 shortest of several, going round a way that's shut, ways that only lead one way, and two ways that can't
 be walked between.
+
+**"The way is blocked" when it wasn't** (fixed in 1.20.0). Each time a save is loaded, the game puts the first week's landslide back on the mountain
+road, whatever the year, and the rocks before the railroad too. It only clears them when you walk in there or sleep. So until you'd been to the
+mountains that day, walks and errands from anywhere else believed the road to the mines was shut: "Couldn't get Copper Ore: the way is
+blocked in Backwoods". The mended bridge to the quarry had the same trouble the other way round: it isn't there until somebody comes. Both
+now go by what the game will do when you get there. The lab had never seen it because it never loaded a save; now it can sleep, quit to
+the title and load, and nine cases start that way.
+
+**A stutter on setting off** (fixed in 1.20.0). Pressing Go in town asked the game about all fourteen thousand of its tiles in one tick, one or two
+frames' worth. That's now spread over the first few, and every case checks that no tick of the walk's own takes longer than two frames.
 
 The co-op cases are run five times over before a release, because of what they found. Twice in the first
 seventeen runs a farmhand's walk refused to start, with "there's no way on foot". The cause wasn't in the
@@ -1232,11 +1275,14 @@ the farmer is.
 | Shops | 31 | Yes, no and Esc to the question: exactly the number and the price it said, or nothing at all. Money for only some, none, or gone by the time it's there. Not open yet, shut on Wednesdays, shut before or while it's on the way, nobody at the counter, something lying in front of it. Pierre, JojaMart, Robin, Clint, Marnie, Gus, Willy, the clinic, the ice cream stand and the travelling cart. |
 | Fishing | 30 | Tired with something to eat: it eats and goes on, also when there isn't enough energy for even the first cast; Esc and the way-home key in the middle of a meal. Eight kinds of fish in sea, river and lake, in the rain and with the wait of a real game. Not on a dry day, out of season or at the wrong hour. No rod, a training rod, too tired, a full backpack, it stops biting, being hurt, Esc with the line out. The Fishing page's switches are as they were afterwards. |
 | Mines | 28 | Copper, iron, gold, stone, coal, quartz, amethysts, geodes, and what slimes, bats and shadow people drop: by the elevator to the right floors, and out again. Too far down, no pickaxe, no weapon, too late in the day, worn out, a full backpack. Starting on a floor that has it, and on one that hasn't. Then Clint's ore to Clint. |
+| After loading a save | 9 | Slept, back to the title, loaded, and off from the farm, from bed or from town: copper, iron, four kinds of fish, something across the mended bridge to the quarry, and across the broken one, which it refuses. |
+| By minecart | 3 | Copper from the farm, ore from Clint starting at the mines, a trout in the mountain lake. |
+| Finding a way | 140 | From nine places to every water with fish worth fetching, at four fishing levels, and with the farm full of sheds: only whether a way is found. |
 | Stopping | 9 | Esc, a menu, a cutscene, being hurt, the other helpers' keys, the way-home key, the player's own movement keys (it carries on afterwards) and a chest closed by the player. Esc while fishing and in the mine is also tried as a real key press. |
 | The page itself | 4 | The list, the search, and the whole of it with the lab's real keyboard and pointer: typed, clicked, fetched. |
 | Co-op | 7 | As a farmhand: from chests on the farm and in their own cabin, seeds from Pierre by his schedule, something brought to him, copper, a sardine, and two more on a meal. |
 
-153 cases, 512 checks, all passing on the Mac build of the game.
+305 cases, 843 checks, all passing on the Mac build of the game.
 
 **What the tests found.** All fixed before release:
 
@@ -1322,7 +1368,7 @@ paid, what's left in the backpack, the chests and the shipping bin, and that nob
 | Handing over | 7 | From the backpack, from a far row, ten out of twelve, the plain one rather than the gold one, with every slot taken, to someone who is walking, Robin's axe from where it lies. |
 | The question | 13 | Yes, no and Esc; one of two unticked; from a chest and from a shop; too dear, or money for only one of two; two quests wanting the same thing; a chest that's empty on arrival; something new that comes up on the way, agreed to and refused; a list long enough to scroll. |
 | People | 14 | Introductions, also with someone behind a shut door. Six shopkeepers at their counters, one who can't be reached, and one who comes out. Someone else on the very same spot. Two of the same quest from one person. Asleep, and not around today. |
-| Places | 6 | An outing, the beach with its scene and without, the note in the Community Center, Marnie's cave carrot, a casserole that has to wait for the evening. |
+| Places | 7 | Ore to Clint by minecart, an outing, the beach with its scene and without, the note in the Community Center, Marnie's cave carrot, a casserole that has to wait for the evening. |
 | Left to you | 3 | A quest nobody can do for you, on its own and among others; an empty journal. |
 | What goes first | 4 | The last day, then the nearest; what a finished quest brings on; only the one that was asked for. |
 | Rewards | 4 | One that was waiting, two pages of them, a long name that moves the reward down, the journal closed by the player. |
@@ -1332,7 +1378,7 @@ paid, what's left in the backpack, the chests and the shipping bin, and that nob
 | Longer ones | 5 | Three slimes, the first five floors, ore for Clint, two sardines for Willy, and a whole morning of quests in one go. |
 | Co-op, as a farmhand | 3 | Out of a chest and to Lewis, an outing with its reward, introductions. |
 
-QUESTTOTAL
+78 cases, 567 checks, all passing on the Mac build of the game.
 
 **What the tests found.** All fixed:
 
@@ -1518,7 +1564,7 @@ time still left on the clock.
 | Smoothness | 4 | The map of the way home made 25 times over from nothing, with an idle loop timed beside it to tell the mod's own work from a busy computer. |
 | Co-op | 12 | As a farmhand, with the host's game keeping the clock: to their own cabin from town, beach, mountain, forest, desert, island, a mine floor, the host's house; a menu left open; Esc. |
 
-405 cases, 1,917 checks, all passing on the Mac build of the game. None of the 292 trips from everywhere took
+405 cases, 1,918 checks, all passing on the Mac build of the game. None of the 292 trips from everywhere took
 longer than had been allowed for. All but five took within 3% of the quickest time it had worked out or less, the slowest
 10% more, and the ones that start in the baths up to a quarter less. Where the lab gets in the way on purpose after
 setting off (a road blocked, a menu left open, monsters across the farm) a trip can take longer than that, and it
@@ -1550,6 +1596,7 @@ something to whoever steps on them.
 - Someone sitting never got up, because they were asked to on every tick. Esc in the first second was
   ignored.
 - Working out the map took up to 58 ms in one tick, which is three frames. It's now done a few rows of tiles at a time.
+- *(Fixed in 1.20.0.)* The minecart in town was never taken: its picture comes from another sheet than the others', and it wasn't recognised.
 
 **Not tested by the lab:** how it looks and feels on your computer. That's for the
 [checklist](#in-game-test-checklist).
@@ -2448,6 +2495,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | D14 | F5 on floor 9 of a save that hasn't opened floor 10's chest | It goes down to 10, walks to the chest, opens it, clicks away the item you're shown and goes on down; the closing message says "1 chest opened" |
 | D15 | F5 on a floor with a cart of coal (12, 18, 28 and 38 have one) | It walks to the cart, empties it, picks up the coal and goes on |
 | D16 | F5 with no empty slot in the backpack but a few of an ore the floor has | "Your backpack is full: from here on it collects what still stacks", and nodes of that ore are still mined |
+| D17 | Stand beside a ladder down, a long way from the ladder up, set "Leave by" to an hour that has passed, then F5 | "Leaving the mine: ...", and it takes the ladder down, then the ladder up right beside where it lands, and out |
 | G1 | Test save: Farming tests > Go to the farm, Farm kit, Plant a test field, then F10 | "Farming started" in the corner; it picks the parsnips, blueberries and wheat, plants parsnips in the empty soil and where the parsnips and wheat were, and waters everything; "Farming done: ..." with the counts |
 | G2 | F7 > Farming > Mark a field, then drag over open ground (on a trackpad: press, slide, let go) | The menu closes and a bar at the top says how; the rectangle follows the pointer in yellow, and when you let go it stays, tinted green (red on ground that can't be dug and on buildings), with a gold outline because it's the chosen one |
 | G2a | Still marking: click one corner, let go, move, click the opposite corner | The rectangle follows the pointer between the clicks, with nothing held; the second click marks the field. Esc between the clicks takes the corner back |
@@ -2490,6 +2538,7 @@ files). These checks are what's still unconfirmed by playing, on Windows, on a M
 | P8 | During a walk: hold a movement key, then let go; then press Esc | You walk where you like; a second after you let go it carries on; Esc ends it with "Walking stopped" |
 | P9 | Go on Sandy (in the desert) | "Can't walk to Sandy: there's no way on foot ..." and the farmer doesn't move |
 | P10 | Co-op: Go on the other player | It walks to them, wherever they are that can be walked to |
+| P11 | Once the minecarts run: Go on Clint, from the farm | It walks to the minecart by the bus stop, rides to town and walks to the smith's from there |
 | L1 | F7 > Find items, once you can read the Community Center's notes | Its bundles' items are listed, with how many you have and the best place to get them |
 | L2 | Put a few parsnips in a chest on the farm, stand in town, look up Parsnip and click **Get it** | The farmer walks home and takes just as many as you asked for out of the chest |
 | L3 | Type "parsnip s" in the box on a weekday morning, set How many to 5, click **Get it** on Parsnip Seeds | It asks before buying, with the shop and the price; on yes it walks to Pierre's and buys exactly that many; on no nothing happens |
