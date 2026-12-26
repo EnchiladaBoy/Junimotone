@@ -35,6 +35,9 @@ internal sealed partial class LabEntry
             if (words[0] == "date")
                 SetItemDate(words[1], int.Parse(words[2]) - 1, words.Length > 3 ? int.Parse(words[3]) : 1);
         }
+        // (What's been mended is as the case says. It's in the save, so an earlier case's bridge would still be there.)
+        foreach (string mail in new[] { "ccBoilerRoom", "ccCraftsRoom", "landslideDone" })
+            Game1.player.mailReceived.Remove(mail);
         foreach (string mail in scenario.Mail)
             Game1.player.mailReceived.Add(mail);
         Game1.warpHome();
